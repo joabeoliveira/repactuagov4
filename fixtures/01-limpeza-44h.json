@@ -1,0 +1,62 @@
+{
+  "id": "limpeza-44h-baseline",
+  "status": "DRAFT_NEEDS_HOMOLOGATION",
+  "description": "Cenário-base para posto de limpeza com jornada de 44 horas.",
+  "source": {
+    "type": "PREENCHER",
+    "reference": "Caderno Técnico SEGES/MGI aplicável",
+    "validatedBy": null
+  },
+  "input": {
+    "calculationId": "fixture-limpeza-44h-001",
+    "referenceDate": "2026-01-01",
+    "regime": "DEMO",
+    "taxProfile": {
+      "type": "LUCRO_PRESUMIDO",
+      "pis": "0.0065",
+      "cofins": "0.03"
+    },
+    "contract": {
+      "municipalityId": "PREENCHER",
+      "issRate": "PREENCHER",
+      "durationMonths": 12,
+      "workingDaysPerMonth": 22
+    },
+    "parameters": [],
+    "posts": [
+      {
+        "id": "posto-1",
+        "code": "LIM-44",
+        "role": "Servente de limpeza",
+        "quantity": "1",
+        "schedule": "44H_SEG_SAB",
+        "coverageFactor": "1",
+        "salaryBase": "PREENCHER",
+        "cctId": "PREENCHER",
+        "allowances": {
+          "insalubrityRate": "0.20",
+          "insalubrityBase": "PREENCHER",
+          "dangerRate": "0",
+          "nightRate": "0"
+        },
+        "benefits": {
+          "transportFare": "PREENCHER",
+          "transportTripsPerDay": "2",
+          "foodAllowance": "PREENCHER",
+          "employeeCoparticipation": "PREENCHER"
+        },
+        "replacement": {
+          "vacationSubstitute": true,
+          "intradaySubstitute": false
+        },
+        "inputs": []
+      }
+    ],
+    "globalInputs": []
+  },
+  "expected": {
+    "status": "PREENCHER_APOS_HOMOLOGACAO",
+    "rubrics": {},
+    "totals": {}
+  }
+}

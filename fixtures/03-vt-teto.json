@@ -1,0 +1,15 @@
+{
+  "id": "vale-transporte-teto",
+  "status": "READY_FOR_IMPLEMENTATION",
+  "description": "O desconto legal supera o VT bruto; o VT líquido deve ser zero.",
+  "input": {
+    "salaryBase": "5000.00",
+    "transportGross": "200.00",
+    "transportDiscountRate": "0.06"
+  },
+  "expected": {
+    "transportDiscount": "300.00",
+    "transportNet": "0.00",
+    "warnings": ["VT_NET_VALUE_CLAMPED_TO_ZERO"]
+  }
+}

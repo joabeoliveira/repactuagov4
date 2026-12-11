@@ -1,0 +1,14 @@
+{
+  "id": "fator-cobertura-12x36",
+  "status": "READY_FOR_IMPLEMENTATION",
+  "description": "Valida que uma escala 12x36 com fator 2 duplica o custo individual do posto.",
+  "input": {
+    "individualPostCost": "1000.00",
+    "coverageFactor": "2",
+    "postQuantity": "1"
+  },
+  "expected": {
+    "costPerPost": "2000.00",
+    "contractCost": "2000.00"
+  }
+}

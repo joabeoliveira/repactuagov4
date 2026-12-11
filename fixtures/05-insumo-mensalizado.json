@@ -1,0 +1,14 @@
+{
+  "id": "insumo-mensalizado",
+  "status": "READY_FOR_IMPLEMENTATION",
+  "description": "Valida a mensalização de um equipamento com valor residual.",
+  "input": {
+    "quantity": "2",
+    "unitValue": "1200.00",
+    "residualValue": "200.00",
+    "usefulLifeMonths": "20"
+  },
+  "expected": {
+    "monthlyCost": "100.00"
+  }
+}

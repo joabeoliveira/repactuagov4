@@ -1,0 +1,62 @@
+{
+  "id": "vigilancia-12x36-noturno",
+  "status": "DRAFT_NEEDS_HOMOLOGATION",
+  "description": "Cenário-base para vigilância patrimonial noturna em escala 12x36.",
+  "source": {
+    "type": "PREENCHER",
+    "reference": "Caderno Técnico SEGES/MGI e CCT aplicável",
+    "validatedBy": null
+  },
+  "input": {
+    "calculationId": "fixture-vigilancia-12x36-001",
+    "referenceDate": "2026-01-01",
+    "regime": "DEMO",
+    "taxProfile": {
+      "type": "LUCRO_REAL",
+      "effectivePis": "PREENCHER",
+      "effectiveCofins": "PREENCHER"
+    },
+    "contract": {
+      "municipalityId": "PREENCHER",
+      "issRate": "PREENCHER",
+      "durationMonths": 12,
+      "workingDaysPerMonth": 30
+    },
+    "parameters": [],
+    "posts": [
+      {
+        "id": "posto-1",
+        "code": "VIG-12N",
+        "role": "Vigilante noturno",
+        "quantity": "1",
+        "schedule": "12X36_NOTURNO",
+        "coverageFactor": "2",
+        "salaryBase": "PREENCHER",
+        "cctId": "PREENCHER",
+        "allowances": {
+          "insalubrityRate": "0",
+          "insalubrityBase": "0",
+          "dangerRate": "0.30",
+          "nightRate": "0.20"
+        },
+        "benefits": {
+          "transportFare": "PREENCHER",
+          "transportTripsPerDay": "2",
+          "foodAllowance": "PREENCHER",
+          "employeeCoparticipation": "PREENCHER"
+        },
+        "replacement": {
+          "vacationSubstitute": true,
+          "intradaySubstitute": false
+        },
+        "inputs": []
+      }
+    ],
+    "globalInputs": []
+  },
+  "expected": {
+    "status": "PREENCHER_APOS_HOMOLOGACAO",
+    "rubrics": {},
+    "totals": {}
+  }
+}
