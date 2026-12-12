@@ -1,138 +1,146 @@
-# Plano para evoluir o RepactuaGov com uma stack independente
+# Plano de evolução do RepactuaGov com stack independente
 
 ## Objetivo
 
-Transformar este repositório em um sistema de repactuação de preços independente, que possa ser contratado e habilitado por órgãos interessados sem exigir alterações no CoteGov.
+Evoluir este repositório para um sistema de repactuação de preços independente, que possa ser contratado e habilitado por órgãos interessados sem exigir alterações no CoteGov.
 
-O RepactuaGov terá seu próprio deploy, banco de dados, autenticação, domínio e ciclo de versões. A adoção da stack do CoteGov significa reaproveitar escolhas e padrões técnicos, não importar código interno nem acoplar os sistemas.
+O RepactuaGov terá deploy, banco de dados, autenticação e ciclo de versões próprios. Reaproveitar a stack do CoteGov significa adotar padrões técnicos compatíveis, não importar código interno nem acoplar os sistemas.
 
-## Decisões de arquitetura
+## Ponto de partida: status do projeto
 
-- Manter o RepactuaGov como aplicação e repositório independentes.
-- Usar PostgreSQL próprio. Não compartilhar banco, tabelas, migrations, credenciais ou sessão com o CoteGov.
-- Manter autenticação própria no primeiro momento. Cada órgão é provisionado e habilitado neste sistema.
-- Associar, se necessário, o órgão a um identificador externo do CoteGov, sem depender dele para funcionar.
-- Resolver organização e permissões no servidor a partir da sessão. Nunca aceitar do navegador um identificador de órgão como prova de autorização.
-- Planejar SSO/OIDC e sincronização de habilitação como integrações futuras, com contrato explícito, quando houver necessidade real.
-- Reutilizar padrões públicos da stack: TypeScript, monorepo pnpm/Turborepo, Next.js, NestJS, Zod, Drizzle ORM e PostgreSQL. Não copiar pacotes privados ou módulos do CoteGov.
-- Preservar o motor de cálculo como domínio puro, determinístico e sem I/O. Toda regra legal ou percentual deve vir de parâmetros versionados e vigentes, não de constantes escondidas no código.
-- Usar Decimal.js para cálculos monetários e manter snapshots dos parâmetros e da versão do motor usados em cada cálculo.
+Este plano foi ajustado com base no `STATUS.md` atualizado em **2026-12-11**. O status declara:
 
-Referência pública para conferir compatibilidade de versões e decisões do monorepo: [ADR-001 do CoteGov](https://github.com/rafaelph-br/cotegov-node/blob/main/docs/01-arquitetura/adr/ADR-001-monorepo-turborepo.md). Confirme as versões atuais antes de fixá-las neste projeto.
+- Fase 0 (especificação, modelo de dados e fixtures): concluída.
+- Fase 1 (motor TypeScript, Decimal.js, validações e testes): base concluída, com pendências de cenários, fixtures e homologação.
+- Fase 2 (interface React, assistente, modelos e PCFP em acordeão): pendente e indicada como próximo marco.
+- Backend, PostgreSQL, autenticação, isolamento por organização, versionamento e auditoria: ainda pendentes.
+- Exportações e módulos de gestão contratual: ainda pendentes.
 
-## Situação observada do repositório
+Portanto, não se deve reiniciar a Fase 0 nem tratar o motor como inexistente. Antes de cada tarefa, confira o `STATUS.md` atual e reconcilie qualquer divergência com o código e os testes. O status é uma fotografia do projeto, não prova automática de que cada item continua igual.
 
-A revisão inicial indicou que o repositório contém principalmente um motor TypeScript de cálculo. Interface de produção, API, PostgreSQL, autenticação, isolamento entre órgãos, trilha de auditoria e exportações ainda precisam ser implementados ou confirmados.
+## Decisões arquiteturais
 
-Também foram identificados pontos para validar antes de ampliar o sistema:
+- Manter repositório, implantação, domínio, autenticação e PostgreSQL próprios.
+- Não compartilhar banco, tabelas, migrations, credenciais, sessão nem dependências privadas com o CoteGov.
+- Começar com habilitação de organizações administrada pelo próprio RepactuaGov. Integração de SSO/OIDC ou sincronização com o CoteGov pode ser adicionada depois, por contrato explícito.
+- Se houver associação com o CoteGov, tratar o identificador externo como referência de integração, nunca como prova de autorização.
+- Resolver organização e permissões no servidor a partir da sessão. Nunca confiar em identificador de órgão enviado pelo navegador.
+- Preservar o motor como domínio puro, determinístico e sem I/O. Parâmetros legais e percentuais devem ter fonte, vigência e versão; não inventar regras nem apresentá-las como homologadas.
+- Usar Decimal.js em todo cálculo monetário, incluindo consolidações, e manter dados suficientes para reproduzir resultados.
+- Preferir padrões compatíveis com o CoteGov: TypeScript, Node.js, pnpm, Next.js, NestJS, Zod, Drizzle e PostgreSQL. Validar versões e dependências antes de adotá-las.
+- Fazer a evolução incremental. Não converter o repositório inteiro em monorepo nem adicionar API, autenticação e banco antes de existir um fluxo e requisitos claros para essa etapa.
 
-- Há poucos testes para cobrir os cenários de aceite do produto.
-- A consolidação de valores em `src/engine/calculator.ts` aparenta converter valores para `number` do JavaScript; isso pode perder precisão monetária. Verifique e, se confirmado, substitua por Decimal.js de ponta a ponta nos cálculos.
-- A associação de módulos/rubricas e divisores fixos deve ser comparada com a especificação e exemplos homologados antes de refatorar.
-- O `package-lock.json` observado parece não corresponder plenamente ao `package.json`. Escolha pnpm como gerenciador e gere um lockfile consistente, removendo o lockfile antigo somente após confirmar a migração.
-- Confirme a licença e a titularidade do código deste repositório antes de reutilizar ou distribuir componentes. Não copie código do CoteGov; use apenas padrões arquiteturais compatíveis.
+Referência de arquitetura do CoteGov: [ADR-001 — monorepo e stack](https://github.com/rafaelph-br/cotegov-node/blob/main/docs/01-arquitetura/adr/ADR-001-monorepo-turborepo.md). Consulte também as versões atuais antes de fixar dependências.
 
-Esses itens são pontos de partida para auditoria; confira o estado atual da branch antes de agir.
+## Estado técnico a confirmar
 
-## Estrutura-alvo sugerida
+A revisão anterior identificou itens que devem ser confirmados na branch em que o trabalho ocorrer:
 
-Comece com o menor monorepo que permita entregar um fluxo vertical completo. Não crie serviços ou pacotes sem uma necessidade demonstrada.
+- Se os cálculos monetários em `src/engine/calculator.ts` ainda convertem valores para `number` do JavaScript, corrigir para Decimal.js com testes de caracterização e de precisão.
+- Verificar associações entre módulos/rubricas e divisores fixos contra a especificação e fixtures; não alterar fórmulas sem evidência e validação.
+- Conferir se `package-lock.json` corresponde ao `package.json`. Não migrar para pnpm nem remover o lockfile até planejar e validar a mudança.
+- Confirmar licença e titularidade antes de distribuir ou reutilizar código. Não copiar código do CoteGov.
+
+O `STATUS.md` registra três testes aprovados e lista nove cenários do PRD, fixtures oficiais, regime `SEM_DEMO`, regras tributárias por competência e paridade como pendências. A Fase 2 pode avançar com uma fatia de interface que use o contrato atual do motor, desde que não esconda esses limites nem declare cálculos não homologados como definitivos.
+
+## Arquitetura alvo, por etapas
+
+A curto prazo, preservar a estrutura atual e implementar a interface React prevista no status, mantendo o motor reutilizável. Antes de escolher Vite ou Next.js, registrar uma decisão breve considerando compatibilidade com a stack desejada, execução local, implantação e necessidade de renderização no servidor. Como o CoteGov usa Next.js, Next.js é a opção preferencial se não criar custo desproporcional para o estágio atual.
+
+Quando o fluxo exigir persistência e usuários de múltiplos órgãos, evoluir para uma estrutura clara, sem mover o motor até que isso seja necessário:
 
 ```text
 apps/
-  web/                 # Next.js: interface do usuário
-  api/                 # NestJS: autenticação, autorização e API
+  web/                 # interface Next.js
+  api/                 # API NestJS, quando a persistência for iniciada
 packages/
-  domain/              # motor puro de repactuação e cálculos
-  contracts/           # schemas Zod e contratos da API
-  db/                  # Drizzle, migrations e acesso tenant-aware
-  auth/                # autenticação e autorização próprias
-  ui/                  # componentes compartilhados, se houver mais de um consumidor
-  documents/           # geração de planilhas e documentos, quando implementada
+  domain/              # motor de cálculo puro
+  contracts/           # schemas Zod e contratos compartilhados
+  db/                  # Drizzle, migrations e contexto do órgão
+  auth/                # autenticação/autorização próprias
+  documents/            # Excel/PDF, quando priorizados
 ```
 
-A interface não acessa o banco. Toda leitura e escrita passam pela API. A API é responsável por autenticação, autorização, contexto do órgão e validação dos contratos.
+A forma de organizar essa estrutura (monorepo pnpm/Turborepo ou estrutura menor) deve ser decidida junto com a necessidade real de API e persistência. A interface nunca deve acessar o banco diretamente; quando a API for introduzida, toda leitura e escrita passará por ela.
 
 ## Isolamento e habilitação de órgãos
 
-Para a primeira versão, implemente uma tabela de organizações e uma associação explícita entre usuários e organizações, com papéis claros. Registre também a habilitação do produto por organização. Um operador autorizado pode ativar ou suspender o acesso no próprio sistema.
+Na etapa de backend, implemente organizações, associação usuário-organização, papéis e habilitação do produto. Toda operação deve obter o órgão autorizado do contexto de sessão no servidor.
 
-Toda tabela de negócio deve carregar o contexto do órgão e ter proteção validada no banco, preferencialmente com Row-Level Security no PostgreSQL. Cada operação deve executar sob o contexto do órgão autenticado. Inclua testes de integração que demonstrem que uma organização não consegue ler ou alterar dados de outra.
+As tabelas de negócio devem ser isoladas por órgão, com proteção na aplicação e no banco, preferencialmente Row-Level Security no PostgreSQL. Inclua testes de integração demonstrando que um órgão não consegue ler ou alterar dados de outro. Versione planilhas e resultados de modo imutável, registrando snapshots das entradas, parâmetros legais e versão do motor. Essas capacidades são etapa futura: não devem ser simuladas como já existentes na interface.
 
-Caso exista integração com o CoteGov, guarde o identificador externo em campo próprio e trate-o como referência de integração, não como chave de autorização. A indisponibilidade do CoteGov não deve impedir o uso normal do RepactuaGov.
+## Sequência de trabalho atualizada
 
-## Fases e critérios para avançar
+### Etapa A — Fase 2: interface inicial (próximo marco)
 
-### Fase 0 — Auditoria do estado atual
+Seguir o próximo marco listado em `STATUS.md`:
 
-- Ler especificações, cenários, status e código existentes.
-- Confirmar licença, titularidade, scripts, lockfile e comandos que realmente passam.
-- Mapear regras de cálculo, parâmetros legais, lacunas e dúvidas de homologação.
-- Produzir um plano curto de migração compatível com o estado encontrado.
-- Não remover código nem alterar resultados do motor sem testes de caracterização.
+1. Implementar o shell da aplicação.
+2. Construir o Passo 1 do assistente e o cadastro de postos do Passo 2.
+3. Integrar a interface à função pública `calculate`.
+4. Exibir o resumo financeiro em tempo real e o acordeão dos módulos.
+5. Adicionar um modelo pré-configurado inicial.
+6. Preservar acessibilidade, estados de validação e limites ainda não homologados.
 
-**Saída:** inventário verificável e plano aprovado pelos testes existentes.
+Fazer isso em fatias pequenas, sem criar persistência falsa. Se for necessário salvar dados entre sessões ou compartilhar trabalho entre pessoas, parar para definir API, autenticação e armazenamento como uma etapa de arquitetura.
 
-### Fase 1 — Confiabilidade do domínio
+**Critério de saída:** um usuário consegue preencher os dados, calcular, inspecionar os módulos e compreender alertas no ambiente local; comandos de build, typecheck e testes passam.
 
-- Cobrir os cenários de aceite do motor com testes identificados por código do cenário.
-- Usar Decimal.js em todo caminho de cálculo monetário, inclusive agregações e consolidações.
-- Tornar explícitos entradas, competência, regime, parâmetros legais e arredondamentos.
-- Registrar fontes, versões e vigências dos parâmetros usados no cálculo.
-- Criar fixtures homologáveis para casos típicos, limites e exceções.
+### Etapa B — fechar lacunas do motor e validar regras
 
-**Saída:** cálculos determinísticos, reproduzíveis e cobertos por cenários representativos.
+Completar os itens pendentes de Fase 1 conforme os cenários da interface dependerem deles:
 
-### Fase 2 — Base da aplicação e acesso
+- adicionar os nove cenários de aceite do PRD e fixtures oficiais;
+- implementar `SEM_DEMO`;
+- formalizar regras tributárias por regime e competência, inclusive transições;
+- revisar bases de encargos com especialista;
+- confirmar arredondamento e paridade com referenciais oficiais.
 
-- Adotar Node.js e pnpm nas versões compatíveis verificadas; organizar workspace com Turborepo se justificar a estrutura.
-- Criar API NestJS, contratos Zod e persistência PostgreSQL/Drizzle.
-- Implementar organização, usuários, papéis, habilitação e auditoria.
-- Aplicar isolamento por órgão no servidor e no banco.
-- Versionar planilhas e resultados de forma imutável, mantendo snapshot de entradas, parâmetros e versão do motor.
+Cálculos sem homologação devem ser identificados como orientativos, com alertas e fontes visíveis.
 
-**Saída:** API autenticada com testes de autorização e isolamento entre organizações.
+**Critério de saída:** cenários cobertos e resultados rastreáveis; regras que exigem especialista ficam explicitamente pendentes.
 
-### Fase 3 — Fluxo vertical na interface
+### Etapa C — API, persistência e segurança
 
-- Criar interface Next.js que consome apenas a API.
-- Entregar um fluxo completo pequeno: criar planilha, informar dados, validar, calcular, revisar e consultar versões anteriores.
-- Exibir fórmulas, parâmetros, alertas e fontes de forma compreensível.
-- Tratar estados vazios, erros de validação e ausência de habilitação do órgão.
+Quando os requisitos de uso persistente/multiusuário estiverem definidos:
 
-**Saída:** um órgão de teste consegue concluir o fluxo sem acesso direto ao banco.
+- adotar versões compatíveis verificadas de Node, pnpm e dependências;
+- decidir se a mudança para monorepo é necessária;
+- criar API NestJS, contratos Zod e persistência PostgreSQL/Drizzle;
+- implementar autenticação, autorização, habilitação e isolamento por órgão;
+- adicionar trilha de auditoria e versionamento imutável de planilhas e cálculos;
+- demonstrar isolamento com testes de integração.
 
-### Fase 4 — Documentos e operação
+**Critério de saída:** fluxo autenticado com dados persistidos e testes provando isolamento entre organizações.
 
-- Implementar importação/exportação de planilhas e geração de documentos conforme os requisitos priorizados.
-- Validar arquivos, registrar operações e proteger dados sensíveis.
-- Preparar logs, backups, migrações, monitoramento e instruções de implantação.
-- Fazer piloto com dados de teste e revisar critérios de segurança e aceite.
+### Etapa D — exportações e operação
 
-**Saída:** piloto repetível, com restauração de dados e trilha de auditoria verificadas.
+- Implementar Excel e PDF/A conforme os requisitos priorizados.
+- Validar arquivos no Excel e LibreOffice.
+- Preparar migrações, backups, logs, monitoramento e implantação.
+- Fazer piloto com dados de teste, revisar segurança e critérios de aceite.
 
-## Prompt inicial para colar no Codex
+**Critério de saída:** piloto repetível, com exportações verificadas e restauração de dados comprovada.
+
+### Etapa E — funcionalidades de gestão contratual
+
+Repactuação, reajuste, medições, IMR, conta vinculada, aditivos, análise de propostas e exequibilidade são escopo posterior. Cada módulo precisa de especificação, regras, cenários de aceite e decisão própria antes da implementação.
+
+## Prompt recomendado para o próximo trabalho no Codex
 
 ```text
-Leia primeiro as instruções do repositório (AGENTS.md, se existir), o README, STATUS.md, as especificações e os scripts atuais. Estamos transformando este repositório em um sistema de repactuação independente, que pode ser habilitado por órgão, sem alterar nem depender do CoteGov.
+Leia as instruções do repositório, o STATUS.md, o PRD, spec-engine.md, schema.md e os arquivos relevantes para a Fase 2. O STATUS.md de 2026-12-11 registra a Fase 0 concluída, a base da Fase 1 concluída com pendências e a interface React da Fase 2 como próximo marco. Confirme esse estado no código atual antes de agir.
 
-Antes de editar:
-1. Faça um inventário da estrutura, comandos, testes, licença, lockfiles e estado do motor de cálculo.
-2. Confira os cenários de aceite e compare-os com a implementação atual.
-3. Inspecione especialmente src/engine/calculator.ts: confirme se há conversões monetárias para Number, divisores ou associações fixos; não presuma que os problemas citados continuam presentes.
-4. Apresente um plano por etapas e liste dúvidas de regra legal ou de negócio. Não invente nem homologue parâmetros jurídicos.
+Quero avançar o RepactuaGov como sistema independente, sem compartilhar banco, autenticação, sessão ou código privado com o CoteGov. Vamos reaproveitar padrões técnicos compatíveis de sua stack, mas evoluir este repositório incrementalmente.
 
-Diretrizes:
-- Aplicação, deploy, autenticação e PostgreSQL próprios; sem compartilhar banco, sessão ou código interno do CoteGov.
-- Reutilize padrões arquiteturais compatíveis: TypeScript, pnpm/Turborepo, Next.js, NestJS, Zod, Drizzle e PostgreSQL, após confirmar compatibilidade das versões.
-- Motor de domínio puro, determinístico e sem I/O. Use Decimal.js em todo cálculo monetário.
-- Planeje isolamento forte por órgão, autorização no servidor, trilha de auditoria e versionamento imutável de entradas, parâmetros e resultados.
-- A habilitação inicial do órgão pode ser administrada no próprio sistema. Integração/SSO com CoteGov é futura e opcional.
-- Não copie código nem crie dependência de pacotes privados do CoteGov.
-- Preserve o comportamento atual com testes de caracterização antes de refatorar cálculos.
-- Faça uma entrega vertical pequena; não tente criar toda a plataforma de uma vez.
+Nesta tarefa:
+1. Inspecione a estrutura atual, scripts, componente de cálculo e testes relevantes à interface.
+2. Proponha uma fatia pequena da Fase 2 que possa ser conectada ao calculate atual sem inventar regras de negócio.
+3. Se a escolha entre React/Vite e Next.js ainda não estiver documentada, compare brevemente as opções para o estágio atual e registre a recomendação antes de iniciar uma migração estrutural.
+4. Implemente somente essa fatia de interface, seguindo o PRD e os cenários existentes. Não reinicie a Fase 0, não reescreva o motor, e não crie API, PostgreSQL, autenticação ou isolamento multi-órgão nesta tarefa.
+5. Preserve cálculos e comportamento com testes. Se encontrar uma lacuna de cálculo necessária para a tela, não invente a regra: documente a dependência e mantenha o escopo seguro.
 
-Nesta primeira tarefa, execute apenas a Fase 0: audite e documente o estado encontrado, proponha a sequência técnica e acrescente testes de caracterização somente se forem necessários para registrar comportamento existente. Não implemente API, banco, autenticação ou interface ainda. Não altere regras de cálculo sem especificação e evidência. Ao final, informe arquivos lidos/alterados, verificações executadas e pendências que dependem de decisão humana.
+Execute os comandos de validação definidos no repositório. Ao final, informe o que implementou, arquivos alterados, verificações executadas e pendências de homologação ou decisão. Atualize STATUS.md somente com itens realmente concluídos e comprovados.
 ```
 
-Depois da Fase 0, peça ao Codex uma fase por vez, sempre vinculando o trabalho aos cenários de aceite e exigindo evidência de testes antes de marcar algo como concluído.
+Depois desse incremento, avance para a próxima fatia conforme o `STATUS.md`, mantendo cálculos, homologação e segurança explícitos em cada etapa.
