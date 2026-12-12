@@ -151,6 +151,22 @@ Os passos 1 a 3 e uma auditoria orientativa inicial no passo 4 estão disponíve
 
 Os modelos pré-configurados e a biblioteca de CCTs continuam pendentes, conforme a seção de aplicação. Até a homologação, os resultados permanecem demonstrativos.
 
+### Conclusão da pesquisa de insumos com IA
+
+- [ ] Configurar um PostgreSQL dedicado e preparar as tabelas de autenticação e limite de consultas.
+- [ ] Criar a primeira conta de administrador em ambiente confiável e testar cadastro de usuários, redefinição de senha e limites.
+- [ ] Configurar as chaves dos provedores desejados no servidor: OpenAI como principal, seguida por DeepSeek e Gemini. Não registrar chaves no Git nem solicitá-las pelo chat.
+- [ ] Testar pesquisas com chaves reais, confirmar a compatibilidade dos modelos e conferir links, preços, unidades e datas nas fontes.
+- [ ] Testar a passagem para o provedor seguinte quando o anterior falhar, inclusive quando não houver fonte válida.
+- [ ] Configurar limites de gastos nos provedores, HTTPS e proteção de tráfego; revisar a segurança antes de liberar o acesso público.
+- [ ] Implantar e validar o fluxo completo no EasyPanel, incluindo banco, administrador, pesquisa e logs.
+
+Login, administração e limite diário foram testados em PostgreSQL isolado; a integração com provedores e fontes reais ainda não foi validada. As instruções de configuração estão no README. Os comandos de preparação exigem dependências de desenvolvimento e devem ser executados em ambiente administrativo confiável; a imagem de produção não inclui esses scripts. A pesquisa exige conferência humana e não constitui pesquisa de preços homologada. As planilhas continuam sem salvamento permanente.
+
+Correções do fluxo local: modelo padrão Gemini atualizado para `gemini-3.8-flash`; parser cobre citações aninhadas e normaliza preços numéricos com precisão de centavos; logs de rejeição mantêm apenas contagens e categorias. Testes também cobrem sequência de fallback, origem inválida, consulta malformada e bloqueio sem chave sem consumir cota.
+
+Preparação do ambiente local (12/12/2026): adicionados `.env.example` e `docker-compose.yml`; `.env.local` (ignorado pelo Git) contém segredo e senha de banco gerados localmente, além das chaves de OpenAI/DeepSeek configuradas pelo operador. PostgreSQL 17 local foi iniciado e está saudável; tabelas foram preparadas e `tests/auth.integration.test.ts` passou (cadastro administrativo, login, controle de acesso, validação de origem/consulta e cota concorrente). Chamadas reais anteriores mostraram itens sem citação formal, então o prompt passou a exigir link Markdown por item, URL idêntico no campo fonte e anotação `url_citation`. Após a mudança, uma consulta real ao OpenAI retornou seis sugestões com URLs citados e datas válidas para o parser. O preço ainda exige conferência humana na fonte; nenhum preço foi homologado/verificado. A chamada real ao DeepSeek após a mudança continua pendente; a ordem de fallback está coberta por testes simulados. O parser registra apenas contagens/categorias de rejeição, sem consulta, URL, preço ou texto bruto. Falta criar uma conta administrativa com senha escolhida pelo operador e conferir manualmente resultados/fontes.
+
 ### Achados da revisão de interface
 
 - ✅ A marca retorna à primeira etapa sem apagar o rascunho.

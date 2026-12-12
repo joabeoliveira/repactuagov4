@@ -27,8 +27,17 @@ function extractTextAndCitations(data: unknown, kind: Provider["kind"]) {
       if (typeof content.text === "string") texts.push(content.text);
       if (Array.isArray(content.annotations)) {
         for (const annotation of content.annotations) {
-          if (isRecord(annotation) && annotation.type === "url_citation" && typeof annotation.url === "string") citations.add(annotation.url);
+          if (!isRecord(annotation) || annotation.type !== "url_citation") continue;
+          if (typeof annotation.url === "string") citations.add(annotation.url);
+          if (isRecord(annotation.url_citation) && typeof annotation.url_citation.url === "string") citations.add(annotation.url_citation.url);
         }
+      }
+    }
+    if (Array.isArray(block.annotations)) {
+      for (const annotation of block.annotations) {
+        if (!isRecord(annotation) || annotation.type !== "url_citation") continue;
+        if (typeof annotation.url === "string") citations.add(annotation.url);
+        if (isRecord(annotation.url_citation) && typeof annotation.url_citation.url === "string") citations.add(annotation.url_citation.url);
       }
     }
   }
@@ -36,37 +45,57 @@ function extractTextAndCitations(data: unknown, kind: Provider["kind"]) {
 }
 
 export function parseSuggestions(data: unknown, kind: Provider["kind"]): Suggestion[] {
+  return parseSuggestionsWithDiagnostics(data, kind).suggestions;
+}
+
+type ParseDiagnostics = { total: number; rejected: Partial<Record<"invalid_item" | "invalid_label" | "invalid_category" | "invalid_price" | "uncited_source" | "invalid_date" | "invalid_source_url" | "future_date", number>> };
+
+function normalizePrice(value: unknown): string | null {
+  if (typeof value === "string") return /^\d{1,9}\.\d{2}$/.test(value) && Number(value) > 0 ? value : null;
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > 999999999.99) return null;
+  const cents = Math.round(value * 100);
+  if (Math.abs(value * 100 - cents) > 1e-7) return null;
+  return (cents / 100).toFixed(2);
+}
+
+function parseSuggestionsWithDiagnostics(data: unknown, kind: Provider["kind"]): { suggestions: Suggestion[]; diagnostics: ParseDiagnostics } {
   const { text, citations } = extractTextAndCitations(data, kind);
   const clean = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   const result: unknown = JSON.parse(clean);
   if (!Array.isArray(result) || result.length > 10) throw new Error("Formato de sugestões inválido.");
   const suggestions: Suggestion[] = [];
+  const rejected: ParseDiagnostics["rejected"] = {};
+  const reject = (reason: keyof NonNullable<ParseDiagnostics["rejected"]>) => { rejected[reason] = (rejected[reason] ?? 0) + 1; };
   for (const item of result) {
-    if (!isRecord(item) || typeof item.label !== "string" || item.label.length < 2 || item.label.length > 160 ||
-      (item.category !== "UNIFORMES_EPI" && item.category !== "MATERIAIS" && item.category !== "EQUIPAMENTOS") ||
-      typeof item.price !== "string" || !/^\d{1,9}\.\d{2}$/.test(item.price) || Number(item.price) <= 0 ||
-      typeof item.source !== "string" || !citations.has(item.source) || typeof item.sourceDate !== "string" ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(item.sourceDate)) continue;
+    if (!isRecord(item)) { reject("invalid_item"); continue; }
+    if (typeof item.label !== "string" || item.label.length < 2 || item.label.length > 160) { reject("invalid_label"); continue; }
+    if (item.category !== "UNIFORMES_EPI" && item.category !== "MATERIAIS" && item.category !== "EQUIPAMENTOS") { reject("invalid_category"); continue; }
+    const price = normalizePrice(item.price);
+    if (!price) { reject("invalid_price"); continue; }
+    if (typeof item.source !== "string" || !citations.has(item.source)) { reject("uncited_source"); continue; }
+    if (typeof item.sourceDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(item.sourceDate)) { reject("invalid_date"); continue; }
     try {
       const url = new URL(item.source);
       const date = new Date(`${item.sourceDate}T00:00:00Z`);
-      if (url.protocol !== "https:" || url.username || url.password || Number.isNaN(date.valueOf()) ||
-        date.toISOString().slice(0, 10) !== item.sourceDate || date.getTime() > Date.now()) continue;
+      if (url.protocol !== "https:" || url.username || url.password) { reject("invalid_source_url"); continue; }
+      if (Number.isNaN(date.valueOf()) || date.toISOString().slice(0, 10) !== item.sourceDate) { reject("invalid_date"); continue; }
+      if (date.getTime() > Date.now()) { reject("future_date"); continue; }
     } catch {
+      reject("invalid_source_url");
       continue;
     }
-    suggestions.push({ label: item.label, category: item.category, price: item.price, source: item.source, sourceDate: item.sourceDate });
+    suggestions.push({ label: item.label, category: item.category, price, source: item.source, sourceDate: item.sourceDate });
   }
-  return suggestions;
+  return { suggestions, diagnostics: { total: result.length, rejected } };
 }
 
 export async function research(query: string, fetcher: typeof fetch = fetch) {
   const providers: Provider[] = [
     { name: "OpenAI", key: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL ?? "gpt-6.3-astra", url: "https://api.openai.com/v1/responses", kind: "responses" },
     { name: "DeepSeek", key: process.env.DEEPSEEK_API_KEY, model: process.env.DEEPSEEK_MODEL ?? "deepseek-flash", url: "https://api.deepseek.com/responses", kind: "deepseek" },
-    { name: "Gemini", key: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL ?? "gemini-4-hydrogen", url: "https://generativelanguage.googleapis.com/v1beta/interactions", kind: "gemini" },
+    { name: "Gemini", key: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL ?? "gemini-3.8-flash", url: "https://generativelanguage.googleapis.com/v1beta/interactions", kind: "gemini" },
   ];
-  const prompt = `Pesquise itens e preços para: ${query}. Priorize compras públicas brasileiras, aceitando outras fontes públicas. Apenas preços em reais com fonte acessível e data da fonte conhecida. Não invente itens, preços, datas nem links. Responda somente um array JSON, no máximo 10 objetos com label, category (UNIFORMES_EPI, MATERIAIS ou EQUIPAMENTOS), price (string decimal exata com ponto e 2 casas), source (URL HTTPS citada na resposta) e sourceDate (data da fonte AAAA-MM-DD). Se não encontrar fontes, retorne [].`;
+  const prompt = `Pesquise itens e preços para: ${query}. Priorize compras públicas brasileiras, aceitando outras fontes públicas. Apenas preços em reais com fonte acessível e data da fonte conhecida. Não invente itens, preços, datas nem links. Responda somente um array JSON, no máximo 10 objetos com label, category (UNIFORMES_EPI, MATERIAIS ou EQUIPAMENTOS), price (string decimal exata com ponto e 2 casas), sourceCitation (link Markdown explícito para a fonte, no formato [nome da fonte](URL)), source (a URL HTTPS que deve ser exatamente igual à URL do link Markdown em sourceCitation) e sourceDate (data da fonte AAAA-MM-DD). Inclua o link de cada item no campo sourceCitation e repita exatamente a URL desse link no campo source. A aplicação só aceita URLs para as quais o provedor emita uma anotação url_citation. Não use URLs encontradas apenas em resultados de busca sem citá-las na resposta. Se não encontrar fontes com citação e data explícitas, retorne [].`;
   let configured = false;
   for (const provider of providers) {
     if (!provider.key) continue;
@@ -83,9 +112,10 @@ export async function research(query: string, fetcher: typeof fetch = fetch) {
         signal: AbortSignal.timeout(60000),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const suggestions = parseSuggestions(await response.json(), provider.kind);
+      const parsed = parseSuggestionsWithDiagnostics(await response.json(), provider.kind);
+      const suggestions = parsed.suggestions;
       if (suggestions.length) return { provider: provider.name, suggestions };
-      console.warn(`${provider.name}: nenhuma sugestão com citação e data válida.`);
+      console.warn(`${provider.name}: nenhuma sugestão com citação e data válida.`, JSON.stringify(parsed.diagnostics));
     } catch (error) {
       console.warn(`${provider.name}: pesquisa indisponível.`, error instanceof Error ? error.message : "erro desconhecido");
     }

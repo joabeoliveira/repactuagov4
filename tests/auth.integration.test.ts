@@ -28,12 +28,25 @@ test("restringe cadastro público e exige administrador para cadastrar usuários
   assert.equal(session?.user.email, email);
   const create = await post("/admin/create-user", { email: `novo-${email}`, password, name: "Outra pessoa" }, cookie);
   assert.equal(create.status, 403);
-  const jsonRequest = (path: string, value: object, authCookie?: string) => new Request(`${origin}${path}`, {
+  const jsonRequest = (path: string, value: object, authCookie?: string, requestOrigin = origin) => new Request(`${origin}${path}`, {
     method: "POST",
-    headers: { "content-type": "application/json", origin, ...(authCookie ? { cookie: authCookie } : {}) },
+    headers: { "content-type": "application/json", origin: requestOrigin, ...(authCookie ? { cookie: authCookie } : {}) },
     body: JSON.stringify(value),
   });
   assert.equal((await suggest(jsonRequest("/api/ai/suggestions", { query: "uniformes" }))).status, 401);
+  assert.equal((await suggest(jsonRequest("/api/ai/suggestions", { query: "uniformes" }, cookie, "https://attacker.invalid"))).status, 403);
+  assert.equal((await suggest(jsonRequest("/api/ai/suggestions", { query: "  " }, cookie))).status, 400);
+  const providerKeys = ["OPENAI_API_KEY", "DEEPSEEK_API_KEY", "GEMINI_API_KEY"] as const;
+  const savedProviderKeys = Object.fromEntries(providerKeys.map((key) => [key, process.env[key]]));
+  for (const key of providerKeys) delete process.env[key];
+  try {
+    assert.equal((await suggest(jsonRequest("/api/ai/suggestions", { query: "uniformes" }, cookie))).status, 503);
+  } finally {
+    for (const key of providerKeys) {
+      const value = savedProviderKeys[key];
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
   assert.equal((await setLimit(jsonRequest("/api/ai/limit", { userId: session!.user.id, limit: 2 }, cookie))).status, 403);
   const adminEmail = `admin-${randomUUID()}@example.test`;
   await auth.api.createUser({ body: { email: adminEmail, password, name: "Administrador", role: "admin" } });
