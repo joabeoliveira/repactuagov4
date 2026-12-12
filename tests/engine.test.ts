@@ -70,8 +70,10 @@ test("calcula VT líquido com teto em zero", () => {
   }));
   assert.equal(result.status, "VALID_WITH_WARNINGS");
   assert.ok(result.warnings.some((warning) => warning.code === "VT_NET_VALUE_CLAMPED_TO_ZERO"));
-  const net = result.contracts[0]!.posts[0]!.modules.find((module) => module.code === "M2.3")!.rubrics.find((rubric) => rubric.code === "M23_VT_NET");
+  const benefits = result.contracts[0]!.posts[0]!.modules.find((module) => module.code === "M2.3")!;
+  const net = benefits.rubrics.find((rubric) => rubric.code === "M23_VT_NET");
   assert.equal(net?.value, "0.00");
+  assert.equal(benefits.total, "0.00");
 });
 
 test("aplica fator de cobertura e quantidade de postos", () => {
@@ -81,6 +83,23 @@ test("aplica fator de cobertura e quantidade de postos", () => {
   const post = result.contracts[0]!.posts[0]!;
   assert.equal(post.costPerPost, post.employeeCost === "0.00" ? "0.00" : (Number(post.employeeCost) * 2).toFixed(2));
   assert.equal(post.contractCost, (Number(post.costPerPost) * 3).toFixed(2));
+});
+
+test("consolida módulos com quantidade e fator de cada posto", () => {
+  const firstPost = input().posts[0]!;
+  const result = calculate(input({
+    posts: [
+      { ...firstPost, id: "post-1", salaryBase: "1000.00", quantity: "3", coverageFactor: "2" },
+      { ...firstPost, id: "post-2", salaryBase: "2000.00", quantity: "2", coverageFactor: "1" },
+    ],
+  }));
+  const contract = result.contracts[0]!;
+  const module1 = contract.modules.find((module) => module.code === "M1")!;
+  const module6 = contract.modules.find((module) => module.code === "M6")!;
+
+  assert.equal(module1.total, "10000.00");
+  assert.equal(module1.rubrics.find((rubric) => rubric.code === "M1_SALARY_BASE")?.value, "10000.00");
+  assert.equal(module6.total, contract.totalMonthly);
 });
 
 test("mensaliza item do Módulo 5 com valor residual", () => {

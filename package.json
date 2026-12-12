@@ -4,15 +4,23 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && node --test --test-isolation=none dist/tests/engine.test.js"
+    "dev": "npm run build:engine && next dev --hostname 0.0.0.0",
+    "build": "npm run build:engine && next build",
+    "start": "next start --hostname 0.0.0.0",
+    "typecheck": "npm run build:engine && tsc --noEmit",
+    "build:engine": "tsc -p tsconfig.engine.json",
+    "test": "npm run build:engine && node --test --test-isolation=none dist/tests/engine.test.js"
   },
   "dependencies": {
-    "decimal.js": "^10.4.3"
+    "decimal.js": "^10.4.3",
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   }

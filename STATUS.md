@@ -1,11 +1,11 @@
 # PlanilhaGov — Status do Projeto
 
-Última atualização: 2026-12-11  
+Última atualização: 2026-12-12
 Branch: `main`
 
 ## Resumo
 
-O projeto está na **Fase 1 — Motor de Cálculo e Suíte de Testes**. A base TypeScript do motor foi criada, compilada e validada com testes automatizados. A interface web e os módulos de gestão contratual ainda não foram implementados.
+O projeto está na **Fase 2 — Interface inicial em andamento**. A primeira fatia Next.js permite editar parâmetros e postos DEMO, calcular com o motor existente e consultar o resumo e a memória por módulo. Persistência, autenticação, insumos detalhados, auditoria e exportação ainda não foram implementados.
 
 ## Legenda
 
@@ -20,7 +20,7 @@ O projeto está na **Fase 1 — Motor de Cálculo e Suíte de Testes**. A base T
 |---|---|---|
 | Fase 0 | Especificação técnica, modelo de dados e fixtures | ✅ Concluída |
 | Fase 1 | Motor TypeScript, Decimal.js, validações e testes | ✅ Base concluída |
-| Fase 2 | Interface React, assistente, modelos e PCFP em acordeão | ⏳ Pendente |
+| Fase 2 | Interface Next.js, assistente DEMO e PCFP em acordeão | 🔄 Em andamento |
 | Fase 3 | Auditoria orientativa, Excel e PDF/A | ⏳ Pendente |
 | Fase 4 | Repactuação, reajuste, medições, IMR, conta vinculada e aditivos | ⏳ Pendente |
 | Fase 5 | Análise de propostas e exequibilidade | ⏳ Pendente |
@@ -34,6 +34,7 @@ O projeto está na **Fase 1 — Motor de Cálculo e Suíte de Testes**. A base T
 - ✅ Modelo de dados e governança em `schema.md`.
 - ✅ Fixtures iniciais em `fixtures/`.
 - ✅ Este documento de status.
+- ✅ Plano técnico com critérios de implantação no EasyPanel.
 
 ### Fundação técnica
 
@@ -58,6 +59,8 @@ O projeto está na **Fase 1 — Motor de Cálculo e Suíte de Testes**. A base T
 - ✅ Módulo 6 — Custos indiretos, lucro e tributos.
 - ✅ Fator de cobertura por posto.
 - ✅ Cálculo DEMO básico.
+- ✅ Consolidação por módulo com Decimal.js, quantidade e fator de cobertura de cada posto.
+- ✅ Total do Submódulo 2.3 baseado nos benefícios líquidos, sem somar linhas intermediárias de VT.
 
 ### Qualidade
 
@@ -66,12 +69,14 @@ O projeto está na **Fase 1 — Motor de Cálculo e Suíte de Testes**. A base T
 - ✅ Teste de mensalização de insumo.
 - ✅ `npm run build` aprovado.
 - ✅ `npm run typecheck` aprovado.
-- ✅ `npm test` aprovado: 3 testes.
+- ✅ `npm test` aprovado: 4 testes.
+- ✅ Imagem Docker de produção construída e iniciada localmente; página e `/api/health` responderam.
 - ✅ `node_modules/`, `dist/` e arquivos de ambiente excluídos do Git.
+- ✅ Dockerfile multi-stage, usuário sem privilégios e healthcheck em `/api/health`.
 
 ## Em andamento
 
-No momento, não há tarefa de implementação em execução. O próximo ciclo deve iniciar a Fase 2.
+A primeira fatia da Fase 2 foi implementada. A interface não salva os rascunhos entre sessões e deve continuar identificando parâmetros não homologados como demonstrativos.
 
 ## Pendências imediatas
 
@@ -88,13 +93,14 @@ No momento, não há tarefa de implementação em execução. O próximo ciclo d
 
 ### Aplicação
 
-- ⏳ Criar aplicação React + TypeScript.
-- ⏳ Implementar assistente de quatro passos.
-- ⏳ Implementar resumo financeiro em tempo real.
-- ⏳ Implementar cadastro e edição de postos.
-- ⏳ Implementar acordeão dos Módulos 1 a 6.
-- ⏳ Implementar catálogo de modelos pré-configurados.
+- ✅ Criar aplicação Next.js + TypeScript e shell inicial.
+- 🔄 Implementar assistente de quatro passos; passos 1 e 2 estão disponíveis e passos 3 e 4 seguem pendentes.
+- ✅ Implementar resumo financeiro em tempo real conectado a `calculate`.
+- ✅ Implementar criação, duplicação, edição e remoção de postos.
+- ✅ Implementar acordeão dos módulos retornados pelo motor.
+- 🔄 Implementar modelos pré-configurados; existe apenas uma estrutura inicial demonstrativa.
 - ⏳ Implementar biblioteca de CCTs.
+- ⏳ Implementar cadastro detalhado de insumos, auditoria orientativa e exportações.
 
 ### Persistência e segurança
 
@@ -113,6 +119,12 @@ No momento, não há tarefa de implementação em execução. O próximo ciclo d
 - ⏳ Implementar memória PDF/A.
 - ⏳ Validar abertura no Excel e LibreOffice.
 
+### Implantação
+
+- ✅ Preparar imagem Docker standalone para serviço App no EasyPanel.
+- ✅ Disponibilizar healthcheck HTTP em `/api/health`.
+- ⏳ Implantar no EasyPanel real e validar domínio, HTTPS, logs e operação.
+
 ## Riscos e decisões necessárias
 
 1. **Homologação normativa:** os percentuais e bases legais não devem ser considerados definitivos sem validação especializada.
@@ -123,15 +135,13 @@ No momento, não há tarefa de implementação em execução. O próximo ciclo d
 
 ## Próximo marco recomendado
 
-Implementar a **Fase 2 — Interface inicial**, começando por:
+Prosseguir com a **Fase 2**, começando por:
 
-1. shell React;
-2. formulário do Passo 1;
-3. cadastro de postos do Passo 2;
-4. integração com `calculate`;
-5. resumo financeiro em tempo real;
-6. acordeão dos módulos;
-7. primeiro modelo pré-configurado.
+1. revisar e homologar as regras/valores demonstrativos com especialistas;
+2. implementar a edição de insumos do Passo 3 e ligar ao Módulo 5;
+3. ampliar modelos pré-configurados sem embutir parâmetros legais não homologados;
+4. implementar a auditoria orientativa do Passo 4;
+5. iniciar exportação somente após definir os requisitos de arquivo e memória de cálculo.
 
 ## Comandos de validação
 
@@ -140,4 +150,5 @@ npm install
 npm run build
 npm run typecheck
 npm test
+docker build -t planilhagov .
 ```

@@ -8,11 +8,11 @@ A aplicação terá implantação, banco de dados, autenticação e ciclo de ver
 
 ## Ponto de partida: status do projeto
 
-Este plano considera o `STATUS.md` atualizado em **2026-12-11**. Naquela data, o status registrava:
+Este plano considera o `STATUS.md` atualizado em **2026-12-12**. Naquela data, o status registrava:
 
 - Fase 0 (especificação, modelo de dados e fixtures): concluída.
 - Fase 1 (motor TypeScript, Decimal.js, validações e testes): base concluída, com pendências de cenários, fixtures e homologação.
-- Fase 2 (interface React, assistente, modelos e PCFP em acordeão): pendente e indicada como próximo marco.
+- Fase 2 (interface inicial Next.js, assistente DEMO e PCFP em acordeão): primeira fatia implementada; etapas de insumos, auditoria e exportação seguem pendentes.
 - Backend, PostgreSQL, autenticação, isolamento por organização, versionamento e auditoria: ainda pendentes.
 - Exportações e módulos de gestão contratual: ainda pendentes.
 
@@ -51,16 +51,16 @@ Confirme versões compatíveis entre si antes de adicioná-las. Não faça uma m
 
 A revisão anterior identificou itens que devem ser confirmados na branch de trabalho:
 
-- Se os cálculos monetários em `src/engine/calculator.ts` ainda convertem valores para `number` do JavaScript, corrigir para Decimal.js com testes de caracterização e precisão.
+- A consolidação por posto em `src/engine/calculator.ts` foi corrigida para usar Decimal.js, quantidade e fator de cada posto; manter a cobertura de regressão ao evoluir o motor.
 - Verificar associações entre módulos/rubricas e divisores fixos contra a especificação e fixtures; não alterar fórmulas sem evidência e validação.
 - Conferir se `package-lock.json` corresponde ao `package.json`. Planejar a migração para pnpm e só remover o lockfile antigo depois de validar a instalação e os comandos.
 - Confirmar licença e titularidade antes de distribuir ou reutilizar código.
 
-O `STATUS.md` registra três testes aprovados e lista nove cenários do PRD, fixtures oficiais, regime `SEM_DEMO`, regras tributárias por competência e paridade como pendências. A Fase 2 pode avançar com uma fatia de interface que use o contrato atual do motor, sem esconder esses limites nem declarar cálculos não homologados como definitivos.
+O `STATUS.md` registra quatro testes aprovados e lista nove cenários do PRD, fixtures oficiais, regime `SEM_DEMO`, regras tributárias por competência e paridade como pendências. A interface inicial usa o contrato atual do motor, sem esconder esses limites nem declarar cálculos não homologados como definitivos.
 
 ## Arquitetura alvo, por etapas
 
-No curto prazo, preservar o motor atual e implementar a interface prevista no status. Next.js é a opção desejada para a aplicação web, desde que uma verificação inicial confirme que a adoção é proporcional ao estágio e não descarta trabalho útil existente.
+No curto prazo, preservar o motor atual e evoluir a interface inicial Next.js já implementada, sem descartar o trabalho existente no motor. O pacote atual usa npm e seu lockfile; uma migração para pnpm deve ocorrer somente se a estrutura passar a justificar um workspace.
 
 Quando o fluxo exigir persistência e usuários de múltiplos órgãos, evoluir para uma estrutura clara:
 
@@ -78,6 +78,23 @@ packages/
 
 A adoção de monorepo pnpm/Turborepo deve ocorrer quando a API e os pacotes compartilhados justificarem essa estrutura. A interface não acessa o banco diretamente: toda leitura e escrita persistida passa pela API.
 
+## Implantação no EasyPanel
+
+O repositório agora contém a interface inicial Next.js, um `Dockerfile` multi-stage e o endpoint `/api/health`, permitindo uma implantação de protótipo como serviço App no EasyPanel. Essa implantação não é produção: ainda faltam autenticação, persistência e backend, e os parâmetros exibidos são demonstrativos e não homologados.
+
+Para essa implantação:
+
+- Publicar a aplicação web como um serviço **App** do EasyPanel, conectado ao repositório e construído a partir de um `Dockerfile` versionado. Usar Docker Compose somente quando houver mais de um container que precise ser implantado junto.
+- Criar uma imagem de produção reproduzível, usando o lockfile confirmado do projeto, build em estágio separado e execução como usuário não privilegiado.
+- A aplicação deve escutar em `0.0.0.0` e aceitar a porta interna por `PORT` (com padrão documentado, por exemplo `3000`). Configurar o domínio no EasyPanel para encaminhar tráfego à mesma porta; domínio, HTTPS e redirecionamentos ficam sob configuração do painel.
+- Usar o endpoint de saúde HTTP `/api/health` no healthcheck do container. Quando houver dependências externas, distinguir a saúde do processo da disponibilidade dessas dependências.
+- Configurar variáveis e segredos no ambiente do EasyPanel; manter somente nomes e exemplos não secretos em `.env.example`. Não incluir segredos na imagem, no repositório ou nos logs de build.
+- Quando PostgreSQL for introduzido, executá-lo como serviço privado, sem publicar sua porta para a Internet. Conectar a aplicação pela rede interna usando `DATABASE_URL`, manter os dados em volume persistente e configurar/testar backups e restauração.
+- Persistir uploads e documentos gerados em volume ou armazenamento externo, nunca apenas no filesystem efêmero do container.
+- Se usar Compose, evitar `container_name` e portas de host publicadas para tráfego HTTP; configurar domínio e TLS no EasyPanel e declarar volumes persistentes para dados que precisem sobreviver a recriações.
+
+Referências: [serviço App](https://easypanel.io/docs/services/app) e [serviço Compose](https://easypanel.io/docs/services/compose) na documentação do EasyPanel.
+
 ## Isolamento e habilitação de órgãos
 
 Na etapa de backend, implementar organizações, associação usuário-organização, papéis e habilitação do produto. Toda operação deve obter o órgão autorizado do contexto de sessão no servidor.
@@ -88,16 +105,9 @@ As tabelas de negócio devem ser isoladas por órgão, com proteção na aplica�
 
 ### Etapa A — Fase 2: interface inicial
 
-Seguir o próximo marco listado em `STATUS.md`:
+A primeira fatia está implementada: shell Next.js, parâmetros DEMO no Passo 1, cadastro de postos no Passo 2, integração com `calculate`, resumo financeiro em tempo real, acordeão dos módulos e um modelo inicial sem valores legais homologados. A imagem Docker e o endpoint de saúde permitem publicar este protótipo no EasyPanel.
 
-1. Implementar o shell da aplicação.
-2. Construir o Passo 1 do assistente e o cadastro de postos do Passo 2.
-3. Integrar a interface à função pública `calculate`.
-4. Exibir o resumo financeiro em tempo real e o acordeão dos módulos.
-5. Adicionar um modelo pré-configurado inicial.
-6. Preservar acessibilidade, validação e limites ainda não homologados.
-
-Fazer isso em fatias pequenas, sem criar persistência falsa. Se for necessário salvar dados entre sessões ou compartilhar trabalho entre pessoas, definir API, autenticação e armazenamento como etapa de arquitetura.
+Continuar a Fase 2 em fatias pequenas: implementar edição de insumos no Passo 3 e auditoria orientativa no Passo 4; ampliar os modelos somente com regras e fontes verificadas. Não criar persistência falsa. Se for necessário salvar dados entre sessões ou compartilhar trabalho entre pessoas, definir API, autenticação e armazenamento como etapa de arquitetura.
 
 **Critério de saída:** um usuário consegue preencher dados, calcular, inspecionar os módulos e compreender alertas no ambiente local; build, verificação de tipos e testes passam.
 
@@ -132,10 +142,11 @@ Quando os requisitos de uso persistente e multiusuário estiverem definidos:
 
 - Implementar Excel e PDF/A conforme os requisitos priorizados.
 - Validar arquivos no Excel e LibreOffice.
-- Preparar migrations, backups, logs, monitoramento e implantação.
+- Preparar migrations, backups, logs e monitoramento.
+- Implantar a aplicação no EasyPanel com domínio HTTPS, healthcheck, configuração externa e persistência verificada.
 - Fazer piloto com dados de teste e revisar segurança e critérios de aceite.
 
-**Critério de saída:** piloto repetível, exportações verificadas e restauração de dados comprovada.
+**Critério de saída:** piloto repetível no EasyPanel, exportações verificadas, healthcheck funcional e restauração de dados comprovada.
 
 ### Etapa E — funcionalidades de gestão contratual
 
@@ -144,15 +155,14 @@ Repactuação, reajuste, medições, IMR, conta vinculada, aditivos, análise de
 ## Prompt recomendado para o próximo trabalho no Codex
 
 ```text
-Leia as instruções do repositório, o STATUS.md, o PRD, spec-engine.md, schema.md e os arquivos relevantes para a Fase 2. O STATUS.md de 2026-12-11 registra a Fase 0 concluída, a base da Fase 1 concluída com pendências e a interface da Fase 2 como próximo marco. Confirme esse estado no código atual antes de agir.
+Leia as instruções do repositório, o STATUS.md, o PRD, spec-engine.md, schema.md e os arquivos relevantes para a Fase 2. O STATUS.md de 2026-12-12 registra a interface inicial Next.js (passos 1 e 2) implementada e as etapas seguintes ainda pendentes. Confirme esse estado no código atual antes de agir.
 
 Este produto deve ser independente, com implantação, autenticação e banco próprios. Siga o padrão tecnológico definido neste plano, sem criar dependência de sistemas externos nem integrações nesta tarefa.
 
 Nesta tarefa:
-1. Inspecione a estrutura atual, scripts, motor de cálculo e testes relevantes à interface.
+1. Inspecione a estrutura Next.js, scripts, motor de cálculo e testes relevantes à próxima etapa.
 2. Proponha uma fatia pequena da Fase 2 conectada ao calculate atual, sem inventar regras de negócio.
-3. Se a adoção de Next.js ou uma migração estrutural ainda não estiver decidida no repositório, compare brevemente as opções e registre a recomendação antes de migrar.
-4. Implemente somente essa fatia da interface, seguindo o PRD e os cenários existentes. Não reinicie a Fase 0, não reescreva o motor e não crie API, PostgreSQL, autenticação ou isolamento multi-órgão nesta tarefa.
+3. Implemente somente essa fatia na aplicação Next.js existente, seguindo o PRD e os cenários disponíveis. Não reinicie a Fase 0, não reescreva o motor e não crie API, PostgreSQL, autenticação ou isolamento multi-órgão nesta tarefa.
 5. Preserve cálculos e comportamento com testes. Se uma lacuna do motor impedir a interface, não invente a regra: documente a dependência e mantenha o escopo seguro.
 
 Execute os comandos de validação definidos no repositório. Ao final, informe o que implementou, arquivos alterados, verificações executadas e pendências de homologação ou decisão. Atualize STATUS.md somente com itens realmente concluídos e comprovados.

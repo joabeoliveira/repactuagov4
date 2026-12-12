@@ -41,12 +41,29 @@ export function calculateModule22(module1: ModuleResult, module21: ModuleResult,
 }
 
 export function calculateModule23(post: PostInput, contractDays: Decimal, ctx: Ctx): ModuleResult {
-  const b: BenefitsInput = post.benefits; const fare = d(b.transportFare); const trips = d(b.transportTripsPerDay); const gross = money(fare.times(trips).times(contractDays)); const discountRate = param(ctx, "DESCONTO_VT"); const discount = money(d(post.salaryBase).times(discountRate.value)); const net = nonNegative(gross.minus(discount));
+  const b: BenefitsInput = post.benefits;
+  const fare = d(b.transportFare);
+  const trips = d(b.transportTripsPerDay);
+  const gross = money(fare.times(trips).times(contractDays));
+  const discountRate = param(ctx, "DESCONTO_VT");
+  const discount = money(d(post.salaryBase).times(discountRate.value));
+  const net = nonNegative(gross.minus(discount));
   if (gross.minus(discount).isNegative()) ctx.warnings.push({ code: "VT_NET_VALUE_CLAMPED_TO_ZERO", severity: "INFO", message: "O desconto de VT supera o valor bruto; líquido limitado a zero.", entityId: post.id });
   if (!discountRate.parameter) ctx.warnings.push({ code: "VT_DISCOUNT_MISSING", severity: "WARNING", message: "Parâmetro de desconto de VT ausente.", entityId: post.id });
-  const rows = [rubric("M23_VT_GROSS", "Vale-transporte bruto", "M2.3", gross, undefined, gross, "tarifa × viagens/dia × dias"), rubric("M23_VT_DISCOUNT", "Desconto de VT", "M2.3", d(post.salaryBase), discountRate.value, discount, "salário-base × desconto VT", discountRate.parameter), rubric("M23_VT_NET", "Vale-transporte líquido", "M2.3", gross.minus(discount), undefined, net, "max(0, bruto − desconto)"), rubric("M23_FOOD", "Vale-alimentação", "M2.3", new Decimal(1), undefined, nonNegative(d(b.foodAllowance).minus(d(b.employeeCoparticipation))), "benefício − coparticipação")];
-  for (const item of b.other ?? []) rows.push(rubric(item.code, item.label, "M2.3", new Decimal(1), undefined, d(item.value), "valor informado"));
-  return module("M2.3", "Benefícios", rows);
+  const food = nonNegative(d(b.foodAllowance).minus(d(b.employeeCoparticipation)));
+  const rows = [
+    rubric("M23_VT_GROSS", "Vale-transporte bruto", "M2.3", gross, undefined, gross, "tarifa × viagens/dia × dias"),
+    rubric("M23_VT_DISCOUNT", "Desconto de VT", "M2.3", d(post.salaryBase), discountRate.value, discount, "salário-base × desconto VT", discountRate.parameter),
+    rubric("M23_VT_NET", "Vale-transporte líquido", "M2.3", gross.minus(discount), undefined, net, "max(0, bruto − desconto)"),
+    rubric("M23_FOOD", "Vale-alimentação", "M2.3", new Decimal(1), undefined, food, "benefício − coparticipação"),
+  ];
+  let total = net.plus(food);
+  for (const item of b.other ?? []) {
+    const value = d(item.value);
+    rows.push(rubric(item.code, item.label, "M2.3", new Decimal(1), undefined, value, "valor informado"));
+    total = total.plus(value);
+  }
+  return module("M2.3", "Benefícios", rows, total);
 }
 
 export function calculateModule3(module1: ModuleResult, module22: ModuleResult, ctx: Ctx): ModuleResult {
