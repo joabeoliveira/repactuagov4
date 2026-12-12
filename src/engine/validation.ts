@@ -1,5 +1,5 @@
 import { Decimal } from "./decimal.js";
-import type { CalculationInput, ValidationError } from "./types.js";
+import type { CalculationInput, InputItem, ValidationError } from "./types.js";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -20,9 +20,37 @@ export function validateInput(input: CalculationInput): ValidationError[] {
     for (const [field, value] of [["quantity", post.quantity], ["coverageFactor", post.coverageFactor], ["salaryBase", post.salaryBase]] as const) {
       if (!isNumeric(value) || new Decimal(value).isNegative()) errors.push({ code: "POST_VALUE_INVALID", message: `${field} deve ser numérico e não negativo`, path: `${path}.${field}` });
     }
-    if (new Decimal(post.coverageFactor).isZero()) errors.push({ code: "COVERAGE_FACTOR_INVALID", message: "coverageFactor deve ser maior que zero", path: `${path}.coverageFactor` });
+    if (isNumeric(post.coverageFactor) && new Decimal(post.coverageFactor).isZero()) errors.push({ code: "COVERAGE_FACTOR_INVALID", message: "coverageFactor deve ser maior que zero", path: `${path}.coverageFactor` });
+    for (const [itemIndex, item] of (post.inputs ?? []).entries()) {
+      validateItem(item, `${path}.inputs[${itemIndex}]`, input, errors, post.id);
+    }
   }
+  for (const [index, item] of input.globalInputs.entries()) validateItem(item, `globalInputs[${index}]`, input, errors);
   return errors;
+}
+
+function validateItem(item: InputItem, path: string, input: CalculationInput, errors: ValidationError[], ownerId?: string) {
+  const labels = { quantity: "quantidade", unitValue: "valor unitário", residualValue: "valor residual", usefulLifeMonths: "vida útil" };
+  for (const field of ["quantity", "unitValue", "residualValue", "usefulLifeMonths"] as const) {
+    const value = item[field];
+    if (!isNumeric(value) || new Decimal(value).isNegative() || (field === "usefulLifeMonths" && new Decimal(value).isZero())) {
+      errors.push({ code: "INPUT_VALUE_INVALID", message: `${item.label || "Insumo"}: ${field === "usefulLifeMonths" ? "vida útil deve ser maior que zero" : `${labels[field]} deve ser numérico e não negativo`}.`, path: `${path}.${field}` });
+    }
+  }
+  const allocation = item.allocation ?? (ownerId || item.postId ? "EMPLOYEE" : "GLOBAL");
+  if (!["EMPLOYEE", "POST", "GLOBAL"].includes(allocation)) {
+    errors.push({ code: "INPUT_ALLOCATION_INVALID", message: "Modalidade de alocação inválida.", path: `${path}.allocation` });
+    return;
+  }
+  const ids = allocation === "GLOBAL" ? item.eligiblePostIds ?? input.posts.map((post) => post.id) : [ownerId ?? item.postId ?? ""];
+  const validIds = ids.length > 0 && new Set(ids).size === ids.length && ids.every((id) => input.posts.some((post) => post.id === id));
+  const weight = validIds ? input.posts.filter((post) => ids.includes(post.id)).reduce((sum, post) => {
+    if (!isNumeric(post.quantity) || !isNumeric(post.coverageFactor)) return sum;
+    return sum.plus(new Decimal(post.quantity).times(post.coverageFactor));
+  }, new Decimal(0)) : new Decimal(0);
+  if (!validIds || (allocation === "GLOBAL" && weight.lte(0))) {
+    errors.push({ code: "INPUT_ALLOCATION_INVALID", message: `${item.label || "Insumo"}: selecione postos válidos${allocation === "GLOBAL" ? " com quantidade de empregados elegíveis maior que zero" : ""}.`, path: `${path}.eligiblePostIds` });
+  }
 }
 
 function isNumeric(value: unknown): value is string | number {

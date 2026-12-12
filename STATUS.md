@@ -5,7 +5,7 @@ Branch: `main`
 
 ## Resumo
 
-O projeto está na **Fase 2 — Interface inicial em andamento**. A primeira fatia Next.js permite editar parâmetros e postos DEMO, calcular com o motor existente e consultar o resumo e a memória por módulo. Persistência, autenticação, insumos detalhados, auditoria e exportação ainda não foram implementados.
+O projeto está na **Fase 2 — Interface inicial em andamento**. A aplicação Next.js permite editar parâmetros, postos e insumos DEMO, calcular com o motor e consultar o resumo e a memória por módulo. Uma primeira versão da auditoria orientativa apresenta alertas existentes e justificativas de sessão. Persistência, autenticação, visão analítica e exportação ainda não foram implementados.
 
 ## Legenda
 
@@ -21,7 +21,7 @@ O projeto está na **Fase 2 — Interface inicial em andamento**. A primeira fat
 | Fase 0 | Especificação técnica, modelo de dados e fixtures | ✅ Concluída |
 | Fase 1 | Motor TypeScript, Decimal.js, validações e testes | ✅ Base concluída |
 | Fase 2 | Interface Next.js, assistente DEMO e PCFP em acordeão | 🔄 Em andamento |
-| Fase 3 | Auditoria orientativa, Excel e PDF/A | ⏳ Pendente |
+| Fase 3 | Auditoria orientativa, Excel e PDF/A | 🔄 Inicial |
 | Fase 4 | Repactuação, reajuste, medições, IMR, conta vinculada e aditivos | ⏳ Pendente |
 | Fase 5 | Análise de propostas e exequibilidade | ⏳ Pendente |
 
@@ -56,6 +56,7 @@ O projeto está na **Fase 2 — Interface inicial em andamento**. A primeira fat
 - ✅ Módulo 3 — Provisão para rescisão.
 - ✅ Módulo 4 — Reposição do profissional ausente.
 - ✅ Módulo 5 — Insumos mensalizados.
+- ✅ Alocação de insumos por empregado, por posto ou por rateio global proporcional aos postos elegíveis, com distribuição de centavos.
 - ✅ Módulo 6 — Custos indiretos, lucro e tributos.
 - ✅ Fator de cobertura por posto.
 - ✅ Cálculo DEMO básico.
@@ -69,14 +70,15 @@ O projeto está na **Fase 2 — Interface inicial em andamento**. A primeira fat
 - ✅ Teste de mensalização de insumo.
 - ✅ `npm run build` aprovado.
 - ✅ `npm run typecheck` aprovado.
-- ✅ `npm test` aprovado: 4 testes.
+- ✅ Testes de rateio global, arredondamento, modalidades, validação e incidência de custos indiretos.
+- ✅ Testes de apresentação da auditoria, cálculo inválido e justificativas anteriores.
 - ✅ Imagem Docker de produção construída e iniciada localmente; página e `/api/health` responderam.
 - ✅ `node_modules/`, `dist/` e arquivos de ambiente excluídos do Git.
 - ✅ Dockerfile multi-stage, usuário sem privilégios e healthcheck em `/api/health`.
 
 ## Em andamento
 
-A primeira fatia da Fase 2 foi implementada. A interface não salva os rascunhos entre sessões e deve continuar identificando parâmetros não homologados como demonstrativos.
+Os passos 1 a 3 e uma auditoria orientativa inicial no passo 4 estão disponíveis. A interface não salva rascunhos ou justificativas entre sessões e identifica parâmetros não homologados como demonstrativos.
 
 ## Pendências imediatas
 
@@ -94,13 +96,14 @@ A primeira fatia da Fase 2 foi implementada. A interface não salva os rascunhos
 ### Aplicação
 
 - ✅ Criar aplicação Next.js + TypeScript e shell inicial.
-- 🔄 Implementar assistente de quatro passos; passos 1 e 2 estão disponíveis e passos 3 e 4 seguem pendentes.
+- 🔄 Implementar assistente de quatro passos; a auditoria do passo 4 apresenta os alertas existentes, mas não cobre todas as verificações do PRD.
 - ✅ Implementar resumo financeiro em tempo real conectado a `calculate`.
 - ✅ Implementar criação, duplicação, edição e remoção de postos.
 - ✅ Implementar acordeão dos módulos retornados pelo motor.
 - 🔄 Implementar modelos pré-configurados; existe apenas uma estrutura inicial demonstrativa.
 - ⏳ Implementar biblioteca de CCTs.
-- ⏳ Implementar cadastro detalhado de insumos, auditoria orientativa e exportações.
+- ✅ Implementar cadastro de insumos com fonte, data, fundamento e memória de rateio.
+- ⏳ Implementar importação de kit padrão de insumos, demais verificações orientativas, visão analítica e exportações.
 
 ### Persistência e segurança
 
@@ -138,9 +141,9 @@ A primeira fatia da Fase 2 foi implementada. A interface não salva os rascunhos
 Prosseguir com a **Fase 2**, começando por:
 
 1. revisar e homologar as regras/valores demonstrativos com especialistas;
-2. implementar a edição de insumos do Passo 3 e ligar ao Módulo 5;
+2. homologar as regras de alocação e arredondamento de insumos do Passo 3;
 3. ampliar modelos pré-configurados sem embutir parâmetros legais não homologados;
-4. implementar a auditoria orientativa do Passo 4;
+4. ampliar e homologar as verificações da auditoria orientativa do Passo 4;
 5. iniciar exportação somente após definir os requisitos de arquivo e memória de cálculo.
 
 ## Comandos de validação

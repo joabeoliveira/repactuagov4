@@ -109,3 +109,75 @@ test("mensaliza item do Módulo 5 com valor residual", () => {
   const rubric = result.contracts[0]!.posts[0]!.modules.find((module) => module.code === "M5")!.rubrics[0]!;
   assert.equal(rubric.value, "100.00");
 });
+
+test("rateia insumo global entre postos elegíveis sem duplicação, inclusive centavos", () => {
+  const first = input().posts[0]!;
+  const result = calculate(input({
+    posts: [
+      { ...first, id: "p1", quantity: "1", coverageFactor: "2" },
+      { ...first, id: "p2", quantity: "1", coverageFactor: "1" },
+      { ...first, id: "p3", quantity: "4", coverageFactor: "1" },
+    ],
+    globalInputs: [{ id: "shared", label: "Material", allocation: "GLOBAL", eligiblePostIds: ["p1", "p2"], quantity: "1", unitValue: "100", residualValue: "0", usefulLifeMonths: "1", priceSource: "teste" }],
+  }));
+  const contract = result.contracts[0]!;
+  const m5 = contract.modules.find((item) => item.code === "M5")!;
+  assert.equal(m5.total, "100.00");
+  assert.equal(contract.posts[0]!.contractModules?.find((item) => item.code === "M5")?.total, "66.67");
+  assert.equal(contract.posts[1]!.contractModules?.find((item) => item.code === "M5")?.total, "33.33");
+  assert.equal(contract.posts[2]!.contractModules?.find((item) => item.code === "M5")?.total, "0.00");
+  assert.equal(contract.modules.find((item) => item.code === "M6")?.total, contract.totalMonthly);
+});
+
+test("distingue insumos por empregado e por posto", () => {
+  const result = calculate(input({
+    posts: [{ ...input().posts[0]!, quantity: "3", coverageFactor: "2" }],
+    globalInputs: [
+      { id: "employee", allocation: "EMPLOYEE", postId: "post-1", quantity: "1", unitValue: "10", residualValue: "0", usefulLifeMonths: "1", priceSource: "teste" },
+      { id: "post", allocation: "POST", postId: "post-1", quantity: "1", unitValue: "10", residualValue: "0", usefulLifeMonths: "1", priceSource: "teste" },
+    ],
+  }));
+  const m5 = result.contracts[0]!.modules.find((item) => item.code === "M5")!;
+  assert.equal(m5.total, "90.00");
+});
+
+test("rejeita rateio sem postos elegíveis e vida útil inválida", () => {
+  const item = { id: "bad", allocation: "GLOBAL" as const, eligiblePostIds: [], quantity: "1", unitValue: "10", residualValue: "0", usefulLifeMonths: "0" };
+  const result = calculate(input({ globalInputs: [item] }));
+  assert.equal(result.status, "INVALID");
+  assert.ok(result.validationErrors.some((error) => error.code === "INPUT_ALLOCATION_INVALID"));
+  assert.ok(result.validationErrors.some((error) => error.code === "INPUT_VALUE_INVALID"));
+});
+
+test("aplica custos indiretos ao total global sem repetir insumos", () => {
+  const first = input().posts[0]!;
+  const parameters = baseParameters.map((item) => ({ ...item, value: item.code === "CUSTO_INDIRETO" ? "0.10" : "0" }));
+  const result = calculate(input({
+    parameters,
+    taxProfile: { type: "LUCRO_PRESUMIDO", pis: "0", cofins: "0" },
+    posts: [
+      { ...first, id: "p1", salaryBase: "0", quantity: "1", coverageFactor: "2", benefits: { ...first.benefits, transportFare: "0" } },
+      { ...first, id: "p2", salaryBase: "0", quantity: "1", coverageFactor: "1", benefits: { ...first.benefits, transportFare: "0" } },
+    ],
+    globalInputs: [{ id: "global", allocation: "GLOBAL", eligiblePostIds: ["p1", "p2"], quantity: "1", unitValue: "100", residualValue: "0", usefulLifeMonths: "1", priceSource: "teste" }],
+  }));
+  assert.equal(result.contracts[0]!.modules.find((item) => item.code === "M5")?.total, "100.00");
+  assert.equal(result.contracts[0]!.totalMonthly, "110.00");
+});
+
+test("não repete alertas de parâmetros por cálculos auxiliares de insumos", () => {
+  const parameters = baseParameters.map((item) => item.code === "CUSTO_INDIRETO" ? { ...item, status: "DRAFT" as const } : item);
+  const result = calculate(input({ parameters }));
+  assert.equal(result.warnings.filter((warning) => warning.message.includes("CUSTO_INDIRETO")).length, 1);
+});
+
+test("distribui centavo indivisível sem alterar o total", () => {
+  const first = input().posts[0]!;
+  const result = calculate(input({
+    posts: ["p1", "p2", "p3"].map((id) => ({ ...first, id })),
+    globalInputs: [{ id: "centavo", allocation: "GLOBAL", eligiblePostIds: ["p1", "p2", "p3"], quantity: "1", unitValue: "0.01", residualValue: "0", usefulLifeMonths: "1", priceSource: "teste" }],
+  }));
+  const posts = result.contracts[0]!.posts;
+  assert.deepEqual(posts.map((post) => post.contractModules?.find((item) => item.code === "M5")?.total), ["0.01", "0.00", "0.00"]);
+  assert.equal(result.contracts[0]!.modules.find((item) => item.code === "M5")?.total, "0.01");
+});

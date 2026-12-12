@@ -65,6 +65,9 @@ export interface InputItem {
   label?: string;
   category?: string;
   postId?: string;
+  allocation?: "EMPLOYEE" | "POST" | "GLOBAL";
+  eligiblePostIds?: string[];
+  allocationReason?: string;
   quantity: DecimalString;
   unitValue: DecimalString;
   residualValue: DecimalString;
@@ -139,6 +142,7 @@ export interface PostResult {
   quantity: DecimalString;
   coverageFactor: DecimalString;
   modules: ModuleResult[];
+  contractModules?: ModuleResult[];
   employeeCost: DecimalString;
   costPerPost: DecimalString;
   contractCost: DecimalString;

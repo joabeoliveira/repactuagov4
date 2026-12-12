@@ -234,6 +234,10 @@ Cada item deve informar:
 - data da pesquisa;
 - fundamento da alocação.
 
+Na implementação DEMO, o custo mensal é arredondado por item antes da alocação. Na modalidade por empregado é multiplicado por quantidade de postos e fator de cobertura; na modalidade por posto, apenas pela quantidade de postos. Na modalidade global, o custo mensal é rateado entre os postos elegíveis informados, proporcionalmente à quantidade de postos multiplicada pelo fator de cobertura. Os centavos são distribuídos por maiores restos, com desempate pela ordem dos postos, de modo que a soma corresponda ao valor global mensal. A elegibilidade, o fundamento e os dados de pesquisa devem ser definidos conforme a contratação.
+
+O Módulo 6 incide também sobre o valor alocado de insumos em cada grupo de postos. Para preservar os centavos do rateio, a parcela de custos indiretos, lucro e tributos dos insumos é calculada no grupo e somada ao preço da mão de obra consolidado. `contractModules` contém os módulos 5 e 6 do grupo; os módulos por empregado são referências arredondadas e podem não reproduzir o total do grupo ao serem multiplicados. Essa convenção é demonstrativa e ainda depende de homologação.
+
 ### 7.8 Módulo 6 — custos indiretos, lucro e tributos
 
 ```text

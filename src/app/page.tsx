@@ -9,8 +9,11 @@ import type {
   TaxProfile,
 } from "@/engine/types";
 import { createDemoInput, parameterLabels } from "./demo-input";
+import { InputsEditor } from "./inputs-editor";
+import { AuditPanel } from "./audit-panel";
+import type { AuditNotes } from "./audit-panel";
 
-type ActiveStep = 1 | 2;
+type ActiveStep = 1 | 2 | 3 | 4;
 type PostTextField = "code" | "role" | "schedule" | "quantity" | "coverageFactor" | "salaryBase";
 type AllowanceField = "insalubrityRate" | "insalubrityBase" | "dangerRate" | "nightRate" | "nightBase";
 type BenefitField = "transportFare" | "transportTripsPerDay" | "foodAllowance" | "employeeCoparticipation";
@@ -105,6 +108,7 @@ export default function Home() {
   const [input, setInput] = useState<CalculationInput>(createDemoInput);
   const [activeStep, setActiveStep] = useState<ActiveStep>(1);
   const [expandedModules, setExpandedModules] = useState<Set<string>>(new Set(["M1"]));
+  const [auditNotes, setAuditNotes] = useState<AuditNotes>({});
   const result = useMemo(() => calculate(input), [input]);
   const contractResult = result.contracts[0];
   const monthlyTotal = contractResult?.totalMonthly ?? "0";
@@ -249,15 +253,24 @@ export default function Home() {
   }
 
   function removePost(index: number) {
-    if (!window.confirm("Remover este posto? Os dados preenchidos nele serão perdidos.")) return;
-    setInput((current) => current.posts.length <= 1
-      ? current
-      : { ...current, posts: current.posts.filter((_, postIndex) => postIndex !== index) });
+    if (!window.confirm("Remover este posto? Seus dados e insumos vinculados serão perdidos; ele também será retirado dos rateios globais.")) return;
+    setInput((current) => {
+      if (current.posts.length <= 1) return current;
+      const removedId = current.posts[index]?.id;
+      return {
+        ...current,
+        posts: current.posts.filter((_, postIndex) => postIndex !== index),
+        globalInputs: current.globalInputs
+          .filter((item) => item.allocation === "GLOBAL" || !item.postId || item.postId !== removedId)
+          .map((item) => ({ ...item, eligiblePostIds: item.eligiblePostIds?.filter((id) => id !== removedId) })),
+      };
+    });
   }
 
   function resetDemo() {
     if (!window.confirm("Restaurar o modelo inicial? Os dados preenchidos nesta sessão serão perdidos.")) return;
     setInput(createDemoInput());
+    setAuditNotes({});
     setActiveStep(1);
     setExpandedModules(new Set(["M1"]));
   }
@@ -309,10 +322,10 @@ export default function Home() {
         <StepButton number={1} label="Escopo e parâmetros" activeStep={activeStep} onClick={() => setActiveStep(1)} />
         <span className="step-connector" aria-hidden="true" />
         <StepButton number={2} label="Postos de trabalho" activeStep={activeStep} onClick={() => setActiveStep(2)} />
-        <span className="step-connector step-connector-muted" aria-hidden="true" />
-        <StepButton number={3} label="Insumos" activeStep={activeStep} disabled />
-        <span className="step-connector step-connector-muted" aria-hidden="true" />
-        <StepButton number={4} label="Auditoria e exportação" activeStep={activeStep} disabled />
+        <span className="step-connector" aria-hidden="true" />
+        <StepButton number={3} label="Insumos" activeStep={activeStep} onClick={() => setActiveStep(3)} />
+        <span className="step-connector" aria-hidden="true" />
+        <StepButton number={4} label="Auditoria orientativa" activeStep={activeStep} onClick={() => setActiveStep(4)} />
       </nav>
 
       <div className="workspace">
@@ -427,7 +440,7 @@ export default function Home() {
                 </button>
               </div>
             </section>
-          ) : (
+          ) : activeStep === 2 ? (
             <section className="panel">
               <div className="panel-heading">
                 <div>
@@ -524,18 +537,42 @@ export default function Home() {
                 <button className="button button-secondary" type="button" onClick={() => setActiveStep(1)}>
                   <span aria-hidden="true">←</span> Voltar aos parâmetros
                 </button>
-                <span className="autosave-note">Resumo atualizado automaticamente.</span>
+                <button className="button button-secondary" type="button" onClick={() => setActiveStep(3)}>
+                  Continuar para insumos <span aria-hidden="true">→</span>
+                </button>
               </div>
             </section>
+          ) : activeStep === 3 ? (
+            <InputsEditor
+              input={input}
+              contractResult={contractResult}
+              onChange={(globalInputs) => setInput((current) => ({ ...current, globalInputs }))}
+              onBack={() => setActiveStep(2)}
+              onNext={() => setActiveStep(4)}
+              formatCurrency={formatCurrency}
+            />
+          ) : (
+            <AuditPanel
+              input={input}
+              result={result}
+              notes={auditNotes}
+              onNoteChange={(key, note) => setAuditNotes((current) => {
+                const next = { ...current };
+                if (note) next[key] = note;
+                else delete next[key];
+                return next;
+              })}
+              onGoToStep={setActiveStep}
+            />
           )}
 
           <section className="panel next-steps-panel">
             <div>
               <p className="eyebrow">PRÓXIMAS ETAPAS</p>
               <h2>Etapas ainda não disponíveis</h2>
-              <p>Insumos detalhados, auditoria orientativa e exportação serão implementados nas próximas entregas. Nenhuma informação é salva em servidor.</p>
+              <p>A visão analítica e as exportações serão implementadas nas próximas entregas. Nenhuma informação é salva em servidor.</p>
             </div>
-            <div className="next-step-chips"><span>3 · Insumos</span><span>4 · Auditoria e exportação</span></div>
+            <div className="next-step-chips"><span>Visão analítica</span><span>Exportações</span></div>
           </section>
         </section>
 
@@ -552,11 +589,11 @@ export default function Home() {
             </div>
             <div className="amount-block">
               <span>Valor mensal estimado</span>
-              <strong>{formatCurrency(monthlyTotal)}</strong>
+              <strong>{result.status === "INVALID" ? "—" : formatCurrency(monthlyTotal)}</strong>
             </div>
             <div className="amount-block amount-secondary">
               <span>Valor global · {input.contract.durationMonths} meses</span>
-              <strong>{formatCurrency(globalTotal)}</strong>
+              <strong>{result.status === "INVALID" ? "—" : formatCurrency(globalTotal)}</strong>
             </div>
             <p className="summary-caption">Calculado pelo motor {result.engineVersion}. Valores não homologados exigem revisão técnica.</p>
 

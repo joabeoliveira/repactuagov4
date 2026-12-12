@@ -50,7 +50,8 @@ body {
 
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
 }
 
@@ -66,6 +67,7 @@ button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 select:focus-visible,
+textarea:focus-visible,
 summary:focus-visible {
   outline: 3px solid var(--blue);
   outline-offset: 2px;
@@ -487,6 +489,17 @@ summary:focus-visible {
   line-height: 1.45;
 }
 
+.field-error {
+  margin: 0;
+  color: var(--red);
+  font-size: 12px;
+}
+
+.field input[aria-invalid="true"],
+.field select[aria-invalid="true"] {
+  border-color: var(--red);
+}
+
 .choice-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -681,6 +694,203 @@ summary:focus-visible {
 
 .post-main-fields {
   padding: 16px;
+}
+
+.input-card-content {
+  padding: var(--space-4);
+}
+
+.empty-inputs {
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--blue-soft);
+  color: var(--muted);
+}
+
+.allocation-posts {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: var(--space-4) 0 0;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.allocation-posts legend {
+  padding: 0 var(--space-2);
+  font-weight: 600;
+}
+
+.allocation-posts .field-note {
+  margin: 0;
+}
+
+.allocation-result {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.allocation-result summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.allocation-result p {
+  margin: var(--space-2) 0 0;
+}
+
+.audit-session-note {
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--blue-soft);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.audit-section {
+  margin-top: var(--space-5);
+}
+
+.audit-section h3,
+.audit-previous > summary {
+  margin: 0 0 var(--space-3);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.audit-section > p,
+.audit-errors {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.audit-errors {
+  padding-left: var(--space-5);
+  color: var(--red);
+}
+
+.audit-count {
+  margin-left: var(--space-1);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.audit-list {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.audit-item {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.audit-item > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.audit-item > summary > span:nth-child(2) {
+  min-width: 0;
+  flex: 1 1 12rem;
+  overflow-wrap: anywhere;
+}
+
+.audit-badge {
+  flex: 0 0 auto;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.audit-expand {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.audit-note-state {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.audit-item[open] .audit-expand {
+  transform: rotate(45deg);
+}
+
+.audit-attention {
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+
+.audit-info {
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+.audit-item-body {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+.audit-item-body p,
+.audit-previous-item p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.audit-item-body label {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.audit-item-body textarea {
+  width: 100%;
+  min-height: 84px;
+  padding: var(--space-2);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  resize: vertical;
+}
+
+.audit-item-body .button {
+  justify-self: start;
+}
+
+.audit-stale {
+  display: grid;
+  gap: var(--space-2);
+  color: var(--amber);
+  font-size: 13px;
+}
+
+.audit-previous > summary {
+  cursor: pointer;
+}
+
+.audit-previous-item {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+}
+
+.audit-previous-item .button {
+  justify-self: start;
 }
 
 .post-details {
