@@ -249,12 +249,14 @@ export default function Home() {
   }
 
   function removePost(index: number) {
+    if (!window.confirm("Remover este posto? Os dados preenchidos nele serão perdidos.")) return;
     setInput((current) => current.posts.length <= 1
       ? current
       : { ...current, posts: current.posts.filter((_, postIndex) => postIndex !== index) });
   }
 
   function resetDemo() {
+    if (!window.confirm("Restaurar o modelo inicial? Os dados preenchidos nesta sessão serão perdidos.")) return;
     setInput(createDemoInput());
     setActiveStep(1);
     setExpandedModules(new Set(["M1"]));
@@ -338,10 +340,10 @@ export default function Home() {
                 <legend>Dados do contrato</legend>
                 <div className="form-grid">
                   <Field label="Data do orçamento estimado" id="reference-date" hint="Usada como referência temporal do cálculo.">
-                    <input id="reference-date" type="date" value={input.referenceDate} onChange={(event) => updateReferenceDate(event.target.value)} />
+                    <input id="reference-date" aria-describedby="reference-date-hint" type="date" value={input.referenceDate} onChange={(event) => updateReferenceDate(event.target.value)} />
                   </Field>
                   <Field label="Município (código)" id="municipality-id" hint="Identificador informado pelo usuário; não consulta catálogo municipal.">
-                    <input id="municipality-id" value={input.contract.municipalityId} placeholder="Ex.: BR-TESTE" onChange={(event) => updateContractText("municipalityId", event.target.value)} />
+                    <input id="municipality-id" aria-describedby="municipality-id-hint" value={input.contract.municipalityId} placeholder="Ex.: BR-TESTE" onChange={(event) => updateContractText("municipalityId", event.target.value)} />
                   </Field>
                   <Field label="Vigência (meses)" id="duration-months">
                     <input id="duration-months" type="number" min="1" step="1" value={input.contract.durationMonths} onChange={(event) => updateDuration(event.target.value)} />
@@ -397,6 +399,7 @@ export default function Home() {
                         key={parameter.id}
                         label={parameterLabels[parameter.code] ?? parameter.code}
                         id={`parameter-${parameter.code}`}
+                        aria-describedby={`parameter-${parameter.code}-hint`}
                         hint={isFactor ? "Multiplicador; ex.: 1,00." : "Percentual ilustrativo. Edite e homologue antes do uso."}
                       >
                         <div className="input-suffix">
@@ -471,7 +474,7 @@ export default function Home() {
                         <input id={`post-${post.id}-quantity`} type="number" min="0" step="0.01" value={post.quantity} onChange={(event) => updatePostField(index, "quantity", event.target.value)} />
                       </Field>
                       <Field label="Fator de cobertura" id={`post-${post.id}-coverage`} hint="Informe e valide conforme a escala.">
-                        <input id={`post-${post.id}-coverage`} type="number" min="0" step="0.01" value={post.coverageFactor} onChange={(event) => updatePostField(index, "coverageFactor", event.target.value)} />
+                        <input id={`post-${post.id}-coverage`} aria-describedby={`post-${post.id}-coverage-hint`} type="number" min="0" step="0.01" value={post.coverageFactor} onChange={(event) => updatePostField(index, "coverageFactor", event.target.value)} />
                       </Field>
                     </div>
 
@@ -638,7 +641,7 @@ function StepButton({
   const active = activeStep === number;
   return (
     <button
-      className={`step-button ${active ? "step-active" : ""} ${disabled ? "step-disabled" : ""}`}
+      className={`step-button ${active ? "step-active" : ""} ${number < activeStep ? "step-previous" : ""} ${disabled ? "step-disabled" : ""}`}
       type="button"
       aria-current={active ? "step" : undefined}
       disabled={disabled}
@@ -665,7 +668,7 @@ function Field({
     <div className="field">
       <label htmlFor={id}>{label}</label>
       {children}
-      {hint && <small className="field-hint">{hint}</small>}
+      {hint && <small id={`${id}-hint`} className="field-hint">{hint}</small>}
     </div>
   );
 }
