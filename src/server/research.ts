@@ -6,7 +6,7 @@ export type Suggestion = {
   sourceDate: string;
 };
 
-type Provider = { name: string; key?: string; model: string; url: string; kind: "responses" | "gemini" | "deepseek" };
+type Provider = { name: string; key?: string; model: string; url: string; kind: "responses" | "gemini" | "deepseek"; timeoutMs: number };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -48,7 +48,7 @@ export function parseSuggestions(data: unknown, kind: Provider["kind"]): Suggest
   return parseSuggestionsWithDiagnostics(data, kind).suggestions;
 }
 
-type ParseDiagnostics = { total: number; rejected: Partial<Record<"invalid_item" | "invalid_label" | "invalid_category" | "invalid_price" | "uncited_source" | "invalid_date" | "invalid_source_url" | "future_date", number>> };
+type ParseDiagnostics = { total: number; citationCount: number; rejected: Partial<Record<"invalid_item" | "invalid_label" | "invalid_category" | "invalid_price" | "uncited_source" | "invalid_date" | "invalid_source_url" | "future_date", number>> };
 
 function normalizePrice(value: unknown): string | null {
   if (typeof value === "string") return /^\d{1,9}\.\d{2}$/.test(value) && Number(value) > 0 ? value : null;
@@ -86,14 +86,14 @@ function parseSuggestionsWithDiagnostics(data: unknown, kind: Provider["kind"]):
     }
     suggestions.push({ label: item.label, category: item.category, price, source: item.source, sourceDate: item.sourceDate });
   }
-  return { suggestions, diagnostics: { total: result.length, rejected } };
+  return { suggestions, diagnostics: { total: result.length, citationCount: citations.size, rejected } };
 }
 
 export async function research(query: string, fetcher: typeof fetch = fetch) {
   const providers: Provider[] = [
-    { name: "OpenAI", key: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL ?? "gpt-6.3-astra", url: "https://api.openai.com/v1/responses", kind: "responses" },
-    { name: "DeepSeek", key: process.env.DEEPSEEK_API_KEY, model: process.env.DEEPSEEK_MODEL ?? "deepseek-flash", url: "https://api.deepseek.com/responses", kind: "deepseek" },
-    { name: "Gemini", key: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL ?? "gemini-3.8-flash", url: "https://generativelanguage.googleapis.com/v1beta/interactions", kind: "gemini" },
+    { name: "OpenAI", key: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL ?? "gpt-6.3-astra", url: "https://api.openai.com/v1/responses", kind: "responses", timeoutMs: 30000 },
+    { name: "DeepSeek", key: process.env.DEEPSEEK_API_KEY, model: process.env.DEEPSEEK_MODEL ?? "deepseek-flash", url: "https://api.deepseek.com/responses", kind: "deepseek", timeoutMs: 90000 },
+    { name: "Gemini", key: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL ?? "gemini-3.8-flash", url: "https://generativelanguage.googleapis.com/v1beta/interactions", kind: "gemini", timeoutMs: 45000 },
   ];
   const prompt = `Pesquise itens e preços para: ${query}. Priorize compras públicas brasileiras, aceitando outras fontes públicas. Apenas preços em reais com fonte acessível e data da fonte conhecida. Não invente itens, preços, datas nem links. Responda somente um array JSON, no máximo 10 objetos com label, category (UNIFORMES_EPI, MATERIAIS ou EQUIPAMENTOS), price (string decimal exata com ponto e 2 casas), sourceCitation (link Markdown explícito para a fonte, no formato [nome da fonte](URL)), source (a URL HTTPS que deve ser exatamente igual à URL do link Markdown em sourceCitation) e sourceDate (data da fonte AAAA-MM-DD). Inclua o link de cada item no campo sourceCitation e repita exatamente a URL desse link no campo source. A aplicação só aceita URLs para as quais o provedor emita uma anotação url_citation. Não use URLs encontradas apenas em resultados de busca sem citá-las na resposta. Se não encontrar fontes com citação e data explícitas, retorne [].`;
   let configured = false;
@@ -109,7 +109,7 @@ export async function research(query: string, fetcher: typeof fetch = fetch) {
           ? { "content-type": "application/json", "x-goog-api-key": provider.key, "Api-Revision": "2026-05-20" }
           : { "content-type": "application/json", authorization: `Bearer ${provider.key}` },
         body: JSON.stringify({ model: provider.model, tools, input: prompt }),
-        signal: AbortSignal.timeout(60000),
+        signal: AbortSignal.timeout(provider.timeoutMs),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const parsed = parseSuggestionsWithDiagnostics(await response.json(), provider.kind);
