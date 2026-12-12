@@ -92,7 +92,11 @@ summary:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: var(--space-3);
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--navy);
+  text-align: left;
   text-decoration: none;
 }
 
@@ -700,6 +704,20 @@ summary:focus-visible {
   padding: var(--space-4);
 }
 
+.ai-panel {
+  margin-bottom: var(--space-5);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--blue-soft);
+}
+
+.ai-panel h3 { margin-top: 0; }
+.ai-panel form, .ai-panel details { margin-top: var(--space-4); }
+.ai-panel .button { margin-top: var(--space-3); }
+.ai-suggestion { padding: var(--space-3) 0; border-top: 1px solid var(--line); }
+.ai-suggestion .button { display: block; }
+
 .empty-inputs {
   padding: var(--space-4);
   border: 1px solid var(--line);
@@ -1052,8 +1070,20 @@ summary:focus-visible {
 }
 
 .result-messages summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
   cursor: pointer;
   font-weight: 800;
+}
+
+.result-messages summary::before {
+  content: "▸";
+  margin-right: var(--space-2);
+}
+
+.result-messages[open] summary::before {
+  content: "▾";
 }
 
 .warning-messages {
@@ -1107,6 +1137,13 @@ summary:focus-visible {
   font-weight: 700;
 }
 
+.module-note {
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-3);
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .module-accordion {
   border-top: 1px solid var(--line-subtle);
 }
@@ -1134,6 +1171,14 @@ summary:focus-visible {
   color: var(--blue);
   font-size: 12px;
   font-weight: 800;
+}
+
+.module-total-note {
+  display: block;
+  margin-left: 44px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .module-accordion > summary > strong {
@@ -1341,6 +1386,7 @@ summary:focus-visible {
 .module-accordion > summary > strong,
 .rubric-row > strong,
 .field input[type="number"],
+.field input.currency-input,
 .post-number,
 .module-code {
   font-family: var(--font-mono);

@@ -98,11 +98,16 @@ Os passos 1 a 3 e uma auditoria orientativa inicial no passo 4 estão disponíve
 - ✅ Criar aplicação Next.js + TypeScript e shell inicial.
 - 🔄 Implementar assistente de quatro passos; a auditoria do passo 4 apresenta os alertas existentes, mas não cobre todas as verificações do PRD.
 - ✅ Implementar resumo financeiro em tempo real conectado a `calculate`.
+- 🔄 Perfis tributários: Lucro Presumido e Lucro Real apresentam percentuais iniciais editáveis e não homologados; os cálculos específicos de Simples Nacional e CPRB continuam pendentes.
 - ✅ Implementar criação, duplicação, edição e remoção de postos.
+- ✅ Mostrar profissionais equivalentes por quantidade de postos e oferecer sugestões editáveis de cobertura por escala.
+- ✅ Formatar campos monetários dos postos e insumos em reais durante o preenchimento.
 - ✅ Implementar acordeão dos módulos retornados pelo motor.
 - 🔄 Implementar modelos pré-configurados; existe apenas uma estrutura inicial demonstrativa.
 - ⏳ Implementar biblioteca de CCTs.
 - ✅ Implementar cadastro de insumos com fonte, data, fundamento e memória de rateio.
+- 🔄 Sugerir insumos e uniformes com IA, fontes e datas informadas, priorizando compras governamentais; OpenAI, DeepSeek e Gemini são tentados nessa ordem. A integração ainda depende de configuração e validação com chaves e fontes reais; sugestões exigem conferência manual.
+- 🔄 Proteger consultas de IA com login por e-mail e senha, cadastro e redefinição pelo administrador e limite padrão de 30 consultas diárias por usuário, ajustável. Login e limite foram testados em PostgreSQL isolado; implantação pública e proteção de tráfego ainda exigem validação.
 - ⏳ Implementar importação de kit padrão de insumos, demais verificações orientativas, visão analítica e exportações.
 
 ### Persistência e segurança
@@ -136,15 +141,21 @@ Os passos 1 a 3 e uma auditoria orientativa inicial no passo 4 estão disponíve
 4. **Arredondamento:** deve ser confirmado se o arredondamento ocorre por rubrica, módulo e total.
 5. **Escopo:** o PRD contém cinco grandes produtos; recomenda-se concluir cada fase antes de expandir o escopo.
 
-## Próximo marco recomendado
+## Próximos passos para acompanhamento
 
-Prosseguir com a **Fase 2**, começando por:
+- [x] **1. Revisar a interface no navegador:** percorrer os passos do assistente, incluindo o cadastro de insumos, o resumo financeiro e a auditoria orientativa.
+- [ ] **2. Validar o motor:** comparar os cálculos com referenciais oficiais e homologar com especialistas as regras, os parâmetros, o rateio e o arredondamento dos insumos.
+- [ ] **3. Ampliar a auditoria e implementar a visão analítica:** adicionar e homologar verificações orientativas, mantendo claros os limites das análises disponíveis.
+- [ ] **4. Adicionar exportação Excel/PDF:** definir os requisitos dos arquivos e da memória de cálculo, implementar as exportações e validar sua abertura.
+- [ ] **5. Implementar persistência e validar a implantação no EasyPanel:** desenvolver o armazenamento dos dados e testar a operação real, incluindo domínio, HTTPS e logs.
 
-1. revisar e homologar as regras/valores demonstrativos com especialistas;
-2. homologar as regras de alocação e arredondamento de insumos do Passo 3;
-3. ampliar modelos pré-configurados sem embutir parâmetros legais não homologados;
-4. ampliar e homologar as verificações da auditoria orientativa do Passo 4;
-5. iniciar exportação somente após definir os requisitos de arquivo e memória de cálculo.
+Os modelos pré-configurados e a biblioteca de CCTs continuam pendentes, conforme a seção de aplicação. Até a homologação, os resultados permanecem demonstrativos.
+
+### Achados da revisão de interface
+
+- ✅ A marca retorna à primeira etapa sem apagar o rascunho.
+- ✅ O resumo identifica o valor do Módulo 6 como preço final, incluindo os módulos anteriores, e exibe os percentuais informados pelo motor por item.
+- ✅ O nome acessível da marca corresponde ao texto visível; o alvo de toque dos alertas foi ampliado.
 
 ## Comandos de validação
 

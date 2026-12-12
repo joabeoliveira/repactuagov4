@@ -3,6 +3,12 @@ import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AuditPanel } from "../src/app/audit-panel";
 import { createDemoInput } from "../src/app/demo-input";
+import { rubricRateNotes } from "../src/app/module-rates";
+import { calculate } from "../src/engine/index";
+import { createTaxProfileDrafts, updateProfileRate } from "../src/app/tax-profiles";
+import Home from "../src/app/page";
+import { describeCoverage, updatePostSchedule } from "../src/app/coverage";
+import { currencyFromDigits, formatCurrency, parsePastedCurrency } from "../src/app/currency-input";
 import type { CalculationResult, Warning } from "../src/engine/types";
 
 const warning: Warning = { code: "PARAMETER_NOT_HOMOLOGATED", severity: "WARNING", message: "Parâmetro INSS não está homologado." };
@@ -13,6 +19,27 @@ const result: CalculationResult = {
   validationErrors: [], calculationTrace: [],
 };
 const input = createDemoInput();
+
+test("formata valores monetários digitados sem perder centavos ou separadores", () => {
+  for (const [digits, expected, formatted] of [
+    ["", "0.00", "R$ 0,00"],
+    ["5", "0.05", "R$ 0,05"],
+    ["123456", "1234.56", "R$ 1.234,56"],
+    ["0000010", "0.10", "R$ 0,10"],
+  ] as const) {
+    assert.equal(currencyFromDigits(digits), expected);
+    assert.equal(formatCurrency(expected), formatted);
+  }
+});
+
+test("aceita colagem de reais no padrão brasileiro e rejeita valores ambíguos ou inválidos", () => {
+  assert.equal(parsePastedCurrency("R$ 1.234,56"), "1234.56");
+  assert.equal(parsePastedCurrency("1234,5"), "1234.50");
+  assert.equal(parsePastedCurrency("1234"), "1234.00");
+  for (const value of ["-10,00", "12,345", "1.23", "abc", ""]) {
+    assert.equal(parsePastedCurrency(value), null);
+  }
+});
 const render = (overrides: Partial<Parameters<typeof AuditPanel>[0]> = {}) => renderToStaticMarkup(
   <AuditPanel input={input} result={result} notes={{}} onNoteChange={() => {}} onGoToStep={() => {}} {...overrides} />,
 );
@@ -40,4 +67,87 @@ test("mantém justificativas de alertas ausentes para consulta", () => {
   assert.match(html, /Justificativas de alertas ausentes do resultado/);
   assert.match(html, /Motivo anterior/);
   assert.match(html, /não significa aprovação ou conformidade/);
+});
+
+test("apresenta percentuais reais por posto sem atribuí-los a itens sem taxa", () => {
+  const first = createDemoInput().posts[0]!;
+  const scenario = {
+    ...createDemoInput(),
+    posts: [
+      { ...first, allowances: { ...first.allowances, dangerRate: "0.1" } },
+      { ...first, id: "outro", allowances: { ...first.allowances, dangerRate: "0.2" } },
+    ],
+  };
+  const contract = calculate(scenario).contracts[0]!;
+  assert.deepEqual(rubricRateNotes(contract.posts, scenario.posts, "M1", "M1_DANGER"), [
+    "Posto 1: Percentual: 10,00%",
+    "Posto 2: Percentual: 20,00%",
+  ]);
+  assert.deepEqual(rubricRateNotes(contract.posts, scenario.posts, "M1", "M1_SALARY_BASE"), []);
+  assert.deepEqual(rubricRateNotes(contract.posts, scenario.posts, "M2.2", "M22_INSS"), ["Percentual: 20,00%"]);
+});
+
+test("identifica parâmetro de reposição desativado mesmo com base zerada", () => {
+  const demo = createDemoInput();
+  const first = demo.posts[0]!;
+  const scenario = {
+    ...demo,
+    posts: [
+      first,
+      { ...first, id: "outro", replacement: { ...first.replacement, intradaySubstitute: true } },
+    ],
+  };
+  const contract = calculate(scenario).contracts[0]!;
+  const notes = rubricRateNotes(contract.posts, scenario.posts, "M4", "M4_INTRADAY");
+  assert.match(notes[0]!, /^Posto 1: Desativado · parâmetro [\d,]+%$/);
+  assert.match(notes[1]!, /^Posto 2: Percentual: [\d,]+%$/);
+});
+
+test("inicia perfis disponíveis com referências editáveis e distingue o lucro real", () => {
+  const profiles = createTaxProfileDrafts();
+  assert.deepEqual(profiles.LUCRO_PRESUMIDO, { type: "LUCRO_PRESUMIDO", pis: "0.0065", cofins: "0.03" });
+  assert.deepEqual(updateProfileRate(profiles.LUCRO_REAL, "pis", "0.012"), {
+    type: "LUCRO_REAL", effectivePis: "0.012", effectiveCofins: "0.076",
+  });
+  assert.equal(createDemoInput().taxProfile.type, "LUCRO_PRESUMIDO");
+  assert.deepEqual(createDemoInput().taxProfile, profiles.LUCRO_PRESUMIDO);
+});
+
+test("mantém a precisão das taxas tributárias na memória e no resumo", () => {
+  const demo = createDemoInput();
+  for (const [taxProfile, pis, cofins] of [
+    [createTaxProfileDrafts().LUCRO_PRESUMIDO, "0,65%", "3,00%"],
+    [createTaxProfileDrafts().LUCRO_REAL, "1,65%", "7,60%"],
+  ] as const) {
+    const scenario = { ...demo, taxProfile };
+    const contract = calculate(scenario).contracts[0]!;
+    assert.deepEqual(rubricRateNotes(contract.posts, scenario.posts, "M6", "M6_TAX_IN_PIS"), [`Percentual: ${pis}`]);
+    assert.deepEqual(rubricRateNotes(contract.posts, scenario.posts, "M6", "M6_TAX_IN_COFINS"), [`Percentual: ${cofins}`]);
+  }
+});
+
+test("identifica perfis tributários que ainda não podem ser calculados", () => {
+  const html = renderToStaticMarkup(<Home />);
+  assert.match(html, /Simples Nacional · Anexo IV \(em desenvolvimento\)/);
+  assert.match(html, /Desonerado · CPRB \(em desenvolvimento\)/);
+  assert.match(html, /value="SIMPLES_ANEXO_IV" disabled|disabled="" value="SIMPLES_ANEXO_IV"/);
+  assert.match(html, /value="DESONERADO_CPRB" disabled|disabled="" value="DESONERADO_CPRB"/);
+});
+
+test("sugere cobertura por escala e preserva ajustes manuais e escala personalizada", () => {
+  const post = createDemoInput().posts[0]!;
+  const daily = updatePostSchedule(post, "12X36_DIURNO", false);
+  assert.equal(daily.coverageFactor, "2");
+  assert.equal(updatePostSchedule(daily, "POSTO_24H", false).coverageFactor, "4");
+  assert.equal(updatePostSchedule(daily, "PERSONALIZADA", false).coverageFactor, "2");
+  const adjusted = { ...daily, coverageFactor: "1.5" };
+  assert.equal(updatePostSchedule(adjusted, "44H_SEG_SEX", true).coverageFactor, "1.5");
+  assert.equal(updatePostSchedule({ ...daily, coverageFactor: "1" }, "POSTO_24H", true).coverageFactor, "1");
+});
+
+test("mostra o total equivalente a partir da quantidade e do fator, inclusive fracionários", () => {
+  assert.equal(describeCoverage("10", "1"), "10 postos × 1 por posto = 10 profissionais equivalentes no cálculo.");
+  assert.equal(describeCoverage("10", "2"), "10 postos × 2 por posto = 20 profissionais equivalentes no cálculo.");
+  assert.match(describeCoverage("1.5", "1.25"), /1,875 profissionais equivalentes/);
+  assert.match(describeCoverage("10", "0"), /Confira a quantidade/);
 });

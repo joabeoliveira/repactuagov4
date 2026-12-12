@@ -1,0 +1,52 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { getAuth } from "../src/server/auth";
+import { consumeQuota } from "../src/server/quota";
+import { POST as setLimit } from "../src/app/api/ai/limit/route";
+import { POST as suggest } from "../src/app/api/ai/suggestions/route";
+
+test("restringe cadastro público e exige administrador para cadastrar usuários", async () => {
+  const auth = getAuth();
+  await (await auth.$context).runMigrations();
+  const email = `usuario-${randomUUID()}@example.test`;
+  const password = "only-for-local-testing-123";
+  await auth.api.createUser({ body: { email, password, name: "Usuário de teste", role: "user" } });
+  const origin = process.env.BETTER_AUTH_URL!;
+  const post = (path: string, body: object, cookie?: string) => auth.handler(new Request(`${origin}/api/auth${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin, ...(cookie ? { cookie } : {}) },
+    body: JSON.stringify(body),
+  }));
+  const signup = await post("/sign-up/email", { name: "Não autorizado", email: `outro-${email}`, password });
+  assert.notEqual(signup.status, 200);
+  const login = await post("/sign-in/email", { email, password });
+  assert.equal(login.status, 200);
+  const cookie = login.headers.get("set-cookie");
+  assert.ok(cookie);
+  const session = await auth.api.getSession({ headers: new Headers({ cookie }) });
+  assert.equal(session?.user.email, email);
+  const create = await post("/admin/create-user", { email: `novo-${email}`, password, name: "Outra pessoa" }, cookie);
+  assert.equal(create.status, 403);
+  const jsonRequest = (path: string, value: object, authCookie?: string) => new Request(`${origin}${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin, ...(authCookie ? { cookie: authCookie } : {}) },
+    body: JSON.stringify(value),
+  });
+  assert.equal((await suggest(jsonRequest("/api/ai/suggestions", { query: "uniformes" }))).status, 401);
+  assert.equal((await setLimit(jsonRequest("/api/ai/limit", { userId: session!.user.id, limit: 2 }, cookie))).status, 403);
+  const adminEmail = `admin-${randomUUID()}@example.test`;
+  await auth.api.createUser({ body: { email: adminEmail, password, name: "Administrador", role: "admin" } });
+  const adminLogin = await post("/sign-in/email", { email: adminEmail, password });
+  const adminCookie = adminLogin.headers.get("set-cookie");
+  assert.ok(adminCookie);
+  const users = await auth.handler(new Request(`${origin}/api/auth/admin/list-users?limit=100`, {
+    headers: { cookie: adminCookie },
+  }));
+  assert.equal(users.status, 200);
+  const created = await post("/admin/create-user", { email: `novo-${email}`, password, name: "Nova pessoa", role: "user" }, adminCookie);
+  assert.equal(created.status, 200);
+  assert.equal((await setLimit(jsonRequest("/api/ai/limit", { userId: session!.user.id, limit: 2 }, adminCookie))).status, 200);
+  const attempts = await Promise.all(Array.from({ length: 5 }, () => consumeQuota(session!.user.id)));
+  assert.equal(attempts.filter(Boolean).length, 2);
+});

@@ -12,12 +12,18 @@ import { createDemoInput, parameterLabels } from "./demo-input";
 import { InputsEditor } from "./inputs-editor";
 import { AuditPanel } from "./audit-panel";
 import type { AuditNotes } from "./audit-panel";
+import { rubricRateNotes } from "./module-rates";
+import { createTaxProfileDrafts, updateProfileRate } from "./tax-profiles";
+import type { AvailableTaxProfileType } from "./tax-profiles";
+import { describeCoverage, updatePostSchedule } from "./coverage";
+import { CurrencyInput, formatCurrency } from "./currency-input";
 
 type ActiveStep = 1 | 2 | 3 | 4;
 type PostTextField = "code" | "role" | "schedule" | "quantity" | "coverageFactor" | "salaryBase";
 type AllowanceField = "insalubrityRate" | "insalubrityBase" | "dangerRate" | "nightRate" | "nightBase";
 type BenefitField = "transportFare" | "transportTripsPerDay" | "foodAllowance" | "employeeCoparticipation";
 type TaxRateField = "pis" | "cofins";
+const decimalInputPattern = /^(?:\d+(?:[.,]\d{1,2})?|[.,]\d{1,2})$/;
 
 const moduleLabels: Record<string, string> = {
   M1: "Módulo 1 · Remuneração",
@@ -55,15 +61,6 @@ function toMoneyInput(value: string): string {
 function toPositiveInteger(value: string): number {
   const parsed = Number.parseInt(value, 10);
   return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
-}
-
-function formatCurrency(value: string): string {
-  const [whole = "0", cents = "00"] = new Decimal(value).toFixed(2).split(".");
-  return `R$ ${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ".")},${cents}`;
-}
-
-function formatPercent(value: string): string {
-  return `${toPercentInput(value)}%`;
 }
 
 function taxRate(profile: TaxProfile, field: TaxRateField): string {
@@ -106,6 +103,9 @@ function createPost(id: string, index: number): PostInput {
 
 export default function Home() {
   const [input, setInput] = useState<CalculationInput>(createDemoInput);
+  const [taxProfileDrafts, setTaxProfileDrafts] = useState(createTaxProfileDrafts);
+  const [taxFieldsVersion, setTaxFieldsVersion] = useState(0);
+  const [manuallyAdjustedCoverage, setManuallyAdjustedCoverage] = useState<Set<string>>(new Set());
   const [activeStep, setActiveStep] = useState<ActiveStep>(1);
   const [expandedModules, setExpandedModules] = useState<Set<string>>(new Set(["M1"]));
   const [auditNotes, setAuditNotes] = useState<AuditNotes>({});
@@ -137,36 +137,20 @@ export default function Home() {
     }));
   }
 
-  function updateProfileType(value: "LUCRO_PRESUMIDO" | "LUCRO_REAL") {
+  function updateProfileType(value: AvailableTaxProfileType) {
     setInput((current) => ({
       ...current,
-      taxProfile: value === "LUCRO_REAL"
-        ? { type: value, effectivePis: "0", effectiveCofins: "0" }
-        : { type: value, pis: "0", cofins: "0" },
+      taxProfile: taxProfileDrafts[value],
     }));
   }
 
   function updateTaxRate(field: TaxRateField, value: string) {
     const rate = toRate(value);
-    setInput((current) => {
-      if (current.taxProfile.type === "LUCRO_REAL") {
-        return {
-          ...current,
-          taxProfile: field === "pis"
-            ? { ...current.taxProfile, effectivePis: rate }
-            : { ...current.taxProfile, effectiveCofins: rate },
-        };
-      }
-      if (current.taxProfile.type === "LUCRO_PRESUMIDO") {
-        return {
-          ...current,
-          taxProfile: field === "pis"
-            ? { ...current.taxProfile, pis: rate }
-            : { ...current.taxProfile, cofins: rate },
-        };
-      }
-      return current;
-    });
+    const type = input.taxProfile.type;
+    if (type !== "LUCRO_REAL" && type !== "LUCRO_PRESUMIDO") return;
+    const profile = updateProfileRate(taxProfileDrafts[type], field, rate);
+    setTaxProfileDrafts((current) => ({ ...current, [type]: profile }));
+    setInput((current) => ({ ...current, taxProfile: profile }));
   }
 
   function updateParameter(code: string, value: string, isFactor: boolean) {
@@ -181,11 +165,17 @@ export default function Home() {
   }
 
   function updatePostField(index: number, field: PostTextField, value: string) {
+    const postId = input.posts[index]?.id;
+    if (field === "coverageFactor" && postId) {
+      setManuallyAdjustedCoverage((current) => new Set(current).add(postId));
+    }
     setInput((current) => ({
       ...current,
       posts: current.posts.map((post, postIndex) =>
         postIndex === index
-          ? { ...post, [field]: field === "quantity" || field === "coverageFactor" || field === "salaryBase" ? toMoneyInput(value) : value }
+          ? field === "schedule"
+            ? updatePostSchedule(post, value, manuallyAdjustedCoverage.has(post.id))
+            : { ...post, [field]: field === "quantity" || field === "coverageFactor" || field === "salaryBase" ? toMoneyInput(value) : value }
           : post,
       ),
     }));
@@ -235,12 +225,18 @@ export default function Home() {
   }
 
   function duplicatePost(index: number) {
+    const sourceId = input.posts[index]?.id;
+    if (!sourceId) return;
+    const duplicateId = `post-${Date.now()}`;
+    if (manuallyAdjustedCoverage.has(sourceId)) {
+      setManuallyAdjustedCoverage((current) => new Set(current).add(duplicateId));
+    }
     setInput((current) => {
       const source = current.posts[index];
       if (!source) return current;
       const duplicate: PostInput = {
         ...source,
-        id: `post-${Date.now()}`,
+        id: duplicateId,
         code: `${source.code}-CÓPIA`,
         allowances: { ...source.allowances },
         benefits: { ...source.benefits },
@@ -254,6 +250,14 @@ export default function Home() {
 
   function removePost(index: number) {
     if (!window.confirm("Remover este posto? Seus dados e insumos vinculados serão perdidos; ele também será retirado dos rateios globais.")) return;
+    const removedId = input.posts[index]?.id;
+    if (removedId) {
+      setManuallyAdjustedCoverage((current) => {
+        const next = new Set(current);
+        next.delete(removedId);
+        return next;
+      });
+    }
     setInput((current) => {
       if (current.posts.length <= 1) return current;
       const removedId = current.posts[index]?.id;
@@ -270,6 +274,9 @@ export default function Home() {
   function resetDemo() {
     if (!window.confirm("Restaurar o modelo inicial? Os dados preenchidos nesta sessão serão perdidos.")) return;
     setInput(createDemoInput());
+    setTaxProfileDrafts(createTaxProfileDrafts());
+    setTaxFieldsVersion((current) => current + 1);
+    setManuallyAdjustedCoverage(new Set());
     setAuditNotes({});
     setActiveStep(1);
     setExpandedModules(new Set(["M1"]));
@@ -291,13 +298,13 @@ export default function Home() {
   return (
     <main className="app-shell">
       <header className="topbar">
-        <a className="brand" href="/" aria-label="PlanilhaGov, página inicial">
-          <span className="brand-mark" aria-hidden="true">PG</span>
+        <button className="brand" type="button" onClick={() => setActiveStep(1)} title="Ir para a primeira etapa">
+          <span className="brand-mark">PG</span>
           <span>
             <strong>PlanilhaGov</strong>
             <small>Formação de preços</small>
           </span>
-        </a>
+        </button>
         <div className="topbar-meta">
           <span className="local-badge"><span aria-hidden="true" /> Rascunho local</span>
           <button className="button button-quiet" type="button" onClick={resetDemo}>Reiniciar modelo</button>
@@ -384,16 +391,27 @@ export default function Home() {
                     <select
                       id="tax-profile"
                       value={input.taxProfile.type}
-                      onChange={(event) => updateProfileType(event.target.value === "LUCRO_REAL" ? "LUCRO_REAL" : "LUCRO_PRESUMIDO")}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        if (value === "LUCRO_REAL" || value === "LUCRO_PRESUMIDO") updateProfileType(value);
+                      }}
                     >
                       <option value="LUCRO_PRESUMIDO">Lucro presumido</option>
                       <option value="LUCRO_REAL">Lucro real</option>
+                      <option value="SIMPLES_ANEXO_IV" disabled>Simples Nacional · Anexo IV (em desenvolvimento)</option>
+                      <option value="DESONERADO_CPRB" disabled>Desonerado · CPRB (em desenvolvimento)</option>
                     </select>
                   </Field>
-                  <PercentField label="PIS" id="tax-pis" value={toPercentInput(taxRate(input.taxProfile, "pis"))} onChange={(value) => updateTaxRate("pis", value)} />
-                  <PercentField label="COFINS" id="tax-cofins" value={toPercentInput(taxRate(input.taxProfile, "cofins"))} onChange={(value) => updateTaxRate("cofins", value)} />
+                  <TaxPercentField key={`${input.taxProfile.type}-${taxFieldsVersion}-pis`} label="PIS" id="tax-pis" value={toPercentInput(taxRate(input.taxProfile, "pis"))} onChange={(value) => updateTaxRate("pis", value)} />
+                  <TaxPercentField key={`${input.taxProfile.type}-${taxFieldsVersion}-cofins`} label="COFINS" id="tax-cofins" value={toPercentInput(taxRate(input.taxProfile, "cofins"))} onChange={(value) => updateTaxRate("cofins", value)} />
                 </div>
-                <p className="field-note">As alíquotas são entradas do rascunho; confirme regime, período e valores com a equipe responsável.</p>
+                <p className="field-note">
+                  {input.taxProfile.type === "LUCRO_REAL"
+                    ? "Referência nominal sem desconto de créditos. Informe as alíquotas efetivas aplicáveis ao cenário."
+                    : "Valores de referência do regime cumulativo; confira sua aplicação ao cenário."}
+                  {" "}As alíquotas são demonstrativas e não homologadas.
+                </p>
+                <p className="field-note">Simples Nacional e CPRB ainda não podem ser selecionados: o cálculo específico desses perfis está em desenvolvimento.</p>
               </fieldset>
 
               <details className="parameter-editor">
@@ -451,7 +469,7 @@ export default function Home() {
                   <span aria-hidden="true">＋</span> Adicionar posto
                 </button>
               </div>
-              <p className="section-lead">Informe os dados de cada posto. A escala é descritiva; o fator de cobertura é informado manualmente.</p>
+              <p className="section-lead">Informe os dados de cada grupo de postos. A escala sugere quantas pessoas atendem cada posto; você pode ajustar essa quantidade.</p>
 
               <div className="posts-list">
                 {input.posts.map((post, index) => (
@@ -475,19 +493,20 @@ export default function Home() {
                       <Field label="Função" id={`post-${post.id}-role`}>
                         <input id={`post-${post.id}-role`} value={post.role} placeholder="Ex.: Servente de limpeza" onChange={(event) => updatePostField(index, "role", event.target.value)} />
                       </Field>
-                      <Field label="Escala" id={`post-${post.id}-schedule`}>
-                        <select id={`post-${post.id}-schedule`} value={post.schedule} onChange={(event) => updatePostField(index, "schedule", event.target.value)}>
+                      <Field label="Escala" id={`post-${post.id}-schedule`} hint="A sugestão de 12x36 considera atendimento todos os dias; a de 24h considera revezamento em 12x36. Após ajuste manual, o valor não muda ao trocar de escala. Confira a escala real.">
+                        <select id={`post-${post.id}-schedule`} aria-describedby={`post-${post.id}-schedule-hint`} value={post.schedule} onChange={(event) => updatePostField(index, "schedule", event.target.value)}>
                           {schedules.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                         </select>
                       </Field>
                       <Field label="Salário-base (R$)" id={`post-${post.id}-salary`}>
-                        <input id={`post-${post.id}-salary`} type="number" min="0" step="0.01" value={post.salaryBase} onChange={(event) => updatePostField(index, "salaryBase", event.target.value)} />
+                        <CurrencyInput id={`post-${post.id}-salary`} value={post.salaryBase} onChange={(value) => updatePostField(index, "salaryBase", value)} />
                       </Field>
                       <Field label="Quantidade de postos" id={`post-${post.id}-quantity`}>
-                        <input id={`post-${post.id}-quantity`} type="number" min="0" step="0.01" value={post.quantity} onChange={(event) => updatePostField(index, "quantity", event.target.value)} />
+                        <CoverageNumberInput id={`post-${post.id}-quantity`} value={post.quantity} allowZero onChange={(value) => updatePostField(index, "quantity", value)} />
                       </Field>
-                      <Field label="Fator de cobertura" id={`post-${post.id}-coverage`} hint="Informe e valide conforme a escala.">
-                        <input id={`post-${post.id}-coverage`} aria-describedby={`post-${post.id}-coverage-hint`} type="number" min="0" step="0.01" value={post.coverageFactor} onChange={(event) => updatePostField(index, "coverageFactor", event.target.value)} />
+                      <Field label="Profissionais por posto (fator de cobertura)" id={`post-${post.id}-coverage`} hint="Quantas pessoas atendem ou se revezam em um posto. Ex.: para um diarista por posto, use 1, mesmo com 10 postos. Ajuste conforme a escala real.">
+                        <CoverageNumberInput key={`${post.id}-${post.schedule}`} id={`post-${post.id}-coverage`} value={post.coverageFactor} describedBy={`post-${post.id}-coverage-hint post-${post.id}-coverage-total`} onChange={(value) => updatePostField(index, "coverageFactor", value)} />
+                        <small className="field-hint" id={`post-${post.id}-coverage-total`} aria-live="polite">{describeCoverage(post.quantity, post.coverageFactor)}</small>
                       </Field>
                     </div>
 
@@ -498,12 +517,12 @@ export default function Home() {
                         <div className="form-grid">
                           <PercentField label="Insalubridade" id={`post-${post.id}-insalubrity`} value={toPercentInput(post.allowances.insalubrityRate)} onChange={(value) => updateAllowance(index, "insalubrityRate", value, true)} />
                           <Field label="Base de insalubridade (R$)" id={`post-${post.id}-insalubrity-base`}>
-                            <input id={`post-${post.id}-insalubrity-base`} type="number" min="0" step="0.01" value={post.allowances.insalubrityBase ?? "0"} onChange={(event) => updateAllowance(index, "insalubrityBase", event.target.value, false)} />
+                            <CurrencyInput id={`post-${post.id}-insalubrity-base`} value={post.allowances.insalubrityBase ?? "0"} onChange={(value) => updateAllowance(index, "insalubrityBase", value, false)} />
                           </Field>
                           <PercentField label="Periculosidade" id={`post-${post.id}-danger`} value={toPercentInput(post.allowances.dangerRate)} onChange={(value) => updateAllowance(index, "dangerRate", value, true)} />
                           <PercentField label="Adicional noturno" id={`post-${post.id}-night`} value={toPercentInput(post.allowances.nightRate)} onChange={(value) => updateAllowance(index, "nightRate", value, true)} />
                           <Field label="Base noturna (R$)" id={`post-${post.id}-night-base`}>
-                            <input id={`post-${post.id}-night-base`} type="number" min="0" step="0.01" value={post.allowances.nightBase ?? "0"} onChange={(event) => updateAllowance(index, "nightBase", event.target.value, false)} />
+                            <CurrencyInput id={`post-${post.id}-night-base`} value={post.allowances.nightBase ?? "0"} onChange={(value) => updateAllowance(index, "nightBase", value, false)} />
                           </Field>
                         </div>
                       </div>
@@ -511,16 +530,16 @@ export default function Home() {
                         <h4>Benefícios</h4>
                         <div className="form-grid">
                           <Field label="Tarifa de transporte (R$)" id={`post-${post.id}-fare`}>
-                            <input id={`post-${post.id}-fare`} type="number" min="0" step="0.01" value={post.benefits.transportFare} onChange={(event) => updateBenefit(index, "transportFare", event.target.value)} />
+                            <CurrencyInput id={`post-${post.id}-fare`} value={post.benefits.transportFare} onChange={(value) => updateBenefit(index, "transportFare", value)} />
                           </Field>
                           <Field label="Viagens por dia" id={`post-${post.id}-trips`}>
                             <input id={`post-${post.id}-trips`} type="number" min="0" step="0.1" value={post.benefits.transportTripsPerDay} onChange={(event) => updateBenefit(index, "transportTripsPerDay", event.target.value)} />
                           </Field>
                           <Field label="Vale-alimentação (R$)" id={`post-${post.id}-food`}>
-                            <input id={`post-${post.id}-food`} type="number" min="0" step="0.01" value={post.benefits.foodAllowance} onChange={(event) => updateBenefit(index, "foodAllowance", event.target.value)} />
+                            <CurrencyInput id={`post-${post.id}-food`} value={post.benefits.foodAllowance} onChange={(value) => updateBenefit(index, "foodAllowance", value)} />
                           </Field>
                           <Field label="Coparticipação (R$)" id={`post-${post.id}-coparticipation`}>
-                            <input id={`post-${post.id}-coparticipation`} type="number" min="0" step="0.01" value={post.benefits.employeeCoparticipation} onChange={(event) => updateBenefit(index, "employeeCoparticipation", event.target.value)} />
+                            <CurrencyInput id={`post-${post.id}-coparticipation`} value={post.benefits.employeeCoparticipation} onChange={(value) => updateBenefit(index, "employeeCoparticipation", value)} />
                           </Field>
                         </div>
                       </div>
@@ -570,7 +589,7 @@ export default function Home() {
             <div>
               <p className="eyebrow">PRÓXIMAS ETAPAS</p>
               <h2>Etapas ainda não disponíveis</h2>
-              <p>A visão analítica e as exportações serão implementadas nas próximas entregas. Nenhuma informação é salva em servidor.</p>
+              <p>A visão analítica e as exportações serão implementadas nas próximas entregas. A planilha não é salva em servidor.</p>
             </div>
             <div className="next-step-chips"><span>Visão analítica</span><span>Exportações</span></div>
           </section>
@@ -618,6 +637,7 @@ export default function Home() {
                   <button type="button" onClick={() => expandAll(false)}>Recolher</button>
                 </div>
               </div>
+              <p className="module-note">Percentuais por item, arredondados para exibição. Parâmetros demonstrativos e não homologados.</p>
               {modules.length === 0 ? (
                 <p className="empty-state">Preencha os dados do contrato para visualizar os módulos.</p>
               ) : (
@@ -630,7 +650,10 @@ export default function Home() {
                       onToggle={(event) => setModuleExpanded(module.code, event.currentTarget.open)}
                     >
                       <summary>
-                        <span><span className="module-code">{module.code}</span>{moduleLabels[module.code] ?? module.label}</span>
+                        <span>
+                          <span className="module-code">{module.code}</span>{moduleLabels[module.code] ?? module.label}
+                          {module.code === "M6" && <small className="module-total-note">Preço final: inclui os módulos 1 a 5.</small>}
+                        </span>
                         <strong>{formatCurrency(module.total)}</strong>
                       </summary>
                       <div className="rubric-list">
@@ -638,7 +661,7 @@ export default function Home() {
                           <div className="rubric-row" key={rubric.code}>
                             <span>
                               {rubric.label}
-                              {rubric.rate !== undefined && <small>{formatPercent(rubric.rate)}</small>}
+                              {rubricRateNotes(contractResult?.posts ?? [], input.posts, module.code, rubric.code).map((note) => <small key={note}>{note}</small>)}
                             </span>
                             <strong>{formatCurrency(rubric.value)}</strong>
                           </div>
@@ -656,7 +679,7 @@ export default function Home() {
 
       <footer className="page-footer">
         <span>PlanilhaGov · ambiente demonstrativo</span>
-        <span>Dados não persistidos · sem autenticação ou backend</span>
+        <span>Planilha não persistida · acesso restrito apenas à pesquisa de IA</span>
       </footer>
     </main>
   );
@@ -727,6 +750,82 @@ function PercentField({
         <input id={id} type="number" min="0" step="0.01" value={value} onChange={(event) => onChange(event.target.value)} />
         <span>%</span>
       </div>
+    </Field>
+  );
+}
+
+function CoverageNumberInput({
+  id,
+  value,
+  allowZero = false,
+  describedBy,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  allowZero?: boolean;
+  describedBy?: string;
+  onChange: (value: string) => void;
+}) {
+  const [draft, setDraft] = useState(() => value.replace(".", ","));
+  const normalized = draft.replace(",", ".");
+  const valid = decimalInputPattern.test(draft) && (allowZero || new Decimal(normalized).gt(0));
+  const errorId = `${id}-error`;
+
+  return (
+    <>
+      <input
+        id={id}
+        type="text"
+        inputMode="decimal"
+        value={draft}
+        aria-invalid={!valid}
+        aria-describedby={[describedBy, !valid ? errorId : undefined].filter(Boolean).join(" ") || undefined}
+        onChange={(event) => {
+          const next = event.target.value;
+          setDraft(next);
+          const number = next.replace(",", ".");
+          if (decimalInputPattern.test(next) && (allowZero || new Decimal(number).gt(0))) onChange(number);
+        }}
+      />
+      {!valid && <small id={errorId} className="field-error">Informe um número {allowZero ? "não negativo" : "maior que zero"} com até duas casas decimais. O último valor válido continua no cálculo.</small>}
+    </>
+  );
+}
+
+function TaxPercentField({
+  label,
+  id,
+  value,
+  onChange,
+}: {
+  label: string;
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const [draft, setDraft] = useState(() => value.replace(".", ","));
+  const valid = decimalInputPattern.test(draft);
+
+  return (
+    <Field label={label} id={id}>
+      <div className="input-suffix">
+        <input
+          id={id}
+          type="text"
+          inputMode="decimal"
+          value={draft}
+          aria-invalid={!valid}
+          aria-describedby={!valid ? `${id}-error` : undefined}
+          onChange={(event) => {
+            const next = event.target.value;
+            setDraft(next);
+            if (decimalInputPattern.test(next)) onChange(next.replace(",", "."));
+          }}
+        />
+        <span>%</span>
+      </div>
+      {!valid && <small id={`${id}-error`} className="field-error">Informe um percentual não negativo com até duas casas decimais. O último valor válido continua aplicado.</small>}
     </Field>
   );
 }

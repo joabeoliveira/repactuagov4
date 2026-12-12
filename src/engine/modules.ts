@@ -6,7 +6,7 @@ import type { AllowancesInput, BenefitsInput, InputItem, LegalParameter, ModuleR
 type Ctx = { resolver: ParameterResolver; warnings: Warning[]; postId: string };
 
 function rubric(code: string, label: string, module: string, base: Decimal, rate: Decimal | undefined, value: Decimal, formula: string, parameter?: LegalParameter): RubricResult {
-  return { code, label, module, base: decimalString(base), ...(rate ? { rate: decimalString(rate) } : {}), value: decimalString(value), formula, legalReferences: parameter?.legalReference ? [parameter.legalReference] : [], parameterIds: parameter ? [parameter.id] : [] };
+  return { code, label, module, base: decimalString(base), ...(rate ? { rate: rate.toString() } : {}), value: decimalString(value), formula, legalReferences: parameter?.legalReference ? [parameter.legalReference] : [], parameterIds: parameter ? [parameter.id] : [] };
 }
 function module(code: string, label: string, rubrics: RubricResult[], total?: Decimal): ModuleResult {
   return { code, label, rubrics, total: decimalString(total ?? rubrics.reduce((sum, item) => sum.plus(item.value), new Decimal(0))) };

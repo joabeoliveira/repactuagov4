@@ -1,6 +1,8 @@
 "use client";
 
 import type { CalculationInput, ContractResult, InputItem } from "@/engine/types";
+import { CurrencyInput } from "./currency-input";
+import { AiSuggestions } from "./ai-suggestions";
 
 type Props = {
   input: CalculationInput;
@@ -53,6 +55,7 @@ export function InputsEditor({ input, contractResult, onChange, onBack, onNext, 
         Informe a quantidade para a modalidade escolhida. O custo mensal é calculado por quantidade ×
         (valor unitário − valor residual) ÷ vida útil. Confirme os critérios no edital.
       </p>
+      <AiSuggestions posts={input.posts} formatCurrency={formatCurrency} onAdd={(item) => onChange([...items, item])} />
       {items.length === 0 ? (
         <p className="empty-inputs">Nenhum insumo cadastrado. Adicione um item para compor o Módulo 5; é possível continuar sem insumos.</p>
       ) : (
@@ -114,12 +117,10 @@ export function InputsEditor({ input, contractResult, onChange, onBack, onNext, 
                       {invalid(item.quantity) && <small id={`${id}-quantity-error`} className="field-error">Informe uma quantidade não negativa.</small>}
                     </InputField>
                     <InputField id={`${id}-unit`} label="Valor unitário (R$)">
-                      <input id={`${id}-unit`} type="number" min="0" step="0.01" value={item.unitValue} aria-invalid={invalid(item.unitValue)} aria-describedby={invalid(item.unitValue) ? `${id}-unit-error` : undefined} onChange={(event) => update(index, { unitValue: event.target.value })} />
-                      {invalid(item.unitValue) && <small id={`${id}-unit-error`} className="field-error">Informe um valor não negativo.</small>}
+                      <CurrencyInput id={`${id}-unit`} value={item.unitValue} onChange={(value) => update(index, { unitValue: value })} />
                     </InputField>
                     <InputField id={`${id}-residual`} label="Valor residual por unidade (R$)">
-                      <input id={`${id}-residual`} type="number" min="0" step="0.01" value={item.residualValue} aria-invalid={invalid(item.residualValue)} aria-describedby={invalid(item.residualValue) ? `${id}-residual-error` : undefined} onChange={(event) => update(index, { residualValue: event.target.value })} />
-                      {invalid(item.residualValue) && <small id={`${id}-residual-error`} className="field-error">Informe um valor não negativo.</small>}
+                      <CurrencyInput id={`${id}-residual`} value={item.residualValue} onChange={(value) => update(index, { residualValue: value })} />
                     </InputField>
                     <InputField id={`${id}-life`} label="Vida útil (meses)">
                       <input id={`${id}-life`} type="number" min="0.01" step="0.01" value={item.usefulLifeMonths} aria-invalid={invalid(item.usefulLifeMonths, true)} aria-describedby={invalid(item.usefulLifeMonths, true) ? `${id}-life-error` : undefined} onChange={(event) => update(index, { usefulLifeMonths: event.target.value })} />

@@ -1,4 +1,5 @@
 import type { CalculationInput, LegalParameter } from "@/engine/types";
+import { createTaxProfileDrafts } from "./tax-profiles";
 
 const parameterSeeds: Array<Pick<LegalParameter, "code" | "value" | "base">> = [
   { code: "DECIMO_TERCEIRO", value: "0.0833333333" },
@@ -31,7 +32,7 @@ export function createDemoInput(): CalculationInput {
     calculationId: "rascunho-local",
     referenceDate: "2026-01-01",
     regime: "DEMO",
-    taxProfile: { type: "LUCRO_PRESUMIDO", pis: "0", cofins: "0" },
+    taxProfile: createTaxProfileDrafts().LUCRO_PRESUMIDO,
     contract: {
       municipalityId: "",
       issRate: "0.05",
