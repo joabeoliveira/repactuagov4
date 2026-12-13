@@ -198,6 +198,9 @@ Referência observada: o dashboard do CoteGov usa menu lateral agrupado e cabeç
 - ✅ Manter contador de submenus visível somente quando o grupo está fechado; no PCFP, o contador indica 3 opções.
 - ✅ Manter o chevron de 13 px alinhado à direita nos estados aberto e fechado e adicionar realce sutil de hover.
 - ✅ Verificar os estados no navegador e `git diff --check`; `npm run typecheck`, `npm test` (27 testes) e `npm run build` passaram após a rodada de refinamento.
+- ✅ Refinar a barra superior com seletor de módulo, breadcrumb hierárquico, fundo cinza claro e menu compacto da conta com opções de perfil, administração e saída.
+- ✅ Retirar o reinício do modelo da navegação global; a ação continua na etapa de escopo. A barra superior permanece presa ao topo durante a rolagem; o menu lateral também permanece fixo no desktop.
+- ✅ Em telas estreitas, recolher a navegação lateral atrás do botão sanduíche e abrir como painel sobreposto, fechável pelo botão, toque fora ou tecla Esc.
 
 ## Comandos de validação
 

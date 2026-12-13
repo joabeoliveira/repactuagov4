@@ -369,7 +369,7 @@ export default function Home() {
   }
 
   return (
-    <AccessShell onResetDemo={resetDemo}>
+    <AccessShell>
       <main className="app-shell">
 
       <section className="intro">

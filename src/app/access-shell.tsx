@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 
 export type AccessUser = { id: string; email: string; name: string; role?: string | null };
 
@@ -35,6 +35,18 @@ function SidebarChevron() {
   return <svg className="sidebar-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>;
 }
 
+function TopbarChevron({ direction = "down" }: { direction?: "down" | "right" }) {
+  return <svg className={`topbar-chevron topbar-chevron-${direction}`} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4.5 6 3.5 3.5L11.5 6" /></svg>;
+}
+
+function ProductGridIcon() {
+  return <svg className="product-grid-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="3" y="3" width="5" height="5" rx="1" /><rect x="12" y="3" width="5" height="5" rx="1" /><rect x="3" y="12" width="5" height="5" rx="1" /><rect x="12" y="12" width="5" height="5" rx="1" /></svg>;
+}
+
+function HamburgerIcon({ close = false }: { close?: boolean }) {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">{close ? <path d="m6 6 12 12M18 6 6 18" /> : <path d="M4 6h16M4 12h16M4 18h16" />}</svg>;
+}
+
 const AccessContext = createContext<AccessContextValue | null>(null);
 
 export function useAccess() {
@@ -52,10 +64,7 @@ async function api(url: string, body?: unknown) {
   return data;
 }
 
-export function AccessShell({ children, onResetDemo }: {
-  children: React.ReactNode;
-  onResetDemo: () => void;
-}) {
+export function AccessShell({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AccessUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -71,6 +80,9 @@ export function AccessShell({ children, onResetDemo }: {
   const [selectedUser, setSelectedUser] = useState("");
   const [limit, setLimit] = useState("30");
   const [resetPassword, setResetPassword] = useState("");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const accountMenuRef = useRef<HTMLDetailsElement>(null);
+  const productMenuRef = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -92,6 +104,40 @@ export function AccessShell({ children, onResetDemo }: {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [panel]);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setMobileNavOpen(false);
+    }
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      window.removeEventListener("keydown", closeOnEscape);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [mobileNavOpen]);
+
+  useEffect(() => {
+    function closeMenus(event: PointerEvent) {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (!accountMenuRef.current?.contains(target)) accountMenuRef.current?.removeAttribute("open");
+      if (!productMenuRef.current?.contains(target)) productMenuRef.current?.removeAttribute("open");
+    }
+    function closeMenusOnEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      accountMenuRef.current?.removeAttribute("open");
+      productMenuRef.current?.removeAttribute("open");
+    }
+    document.addEventListener("pointerdown", closeMenus);
+    window.addEventListener("keydown", closeMenusOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeMenus);
+      window.removeEventListener("keydown", closeMenusOnEscape);
+    };
+  }, []);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -126,6 +172,25 @@ export function AccessShell({ children, onResetDemo }: {
     setUsers(data.users);
   }
 
+  function closeAccountMenu() {
+    if (accountMenuRef.current) accountMenuRef.current.open = false;
+  }
+
+  function openAccountPanel() {
+    closeAccountMenu();
+    setError("");
+    setMessage("");
+    setPanel(user ? "account" : "login");
+  }
+
+  function openAdminPanel() {
+    closeAccountMenu();
+    setError("");
+    setMessage("");
+    setPanel("admin");
+    void run(loadUsers);
+  }
+
   const accessValue: AccessContextValue = {
     user,
     loading,
@@ -135,11 +200,13 @@ export function AccessShell({ children, onResetDemo }: {
   return (
     <AccessContext.Provider value={accessValue}>
       <div className="app-frame">
-        <aside className="app-sidebar" aria-label="Menu lateral">
-          <a className="sidebar-brand" href="#topo" aria-label="PlanilhaGov, ir ao início">
+        {mobileNavOpen && <button className="mobile-nav-overlay" type="button" aria-label="Fechar menu de navegação" onClick={() => setMobileNavOpen(false)} />}
+        <aside className={`app-sidebar ${mobileNavOpen ? "mobile-nav-open" : ""}`} id="app-sidebar" aria-label="Menu lateral">
+          <a className="sidebar-brand" href="#topo" aria-label="PlanilhaGov, ir ao início" onClick={() => setMobileNavOpen(false)}>
             <span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h16M6 17V9m4 8V9m4 8V9m4 8V9M3 7l9-4 9 4v1H3V7Z" /></svg></span>
             <span><strong>PlanilhaGov</strong><small>Formação de preços</small></span>
           </a>
+          <button className="sidebar-mobile-close" type="button" aria-label="Fechar menu de navegação" onClick={() => setMobileNavOpen(false)}><HamburgerIcon close /></button>
           <nav className="sidebar-nav" aria-label="Navegação principal">
             <details className="sidebar-overview" open>
               <summary className="sidebar-section-trigger"><span>Visão geral</span><SidebarChevron /></summary>
@@ -173,7 +240,7 @@ export function AccessShell({ children, onResetDemo }: {
               <summary className="sidebar-section-trigger"><span>Configurações</span><span className="sidebar-count">1</span><SidebarChevron /></summary>
               <div className="sidebar-subnav">
                 {user?.role === "admin" ? (
-                  <button className="sidebar-link" type="button" onClick={() => { setError(""); setPanel("admin"); void run(loadUsers); }}>
+                  <button className="sidebar-link" type="button" onClick={() => { setMobileNavOpen(false); setError(""); setPanel("admin"); void run(loadUsers); }}>
                     <NavigationIcon name="users" /><span>Usuários e limites</span>
                   </button>
                 ) : (
@@ -191,14 +258,41 @@ export function AccessShell({ children, onResetDemo }: {
 
         <div className="app-workspace" id="topo">
           <header className="shell-topbar">
-            <div className="shell-breadcrumb"><span>PCFP</span><span aria-hidden="true">/</span><strong>Licitação</strong></div>
-            <div className="shell-topbar-actions">
-              <span className="local-badge"><span aria-hidden="true" /> Rascunho local</span>
-              <button className="account-trigger" type="button" onClick={() => accessValue.openAccount()} aria-label={user ? `Conta de ${user.name}` : "Entrar na conta"}>
-                <span className="account-avatar" aria-hidden="true">{user ? user.name.trim().slice(0, 1).toUpperCase() : "—"}</span>
-                <span className="account-trigger-copy"><strong>{loading ? "Verificando" : user?.name ?? "Entrar"}</strong><small>{user ? user.role === "admin" ? "Administrador" : "Conta de pesquisa" : "IA e versões salvas"}</small></span>
+            <div className="shell-topbar-leading">
+              <button className="mobile-menu-toggle" type="button" aria-label={mobileNavOpen ? "Fechar menu principal" : "Abrir menu principal"} aria-expanded={mobileNavOpen} aria-controls="app-sidebar" onClick={() => setMobileNavOpen((open) => !open)}>
+                <HamburgerIcon close={mobileNavOpen} />
               </button>
-              <button className="button button-quiet reset-button" type="button" onClick={onResetDemo}>Reiniciar modelo</button>
+              <details className="topbar-product-switcher" ref={productMenuRef}>
+                <summary className="topbar-product-trigger" aria-label="Módulo atual: PCFP">
+                  <ProductGridIcon /><span>PCFP</span><TopbarChevron />
+                </summary>
+                <div className="topbar-product-panel">
+                  <p>MÓDULOS</p>
+                  <span className="topbar-product-option topbar-product-option-active" aria-current="page"><ProductGridIcon /><span>PCFP</span><small>Atual</small></span>
+                  <span className="topbar-product-option topbar-product-option-disabled"><NavigationIcon name="recomposition" /><span>Recomposição de custos</span><small>Em breve</small></span>
+                </div>
+              </details>
+              <svg className="topbar-breadcrumb-separator" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 3.5 5 4.5-5 4.5" /></svg>
+              <nav className="shell-breadcrumb" aria-label="Localização atual">
+                <span>Licitação</span><svg className="topbar-breadcrumb-separator" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 3.5 5 4.5-5 4.5" /></svg><strong>Formação de preços</strong>
+              </nav>
+            </div>
+            <div className="shell-topbar-actions">
+              <details className="topbar-account-menu" ref={accountMenuRef}>
+                <summary className="account-trigger" aria-label={user ? `Menu da conta de ${user.name}` : "Abrir menu de acesso"}>
+                  <span className="account-avatar" aria-hidden="true">{user ? user.name.trim().split(/\s+/).length > 1 ? user.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() : user.name.trim().slice(0, 2).toUpperCase() : "AC"}</span>
+                  <span className="account-trigger-copy"><strong>{loading ? "Verificando" : user?.name ?? "Acesso"}</strong><small>{user ? user.role === "admin" ? "Administrador" : "Usuário" : "Entrar para IA e planilhas"}</small></span>
+                  <TopbarChevron />
+                </summary>
+                <div className="topbar-account-panel">
+                  {user ? <>
+                    <button type="button" onClick={openAccountPanel}>Minha conta</button>
+                    {user.role === "admin" && <button type="button" onClick={openAdminPanel}>Usuários e limites</button>}
+                    <div className="topbar-menu-divider" />
+                    <button type="button" onClick={() => { closeAccountMenu(); void signOut(); }}>Sair</button>
+                  </> : <button type="button" disabled={loading} onClick={openAccountPanel}>Entrar</button>}
+                </div>
+              </details>
             </div>
           </header>
           {children}
@@ -231,7 +325,7 @@ export function AccessShell({ children, onResetDemo }: {
             {panel === "account" && user && (
               <div className="access-panel-content">
                 <dl className="account-details"><div><dt>Nome</dt><dd>{user.name}</dd></div><div><dt>E-mail</dt><dd>{user.email}</dd></div><div><dt>Perfil</dt><dd>{user.role === "admin" ? "Administrador" : "Usuário de pesquisa"}</dd></div></dl>
-                <p className="field-note">A conta protege o acesso às pesquisas com IA. O cenário da planilha continua apenas nesta sessão do navegador.</p>
+                <p className="field-note">A conta permite salvar e abrir versões da planilha. Alterações só ficam no banco quando você salva uma versão; o restante permanece nesta sessão do navegador.</p>
                 <button className="button button-secondary" type="button" disabled={busy} onClick={() => void signOut()}>Sair</button>
               </div>
             )}
