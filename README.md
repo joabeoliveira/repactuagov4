@@ -23,6 +23,8 @@ npm run build
 npm start
 ```
 
+Os testes de integração que escrevem no PostgreSQL são executados separadamente com `npm run test:integration`. Configure `DATABASE_URL` para uma base local descartável cujo nome inclua `test`, `BETTER_AUTH_URL` e `BETTER_AUTH_SECRET`, e prepare as tabelas com `node --env-file=.env.local --import tsx scripts/prepare-auth.ts` depois de substituir temporariamente `DATABASE_URL` pela conexão isolada. Os testes recusam conexões a hosts remotos ou bancos sem `test` no nome; não aponte `DATABASE_URL` para produção ou para a base de desenvolvimento. O comando de integração usa `NODE_ENV=test` para tornar repetíveis os testes de autenticação; essa configuração só vale durante os testes.
+
 ## Perfil tributário na demonstração
 
 O Lucro Presumido inicia com PIS de 0,65% e COFINS de 3%, referências do regime cumulativo. No Lucro Real, a tela inicia com as alíquotas nominais de 1,65% e 7,60%, sem considerar créditos; substitua-as pelas alíquotas efetivas do cenário. Os percentuais são editáveis, demonstrativos e não homologados; não são aplicáveis automaticamente a toda contratação. Os valores editados são mantidos ao alternar entre esses perfis durante a sessão.
@@ -57,7 +59,7 @@ Itens pesquisados são adicionados apenas mediante seleção. Quantidade, vida �
 
 O Passo 4 apresenta alertas emitidos pelo motor e verificações adicionais de preenchimento; permite registrar justificativas opcionais durante a sessão. Mensagens idênticas são agrupadas; se o cenário mudar, as justificativas devem ser revisadas. Justificativas de alertas ausentes do resultado atual permanecem disponíveis para consulta até o reinício ou fechamento da sessão; elas entram no banco quando o usuário salva explicitamente uma versão.
 
-Esta auditoria é parcial: a ausência de alertas não comprova conformidade, e um cálculo inválido pode impedir a execução de verificações. A visão analítica permanece pendente. A exportação XLSX inicial está disponível pelo botão **Baixar Excel**, por meio da rota `POST /api/export/xlsx`; o arquivo contém sete abas de valores estáticos, sem fórmulas. É uma entrega parcial frente ao RF09: ainda faltam abas individuais por posto e uma memória explicativa/formulada. A abertura em Excel/LibreOffice precisa ser validada, e PDF/A não está implementado.
+Esta auditoria é parcial: a ausência de alertas não comprova conformidade, e um cálculo inválido pode impedir a execução de verificações. A visão analítica permanece pendente. A exportação XLSX está disponível pelo botão **Baixar Excel**, por meio da rota `POST /api/export/xlsx`; inclui resumo, postos, memória, uma aba por posto e planilhas auxiliares estáticas, sem fórmulas Excel. Os cabeçalhos, totais e aviso demonstrativo usam a identidade visual do sistema. É uma entrega parcial frente ao RF09; a abertura visual em Excel/LibreOffice e PDF/A ainda estão pendentes.
 
 ## Planilhas salvas e versões
 

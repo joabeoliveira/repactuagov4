@@ -1,9 +1,12 @@
 import { deflateRawSync } from "node:zlib";
 import type { ExportCell, ExportSheetModel, ExportWorkbookModel } from "./export-model.js";
 
-const DEMO_NAVY = "071D41";
-const DEMO_BLUE = "1351B4";
-const DEMO_AMBER = "FFF4E0";
+const BRAND_TEXT = "0D1526";
+const BRAND_BLUE = "2459E8";
+const BRAND_AMBER = "FFF4E0";
+const BRAND_AMBER_TEXT = "A35F00";
+const BRAND_SECONDARY = "F1F3F7";
+const BRAND_BORDER = "E7EAF0";
 const MAX_SHEETS = 255;
 
 type ZipEntry = { name: string; data: Buffer };
@@ -88,20 +91,26 @@ function worksheetXml(sheet: ExportSheetModel, sheetIndex: number): string {
   }).join("");
   const rows = allRows.map((row, rowIndex) => {
     const excelRow = rowIndex + 1;
+    const isModuleTotal = /^Posto \d+$/.test(sheet.name) && row[0] === "Total do módulo";
     const cells = row.map((value, columnIndex) => {
       let style = rowIndex === 0 ? 1 : 2;
-      if (sheet.name === "Resumo Geral" && rowIndex === 1 && columnIndex === 0) style = 5;
-      else if (sheet.name === "Resumo Geral" && rowIndex === 2 && columnIndex === 1) style = 6;
+      if (sheet.name === "Resumo Geral" && rowIndex === 1) style = 5;
+      else if (sheet.name === "Resumo Geral" && rowIndex === 2) style = 6;
+      else if (isModuleTotal) style = columnIndex === 7 ? 8 : 7;
       const asNumber = numericCell(sheet, rowIndex - 1, columnIndex, value);
-      if (asNumber && rowIndex !== 0 && !(sheet.name === "Resumo Geral" && rowIndex <= 2)) style = numberStyle(sheet, columnIndex, row);
+      if (asNumber && rowIndex !== 0 && !(sheet.name === "Resumo Geral" && rowIndex <= 2) && !isModuleTotal) style = numberStyle(sheet, columnIndex, row);
       return cellXml(`${columnName(columnIndex)}${excelRow}`, value, style, asNumber);
     }).join("");
-    return `<row r="${excelRow}">${cells}</row>`;
+    const height = rowIndex === 0 ? 28 : sheet.name === "Resumo Geral" && rowIndex === 1 ? 32 : isModuleTotal ? 24 : 21;
+    return `<row r="${excelRow}" ht="${height}" customHeight="1">${cells}</row>`;
   }).join("");
-  const autoFilter = maxRow > 1 ? `<autoFilter ref="A1:${maxCell}"/>` : "";
-  const sheetState = sheetIndex === 0 ? "<sheetView showGridLines=\"0\" workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView>" : "<sheetView showGridLines=\"0\" workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView>";
+  const autoFilter = maxRow > 1 && sheet.name !== "Resumo Geral" ? `<autoFilter ref="A1:${maxCell}"/>` : "";
+  const mergedTitle = sheet.name === "Resumo Geral" ? "<mergeCells count=\"1\"><mergeCell ref=\"A2:B2\"/></mergeCells>" : "";
+  const sheetProperties = `<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>`;
+  const pageSetup = `<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>`;
+  const sheetState = `<sheetView showGridLines="0" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView>`;
 
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><dimension ref="A1:${maxCell}"/><sheetViews>${sheetState}</sheetViews><sheetFormatPr defaultRowHeight="18"/><cols>${columns}</cols><sheetData>${rows}</sheetData>${autoFilter}<pageMargins left="0.25" right="0.25" top="0.5" bottom="0.5" header="0.2" footer="0.2"/></worksheet>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${sheetProperties}<dimension ref="A1:${maxCell}"/><sheetViews>${sheetState}</sheetViews><sheetFormatPr defaultRowHeight="21"/><cols>${columns}</cols><sheetData>${rows}</sheetData>${autoFilter}${mergedTitle}<pageMargins left="0.25" right="0.25" top="0.5" bottom="0.5" header="0.2" footer="0.2"/>${pageSetup}</worksheet>`;
 }
 
 function workbookXml(model: ExportWorkbookModel): string {
@@ -121,7 +130,7 @@ function contentTypes(sheetCount: number): string {
 }
 
 function stylesXml(): string {
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;R$&quot; #,##0.00;[Red]-&quot;R$&quot; #,##0.00"/><numFmt numFmtId="165" formatCode="0.00%"/></numFmts><fonts count="3"><font><sz val="11"/><color theme="1"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color rgb="FF0D1526"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF${DEMO_BLUE}"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF${DEMO_AMBER}"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF${DEMO_NAVY}"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFE7EAF0"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/><xf numFmtId="0" fontId="1" fillId="4" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="0"/><tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/></styleSheet>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;R$&quot; #,##0.00;[Red]-&quot;R$&quot; #,##0.00"/><numFmt numFmtId="165" formatCode="0.00%"/></numFmts><fonts count="5"><font><sz val="10"/><color rgb="FF${BRAND_TEXT}"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="10"/><color rgb="FF${BRAND_TEXT}"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="16"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="10"/><color rgb="FF${BRAND_AMBER_TEXT}"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF${BRAND_BLUE}"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF${BRAND_AMBER}"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF${BRAND_TEXT}"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF${BRAND_SECONDARY}"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF8F9FB"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FF${BRAND_BORDER}"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="9"><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="0" fontId="3" fillId="4" borderId="0" xfId="0" applyFont="1" applyFill="1"><alignment horizontal="left" vertical="center"/></xf><xf numFmtId="0" fontId="4" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="2" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="164" fontId="2" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyNumberFormat="1"><alignment horizontal="right" vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="0"/><tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotTableStyleLight16"/></styleSheet>`;
 }
 
 function crc32(data: Buffer): number {

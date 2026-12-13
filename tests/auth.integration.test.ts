@@ -5,6 +5,9 @@ import { getAuth } from "../src/server/auth";
 import { consumeQuota } from "../src/server/quota";
 import { POST as setLimit } from "../src/app/api/ai/limit/route";
 import { POST as suggest } from "../src/app/api/ai/suggestions/route";
+import { assertIsolatedIntegrationDatabase } from "./integration-database";
+
+assertIsolatedIntegrationDatabase();
 
 test("restringe cadastro público e exige administrador para cadastrar usuários", async () => {
   const auth = getAuth();

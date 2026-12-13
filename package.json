@@ -9,7 +9,8 @@
     "start": "next start --hostname 0.0.0.0",
     "typecheck": "npm run build:engine && tsc --noEmit",
     "build:engine": "tsc -p tsconfig.engine.json",
-    "test": "npm run build:engine && node --test --test-isolation=none dist/tests/engine.test.js && node --import tsx --test tests/audit.test.tsx tests/research.test.ts tests/plan-store.test.ts tests/export-model.test.ts tests/request-origin.test.ts"
+    "test": "npm run build:engine && node --test --test-isolation=none dist/tests/engine.test.js && node --import tsx --test tests/audit.test.tsx tests/research.test.ts tests/plan-store.test.ts tests/export-model.test.ts tests/xlsx.test.ts tests/request-origin.test.ts",
+    "test:integration": "node --import tsx --import ./tests/integration-env.ts --test tests/auth.integration.test.ts tests/plans.integration.test.ts"
   },
   "dependencies": {
     "better-auth": "^1.7.30",

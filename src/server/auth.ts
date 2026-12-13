@@ -16,7 +16,7 @@ function createAuth() {
     baseURL: BETTER_AUTH_URL,
     emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: 12 },
     plugins: [admin()],
-    rateLimit: { enabled: true, storage: "database", window: 60, max: 30 },
+    rateLimit: { enabled: process.env.NODE_ENV !== "test", storage: "database", window: 60, max: 30 },
     advanced: { ipAddress: { ipAddressHeaders: [] }, useSecureCookies: new URL(BETTER_AUTH_URL).protocol === "https:" },
   });
 }

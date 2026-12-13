@@ -5,7 +5,7 @@ Branch: `main`
 
 ## Resumo
 
-O projeto está na **Fase 2 — Interface inicial em andamento**, com entregas parciais da Fase 3. A aplicação Next.js permite editar parâmetros, postos e insumos DEMO, calcular com o motor e consultar resumo e memória por módulo. A auditoria orientativa inclui verificações parciais e justificativas. Login e administração protegem recursos de IA; PostgreSQL local armazena contas, cotas e versões explícitas de planilhas por usuário. O isolamento por organização e a visão analítica continuam pendentes. O XLSX agora inclui abas individuais por posto, mas ainda precisa de validação no Excel/LibreOffice e permanece sem fórmulas.
+O projeto está na **Fase 2 — Interface inicial em andamento**, com entregas parciais da Fase 3. A aplicação Next.js permite editar parâmetros, postos e insumos DEMO, calcular com o motor e consultar resumo e memória por módulo. A auditoria orientativa inclui verificações parciais e justificativas. Login e administração protegem recursos de IA; PostgreSQL local armazena contas, cotas e versões explícitas de planilhas por usuário. O isolamento por organização e a visão analítica continuam pendentes. O XLSX tem abas individuais por posto e estilo com as cores institucionais; passou por validação estrutural OOXML, mas não pôde ser aberto em Excel/LibreOffice neste ambiente e permanece sem fórmulas.
 
 ## Legenda
 
@@ -106,14 +106,14 @@ Os passos 1 a 3 e verificações iniciais no passo 4 estão disponíveis. O usu�
 - 🔄 Implementar modelos pré-configurados; existe apenas uma estrutura inicial demonstrativa.
 - 🔄 Cadastrar metadados de referências de CCT vinculados ao snapshot da planilha; catálogo compartilhado, conteúdo/cláusulas e homologação continuam pendentes.
 - ✅ Implementar cadastro de insumos com fonte, data, fundamento e memória de rateio.
-- 🔄 Pesquisa de insumos com IA e ajuda contextual são fluxos distintos. Somente OpenAI e DeepSeek estão habilitados/previstos; Gemini permanece intencionalmente desativado. As três rotas de IA compartilham validação estrita de Origin contra `BETTER_AUTH_URL`, coberta por teste local. Provedores, fontes e sugestões ainda requerem validação autenticada e conferência humana; nenhuma cotação ou preço é considerado verificado.
+- 🔄 Pesquisa de insumos com IA e ajuda contextual são fluxos distintos. Somente OpenAI e DeepSeek estão habilitados/previstos; Gemini permanece intencionalmente desativado. As três rotas de IA compartilham validação estrita de Origin contra `BETTER_AUTH_URL`. Ajuda contextual autenticada foi exercitada com ambos os provedores; pesquisa ainda requer validação de citações, aceite e conferência humana. Nenhuma cotação ou preço é considerado verificado.
 - 🔄 Proteger consultas de IA com login por e-mail e senha, cadastro e redefinição pelo administrador e limite padrão de 30 consultas diárias por usuário, ajustável. Login e limite foram testados em PostgreSQL isolado; implantação pública e proteção de tráfego ainda exigem validação.
 - ⏳ Implementar importação de kit padrão de insumos, completar verificações do PRD e visão analítica. O XLSX inclui abas individuais por posto, rubricas, bases, taxas e referências disponíveis, mas continua estático e não atende a todos os requisitos do PRD.
 
 ### Persistência e segurança
 
 - 🔄 Backend de autenticação/administração e PostgreSQL local estão implementados. Planilhas são salvas por ação explícita em snapshots versionados por proprietário; implantação com banco de produção ainda pendente.
-- 🔄 `plan_documents` e `plan_versions` guardam título e snapshot JSON completo; versões não podem ser atualizadas nem apagadas, e planilhas podem ser arquivadas logicamente. O limite do snapshot é 512 KB e agora há testes unitários para limites do corpo, streaming, UTF-8 e JSON malformados. O escopo é por usuário, ainda sem organização, papéis por organização ou trilha de auditoria de eventos; os testes de integração ponta a ponta com banco seguem pendentes.
+- ✅ `plan_documents` e `plan_versions` guardam título e snapshot JSON completo; versões não podem ser atualizadas nem apagadas, e planilhas podem ser arquivadas logicamente. O limite do snapshot é 512 KB; testes unitários cobrem limite do corpo, streaming, UTF-8 e JSON malformados, e testes de integração em PostgreSQL descartável cobrem criação, nova versão, leitura, isolamento por proprietário e arquivamento. O escopo ainda é por usuário, sem organização, papéis por organização ou trilha de auditoria de eventos.
 - ✅ Autenticação e autorização para consultas de IA e administração, com login, cadastro/redefinição de usuários e limite diário. A proteção não se estende à planilha DEMO.
 - ⏳ Implementar isolamento por organização e testar acesso cruzado entre organizações.
 - ✅ Implementar versionamento imutável por usuário no MVP; pendem auditoria de eventos, retenção e validação da integridade de referência à versão corrente.
@@ -121,11 +121,11 @@ Os passos 1 a 3 e verificações iniciais no passo 4 estão disponíveis. O usu�
 
 ### Exportações
 
-- 🔄 Exportação XLSX integrada à rota `POST /api/export/xlsx` e ao botão **Baixar Excel**. Inclui abas estáticas por posto com rubricas, subtotais, bases, taxas, referências e fórmulas descritivas; ainda não contém fórmulas Excel e é parcial frente ao RF09. Validar abertura em Excel/LibreOffice.
+- 🔄 Exportação XLSX integrada à rota `POST /api/export/xlsx` e ao botão **Baixar Excel**. Inclui resumo, postos, memória, uma aba por posto e abas auxiliares, com rubricas, subtotais, bases, taxas, referências e fórmulas descritivas; usa as cores institucionais, aviso demonstrativo destacado, cabeçalhos, totais, congelamento da primeira linha e configuração de impressão. É estática, ainda sem fórmulas Excel e parcial frente ao RF09. O XML do pacote foi validado; validar abertura visual em Excel/LibreOffice.
 - ✅ Criar abas individuais por posto com dados do motor.
-- ✅ Incluir planilhas auxiliares de rubricas, benefícios, insumos, parâmetros e alertas no modelo de sete abas.
+- ✅ Incluir planilhas auxiliares de rubricas, benefícios, insumos, parâmetros e alertas, além de abas individuais por posto.
 - ⏳ Implementar memória PDF/A.
-- ⏳ Validar abertura no Excel e LibreOffice.
+- 🔄 Validar abertura no Excel e LibreOffice; nenhum dos dois está instalado/disponível para automação neste ambiente.
 
 ### Implantação
 
@@ -144,11 +144,11 @@ Os passos 1 a 3 e verificações iniciais no passo 4 estão disponíveis. O usu�
 ## Próximos passos para acompanhamento
 
 - [x] **1. Revisar o fluxo e a navegação no navegador:** conferir etapas, formulários de insumos, resumo, auditoria e menu em seus estados aberto/fechado, incluindo contador, chevron e hover.
-- [ ] **2. Validar IA somente com OpenAI e DeepSeek:** a validação de Origin e seus testes locais foram concluídos; seguem pendentes as chamadas autenticadas de pesquisa e ajuda, aceite, cota e conferência manual de fontes/datas. Gemini está deliberadamente desabilitado. Chamadas reais não foram feitas nesta rodada.
+- [ ] **2. Validar IA somente com OpenAI e DeepSeek:** autenticação, origem, limite e sequência automática/fallback passaram nos testes locais; as rotas autenticadas de ajuda contextual retornaram HTTP 200 com ambos os provedores. A pesquisa real foi chamada, mas os resultados não foram aceitos de modo consistente com citação formal e filtro de categoria. Conferir manualmente fontes/datas antes de usar. Gemini está deliberadamente desabilitado.
 - [ ] **3. Completar a auditoria orientativa da Fase 3:** ampliadas conferências não bloqueantes para unidade/fundamento, fontes/datas de insumos e benefícios e metadados/vigência cadastrada de CCTs; seguem pendentes as demais verificações do PRD e a homologação de regras legais.
-- [ ] **4. Exercitar persistência das planilhas:** testes unitários de validação do snapshot cobrem tamanho, streaming e JSON/UTF-8 inválidos. Ainda falta exercitar criação, nova versão, leitura, isolamento por proprietário e arquivamento em banco local descartável; isolamento por organização e auditoria de eventos também pendem.
-- [ ] **5. Implementar modelos/kit de insumos e biblioteca de CCTs:** pendente obter dados com fonte, vigência, escopo e responsável pela validação. Não foram criados registros normativos fictícios; a tela atual mantém apenas metadados de CCT por planilha.
-- [ ] **6. Validar Excel/PDF:** as abas individuais por posto foram implementadas. Falta validar o XLSX em Excel/LibreOffice, completar fórmulas/memória do RF09 e implementar PDF/A.
+- [x] **4. Exercitar persistência das planilhas no banco local descartável:** criação, nova versão, leitura, isolamento por proprietário e arquivamento passaram. Isolamento por organização e auditoria de eventos permanecem pendentes.
+- [ ] **5. Implementar modelos/kit de insumos e biblioteca de CCTs:** foram localizadas referências oficiais e CCTs candidatas, registradas abaixo; importar dados e cláusulas continua pendente de conferência de escopo, vigência e responsável. Não foram criados registros normativos fictícios; a tela atual mantém apenas metadados de CCT por planilha.
+- [ ] **6. Validar Excel/PDF:** estilos e estrutura OOXML foram testados; abrir em Excel/LibreOffice depende de ferramenta disponível. Completar fórmulas/memória do RF09 e implementar PDF/A.
 - [ ] **7. Implantar no EasyPanel:** configurar banco de produção, HTTPS, limites de tráfego/custos e validar logs e recuperação.
 
 Os modelos pré-configurados e a biblioteca de CCTs continuam pendentes, conforme a seção de aplicação. Até a homologação, os resultados permanecem demonstrativos.
@@ -163,7 +163,7 @@ Os modelos pré-configurados e a biblioteca de CCTs continuam pendentes, conform
 - [ ] Configurar limites de gastos nos provedores, HTTPS e proteção de tráfego; revisar a segurança antes de liberar o acesso público.
 - [ ] Implantar e validar o fluxo completo no EasyPanel, incluindo banco, administrador, pesquisa e logs.
 
-Login, administração e limite diário foram testados em PostgreSQL isolado. As credenciais OpenAI e DeepSeek foram configuradas pelo operador em `.env.local`; chamadas reais nesta execução falharam com `fetch failed` por restrição de rede do ambiente, então a validação autenticada com provedores permanece pendente. Gemini está deliberadamente desativado. Os comandos de preparação exigem dependências de desenvolvimento e devem ser executados em ambiente administrativo confiável; a imagem de produção não inclui esses scripts. A pesquisa exige conferência humana e não constitui pesquisa de preços homologada. Salvamentos são explícitos e cada alteração salva cria versão imutável; rascunhos não salvos continuam apenas na sessão.
+Login, administração e limite diário foram testados em PostgreSQL isolado. Na execução anterior (12/12), chamadas reais falharam com `fetch failed` por restrição de rede; em 13/12, chamadas controladas de ajuda contextual funcionaram com os dois provedores, enquanto resultados de pesquisa sem citação formal continuaram sendo rejeitados. Gemini está deliberadamente desativado. Os comandos de preparação exigem dependências de desenvolvimento e devem ser executados em ambiente administrativo confiável; a imagem de produção não inclui esses scripts. A pesquisa exige conferência humana e não constitui pesquisa de preços homologada. Salvamentos são explícitos e cada alteração salva cria versão imutável; rascunhos não salvos continuam apenas na sessão.
 
 Correções do fluxo local: parser cobre citações aninhadas e normaliza preços numéricos com precisão de centavos; logs de rejeição mantêm apenas contagens e categorias. Testes cobrem rejeição de resultados sem fonte válida, origem inválida, consulta malformada, fallback OpenAI → DeepSeek e bloqueio explícito de Gemini.
 
@@ -211,3 +211,13 @@ npm run typecheck
 npm test
 docker build -t planilhagov .
 ```
+
+### Fechamento da rodada — 2026-12-13
+
+- ✅ Testes de persistência executados no container `repactuagov-integration-test`, PostgreSQL separado e descartável, na porta local `54330`; a base de desenvolvimento na porta `54329` não foi usada. Criação, nova versão, isolamento entre proprietários, leitura e arquivamento passaram. O script `npm run test:integration` desativa o rate limit somente em `NODE_ENV=test` para permitir repetição consistente.
+- ✅ Testes automatizados passaram: 34 testes (`npm test`), 2 testes de integração PostgreSQL, `npm run typecheck` e `npm run build` com Next.js 16.5.1.
+- ✅ O XLSX recebeu cores institucionais (`#2459E8`, `#0D1526`, fundos sutis e aviso em âmbar), cabeçalhos, totais destacados, congelamento da primeira linha e configuração de impressão. O teste novo confere os estilos e a estrutura; todas as partes XML do arquivo gerado foram lidas por parser XML, e oito abas foram produzidas no cenário DEMO. Excel e LibreOffice não estão disponíveis para abertura visual neste ambiente. A exportação permanece estática, sem fórmulas.
+- ✅ Chamadas reais autenticadas da rota de ajuda contextual retornaram HTTP 200 e campos utilizáveis na OpenAI e na DeepSeek, usando usuário temporário e PostgreSQL descartável. Chamadas reais de pesquisa foram realizadas, mas não produziram resultado utilizável de forma consistente: o parser rejeitou saídas sem anotação formal de citação e o filtro de categoria removeu itens que não pertenciam à categoria solicitada. Nenhum preço foi copiado ou declarado verificado. Conferir manualmente fontes e datas antes do uso continua pendente.
+- ✅ A sequência OpenAI → DeepSeek e o bloqueio do Gemini foram validados em testes automatizados com respostas controladas; o DeepSeek foi tentado após falha/resposta sem citação da OpenAI.
+- 🔄 Referências para modelos e CCT: o [Anexo VII-D da IN SEGES nº 5/2017](https://www.gov.br/compras/pt-br/acesso-a-informacao/legislacao/instrucoes-normativas/instrucao-normativa-no-5-de-26-de-maio-de-2017-atualizada) permanece como estrutura oficial de referência, adaptável ao serviço; não se devem reutilizar valores antigos como atuais. Foram localizadas no Mediador as CCTs candidatas **BA000020/2025 (MR001396/2025)**, para a categoria de limpeza em Feira de Santana e região, e **TO000012/2026 (MR002367/2026)**, para asseio/conservação no Tocantins. O extrato da Bahia está [no Mediador](https://mediador.trabalho.gov.br/sistemas/mediador/Resumo/ResumoVisualizar?NrSolicitacao=MR001396%2F2025); o extrato do Tocantins está [no Mediador](https://mediador.trabalho.gov.br/sistemas/mediador/Resumo/ResumoVisualizar?nrSolicitacao=MR002367%2F2026). A pesquisa do portal exibiu resultados, mas a visualização integral em algumas tentativas foi bloqueada pela validação de segurança do próprio site. Estas são candidatas, não referências aplicadas: confirmar sindicatos, abrangência municipal, vigência, cláusulas e eventuais aditivos antes de importar. Nenhuma cláusula ou parâmetro foi incorporado ao cálculo.
+- ⏳ A galeria de modelos/kit de insumos e a biblioteca de CCTs ainda não foram implementadas. Implantação EasyPanel pode aguardar, conforme orientação do usuário.
