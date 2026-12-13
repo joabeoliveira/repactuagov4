@@ -1,11 +1,11 @@
 # PlanilhaGov — Status do Projeto
 
-Última atualização: 2026-12-12
+Última atualização: 2026-12-13
 Branch: `main`
 
 ## Resumo
 
-O projeto está na **Fase 2 — Interface inicial em andamento**. A aplicação Next.js permite editar parâmetros, postos e insumos DEMO, calcular com o motor e consultar o resumo e a memória por módulo. Uma primeira versão da auditoria orientativa apresenta alertas existentes e justificativas de sessão. Persistência, autenticação, visão analítica e exportação ainda não foram implementados.
+O projeto está na **Fase 2 — Interface inicial em andamento**, com entregas parciais da Fase 3. A aplicação Next.js permite editar parâmetros, postos e insumos DEMO, calcular com o motor e consultar resumo e memória por módulo. A auditoria orientativa inclui verificações parciais e justificativas. Login e administração protegem recursos de IA; PostgreSQL local armazena contas, cotas e versões explícitas de planilhas por usuário. O isolamento por organização e a visão analítica continuam pendentes; exportação XLSX está integrada, mas ainda precisa ser validada no Excel/LibreOffice.
 
 ## Legenda
 
@@ -78,7 +78,7 @@ O projeto está na **Fase 2 — Interface inicial em andamento**. A aplicação 
 
 ## Em andamento
 
-Os passos 1 a 3 e uma auditoria orientativa inicial no passo 4 estão disponíveis. A interface não salva rascunhos ou justificativas entre sessões e identifica parâmetros não homologados como demonstrativos.
+Os passos 1 a 3 e verificações iniciais no passo 4 estão disponíveis. O usuário pode salvar explicitamente um snapshot como nova planilha ou nova versão vinculada à própria conta. A edição não é autosalva; justificativas e demais alterações só persistem quando uma versão é salva. Parâmetros não homologados são identificados como demonstrativos.
 
 ## Pendências imediatas
 
@@ -104,26 +104,26 @@ Os passos 1 a 3 e uma auditoria orientativa inicial no passo 4 estão disponíve
 - ✅ Formatar campos monetários dos postos e insumos em reais durante o preenchimento.
 - ✅ Implementar acordeão dos módulos retornados pelo motor.
 - 🔄 Implementar modelos pré-configurados; existe apenas uma estrutura inicial demonstrativa.
-- ⏳ Implementar biblioteca de CCTs.
+- 🔄 Cadastrar metadados de referências de CCT vinculados ao snapshot da planilha; catálogo compartilhado, conteúdo/cláusulas e homologação continuam pendentes.
 - ✅ Implementar cadastro de insumos com fonte, data, fundamento e memória de rateio.
-- 🔄 Sugerir insumos e uniformes com IA, fontes e datas informadas, priorizando compras governamentais; OpenAI, DeepSeek e Gemini são tentados nessa ordem. A integração ainda depende de configuração e validação com chaves e fontes reais; sugestões exigem conferência manual.
+- 🔄 Pesquisa de insumos com IA e ajuda contextual são fluxos distintos. Nesta rodada, somente OpenAI e DeepSeek estão habilitados/previstos; Gemini permanece intencionalmente desativado. Provedores, fontes e sugestões ainda requerem validação autenticada e conferência humana; nenhuma cotação ou preço é considerado verificado.
 - 🔄 Proteger consultas de IA com login por e-mail e senha, cadastro e redefinição pelo administrador e limite padrão de 30 consultas diárias por usuário, ajustável. Login e limite foram testados em PostgreSQL isolado; implantação pública e proteção de tráfego ainda exigem validação.
-- ⏳ Implementar importação de kit padrão de insumos, demais verificações orientativas, visão analítica e exportações.
+- ⏳ Implementar importação de kit padrão de insumos, completar verificações do PRD e visão analítica. O XLSX inicial já está integrado à rota e à interface, mas ainda não atende a todos os requisitos de exportação do PRD.
 
 ### Persistência e segurança
 
-- ⏳ Criar backend e PostgreSQL.
-- ⏳ Implementar entidades descritas em `schema.md`.
-- ⏳ Implementar autenticação e autorização.
-- ⏳ Implementar isolamento por organização.
-- ⏳ Implementar versionamento imutável.
+- 🔄 Backend de autenticação/administração e PostgreSQL local estão implementados. Planilhas são salvas por ação explícita em snapshots versionados por proprietário; implantação com banco de produção ainda pendente.
+- 🔄 `plan_documents` e `plan_versions` guardam título e snapshot JSON completo; versões não podem ser atualizadas nem apagadas, e planilhas podem ser arquivadas logicamente. O limite do snapshot é 512 KB. O escopo é por usuário, ainda sem organização, papéis por organização ou trilha de auditoria de eventos.
+- ✅ Autenticação e autorização para consultas de IA e administração, com login, cadastro/redefinição de usuários e limite diário. A proteção não se estende à planilha DEMO.
+- ⏳ Implementar isolamento por organização e testar acesso cruzado entre organizações.
+- ✅ Implementar versionamento imutável por usuário no MVP; pendem auditoria de eventos, retenção e validação da integridade de referência à versão corrente.
 - ⏳ Implementar trilha de auditoria.
 
 ### Exportações
 
-- ⏳ Exportar Excel com ExcelJS.
+- 🔄 Exportação XLSX integrada à rota `POST /api/export/xlsx` e ao botão **Baixar Excel**. Gera sete abas estáticas, sem fórmulas; é um MVP parcial frente ao RF09, que ainda pede abas individuais por posto, memória explicativa e fórmulas. Validar abertura em Excel/LibreOffice.
 - ⏳ Criar abas individuais por posto.
-- ⏳ Criar planilhas auxiliares.
+- ✅ Incluir planilhas auxiliares de rubricas, benefícios, insumos, parâmetros e alertas no modelo de sete abas.
 - ⏳ Implementar memória PDF/A.
 - ⏳ Validar abertura no Excel e LibreOffice.
 
@@ -143,35 +143,61 @@ Os passos 1 a 3 e uma auditoria orientativa inicial no passo 4 estão disponíve
 
 ## Próximos passos para acompanhamento
 
-- [x] **1. Revisar a interface no navegador:** percorrer os passos do assistente, incluindo o cadastro de insumos, o resumo financeiro e a auditoria orientativa.
-- [ ] **2. Validar o motor:** comparar os cálculos com referenciais oficiais e homologar com especialistas as regras, os parâmetros, o rateio e o arredondamento dos insumos.
-- [ ] **3. Ampliar a auditoria e implementar a visão analítica:** adicionar e homologar verificações orientativas, mantendo claros os limites das análises disponíveis.
-- [ ] **4. Adicionar exportação Excel/PDF:** definir os requisitos dos arquivos e da memória de cálculo, implementar as exportações e validar sua abertura.
-- [ ] **5. Implementar persistência e validar a implantação no EasyPanel:** desenvolver o armazenamento dos dados e testar a operação real, incluindo domínio, HTTPS e logs.
+- [x] **1. Revisar o fluxo e a navegação no navegador:** conferir etapas, formulários de insumos, resumo, auditoria e menu em seus estados aberto/fechado, incluindo contador, chevron e hover.
+- [ ] **2. Validar IA somente com OpenAI e DeepSeek:** fazer validação autenticada da pesquisa, da ajuda contextual, aceite e cota. Gemini está deliberadamente desabilitado nesta fase. Conferir fontes e datas manualmente; não considerar preços verificados sem checagem na fonte.
+- [ ] **3. Completar a auditoria orientativa da Fase 3:** implementar conferências priorizadas no PRD sobre os dados disponíveis, sem bloquear edição; homologar regras legais antes de apresentá-las como aprovadas.
+- [ ] **4. Exercitar persistência das planilhas:** testar criação, nova versão, leitura, isolamento por proprietário e arquivamento lógico; desenhar e implementar isolamento por organização e auditoria de eventos.
+- [ ] **5. Implementar modelos/kit de insumos e biblioteca de CCTs:** só incluir conteúdo com fonte, vigência, escopo e responsável pela validação definidos. A tela atual mantém apenas metadados de CCT por planilha.
+- [ ] **6. Validar Excel/PDF:** validar o XLSX gerado em Excel/LibreOffice e implementar PDF/A.
+- [ ] **7. Implantar no EasyPanel:** configurar banco de produção, HTTPS, limites de tráfego/custos e validar logs e recuperação.
 
 Os modelos pré-configurados e a biblioteca de CCTs continuam pendentes, conforme a seção de aplicação. Até a homologação, os resultados permanecem demonstrativos.
 
 ### Conclusão da pesquisa de insumos com IA
 
-- [ ] Configurar um PostgreSQL dedicado e preparar as tabelas de autenticação e limite de consultas.
-- [ ] Criar a primeira conta de administrador em ambiente confiável e testar cadastro de usuários, redefinição de senha e limites.
-- [ ] Configurar as chaves dos provedores desejados no servidor: OpenAI como principal, seguida por DeepSeek e Gemini. Não registrar chaves no Git nem solicitá-las pelo chat.
-- [ ] Testar pesquisas com chaves reais, confirmar a compatibilidade dos modelos e conferir links, preços, unidades e datas nas fontes.
-- [ ] Testar a passagem para o provedor seguinte quando o anterior falhar, inclusive quando não houver fonte válida.
+- [x] Preparar PostgreSQL local e tabelas de autenticação/cota; manter a configuração de produção pendente.
+- [x] Criar administrador local e testar login, cadastro, redefinição de senha e cota em PostgreSQL isolado.
+- [x] Configurar localmente as chaves de OpenAI e DeepSeek em `.env.local`; Gemini ainda não foi configurado. Não registrar chaves no Git nem solicitá-las pelo chat.
+- 🔄 Teste real do OpenAI produziu resultados com citações; o DeepSeek retornou conteúdo sem anotações de citação aceitas e precisa ser alinhado. Ainda falta revisar fontes, links, preços, unidades e datas.
+- [x] Testar automaticamente o fallback OpenAI → DeepSeek e verificar que Gemini continua desativado mesmo com chave presente; testar a rejeição de resultados sem fonte válida.
 - [ ] Configurar limites de gastos nos provedores, HTTPS e proteção de tráfego; revisar a segurança antes de liberar o acesso público.
 - [ ] Implantar e validar o fluxo completo no EasyPanel, incluindo banco, administrador, pesquisa e logs.
 
-Login, administração e limite diário foram testados em PostgreSQL isolado; a integração com provedores e fontes reais ainda não foi validada. As instruções de configuração estão no README. Os comandos de preparação exigem dependências de desenvolvimento e devem ser executados em ambiente administrativo confiável; a imagem de produção não inclui esses scripts. A pesquisa exige conferência humana e não constitui pesquisa de preços homologada. As planilhas continuam sem salvamento permanente.
+Login, administração e limite diário foram testados em PostgreSQL isolado. As credenciais OpenAI e DeepSeek foram configuradas pelo operador em `.env.local`; chamadas reais nesta execução falharam com `fetch failed` por restrição de rede do ambiente, então a validação autenticada com provedores permanece pendente. Gemini está deliberadamente desativado. Os comandos de preparação exigem dependências de desenvolvimento e devem ser executados em ambiente administrativo confiável; a imagem de produção não inclui esses scripts. A pesquisa exige conferência humana e não constitui pesquisa de preços homologada. Salvamentos são explícitos e cada alteração salva cria versão imutável; rascunhos não salvos continuam apenas na sessão.
 
-Correções do fluxo local: modelo padrão Gemini atualizado para `gemini-3.8-flash`; parser cobre citações aninhadas e normaliza preços numéricos com precisão de centavos; logs de rejeição mantêm apenas contagens e categorias. Testes também cobrem sequência de fallback, origem inválida, consulta malformada e bloqueio sem chave sem consumir cota.
+Correções do fluxo local: parser cobre citações aninhadas e normaliza preços numéricos com precisão de centavos; logs de rejeição mantêm apenas contagens e categorias. Testes cobrem rejeição de resultados sem fonte válida, origem inválida, consulta malformada, fallback OpenAI → DeepSeek e bloqueio explícito de Gemini.
 
-Preparação do ambiente local (12/12/2026): adicionados `.env.example` e `docker-compose.yml`; `.env.local` (ignorado pelo Git) contém segredo e senha de banco gerados localmente, além das chaves de OpenAI/DeepSeek configuradas pelo operador. PostgreSQL 17 local foi iniciado e está saudável; tabelas foram preparadas e `tests/auth.integration.test.ts` passou (cadastro administrativo, login, controle de acesso, validação de origem/consulta e cota concorrente). A conta administrativa inicial foi criada com as variáveis locais fornecidas pelo operador; `INITIAL_ADMIN_EMAIL` e `INITIAL_ADMIN_PASSWORD` foram removidas do arquivo após o bootstrap. O servidor local ativo usa a porta 3001; `BETTER_AUTH_URL` foi alinhada a essa origem e a rota de pesquisa respondeu 401 sem sessão (a origem foi aceita). Página local e healthcheck responderam com HTTP 200. O prompt exige link Markdown por item, URL idêntico no campo fonte e anotação `url_citation`. Uma consulta real ao OpenAI retornou seis sugestões com URLs citados e datas válidas; os preços ainda exigem conferência humana. Após o prompt corrigido, o DeepSeek retornou itens, mas sem anotações formais de citação; foram rejeitados. Um timeout do DeepSeek levou ao aumento do prazo por provedor para 90s (OpenAI 30s, Gemini 45s), dentro do limite de 180s da rota. O fluxo do DeepSeek segue pendente até alinhar seu formato de citação com o filtro sem afrouxar a validação. Nenhum preço foi homologado/verificado. O parser registra apenas contagens/categorias de rejeição e total de citações, sem consulta, URL, preço ou texto bruto. Falta conferir manualmente os resultados/fontes e a experiência autenticada na interface.
+Preparação do ambiente local (12/12/2026): adicionados `.env.example` e `docker-compose.yml`; `.env.local` (ignorado pelo Git) contém segredo e senha de banco gerados localmente, além das chaves OpenAI/DeepSeek configuradas pelo operador. PostgreSQL 17 local foi iniciado e está saudável; testes de autenticação/cota passaram. Em teste anterior, OpenAI retornou seis sugestões com URLs citadas; DeepSeek não retornou anotações formais aceitas e foi rejeitado. Isso é evidência histórica, não validação da rodada atual. Nenhum preço foi homologado/verificado. O parser registra apenas contagens/categorias, sem consulta, URL, preço ou texto bruto. A validação autenticada atual de ambos os provedores permanece pendente.
 
 ### Achados da revisão de interface
 
 - ✅ A marca retorna à primeira etapa sem apagar o rascunho.
 - ✅ O resumo identifica o valor do Módulo 6 como preço final, incluindo os módulos anteriores, e exibe os percentuais informados pelo motor por item.
 - ✅ O nome acessível da marca corresponde ao texto visível; o alvo de toque dos alertas foi ampliado.
+- ✅ A navegação de acesso e administração foi separada da etapa de insumos; login e gestão de usuários ficam em painel lateral, enquanto o assistente e o resumo financeiro permanecem no fluxo principal.
+
+### Rodada implementada — navegação e formulários de insumos
+
+Implementação local concluída e revisada no navegador; a validação com provedores reais continua pendente. A navegação usa áreas do produto e estados explícitos para destinos que ainda não existem. O rascunho continua limitado à sessão do navegador.
+
+- ✅ Organizar o menu lateral em **Painel**; **PCFP** (Licitação, Dispensa de licitação e SRP); **Recomposição de Custos** (Repactuação, Reajuste e Reequilíbrio/Revisão); **Configurações**.
+- ✅ Situar o fluxo atual em **PCFP → Licitação**; Painel, modalidades e recomposição ainda sem tela aparecem como em desenvolvimento. Administração de usuários e limites fica em Configurações para administradores, e a conta no perfil do cabeçalho.
+- ✅ Reorganizar o Passo 3 em abas de **Materiais**, **Uniformes**, **EPIs**, **Vale-transporte** e **Vale-alimentação**, preservando o estado dos formulários, pesquisas e sugestões ao alternar abas.
+- ✅ Criar campos específicos demonstrativos para unidade/especificação de material, grade e intervalo de reposição de uniforme, CA/validade informada de EPI, trajeto de vale-transporte e documento coletivo de vale-alimentação. Esses metadados não alteram as fórmulas do motor; a aplicação não valida CA, fonte, vigência ou regra coletiva.
+- ✅ Adicionar assistência contextual por item/posto com aceite individual ou em conjunto e geração de nova rodada. O servidor restringe categorias/campos, exige sessão e origem autorizada e usa a cota diária existente. Pesquisa de preços é fluxo separado. Gemini permanece desativado nesta rodada; valores monetários, fontes, datas, CA e referências oficiais recebem orientação para conferência e não são preenchidos pela ajuda contextual.
+- ✅ Separar a assistência de preenchimento da pesquisa de preços. Pesquisa com fontes permanece disponível nas abas Materiais, Uniformes e EPIs; categoria, URL citada e data informada pela fonte são mantidas para revisão, em campo separado da data em que a pessoa conferiu a fonte.
+- ✅ Preservar os dados de vale-transporte e vale-alimentação por posto ao avançar/voltar no assistente. Alterações permanecem em sessão até o salvamento explícito de uma planilha/versionamento; rascunhos não salvos não persistem após recarregar ou fechar a página.
+- ✅ Revisar o menu e os estados aberto/fechado no navegador desktop; typecheck, testes existentes e build passaram.
+- ⏳ Revisar a responsividade em celular/tablet e validar sugestões aceitas/recusadas e fluxo autenticado com provedores reais; conferir manualmente fontes e datas. Não homologar valores, CA, fontes ou regras legais nesta rodada.
+
+Referência observada: o dashboard do CoteGov usa menu lateral agrupado e cabeçalho de módulo; formulários usam abas e ajuda contextual. O aceite é explícito no PlanilhaGov; valores monetários e fatos que exigem fonte oficial não são sugeridos como verificados.
+
+### Refinamento visual do menu — 2026-12-13
+
+- ✅ Padronizar cabeçalhos de **Visão geral**, **PCFP**, **Recomposição de custos** e **Configurações** sem ícones, em caixa alta e peso regular; ícones ficam nos itens de navegação.
+- ✅ Manter contador de submenus visível somente quando o grupo está fechado; no PCFP, o contador indica 3 opções.
+- ✅ Manter o chevron de 13 px alinhado à direita nos estados aberto e fechado e adicionar realce sutil de hover.
+- ✅ Verificar os estados no navegador e `git diff --check`; `npm run typecheck`, `npm test` (27 testes) e `npm run build` passaram após a rodada de refinamento.
 
 ## Comandos de validação
 

@@ -1,0 +1,283 @@
+"use client";
+
+import { createContext, useContext, useEffect, useState } from "react";
+
+export type AccessUser = { id: string; email: string; name: string; role?: string | null };
+
+type Panel = "login" | "account" | "admin";
+type AccessContextValue = {
+  user: AccessUser | null;
+  loading: boolean;
+  openAccount: () => void;
+};
+
+type NavigationIconName = "dashboard" | "pcfp" | "recomposition" | "settings" | "tender" | "direct" | "registry" | "repactuation" | "adjustment" | "balance" | "users" | "general";
+
+function NavigationIcon({ name }: { name: NavigationIconName }) {
+  const paths: Record<NavigationIconName, React.ReactNode> = {
+    dashboard: <><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="4" rx="1.5" /><rect x="13.5" y="10.5" width="7" height="10" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /></>,
+    pcfp: <><path d="M7 3.5h7l4 4V20a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z" /><path d="M14 3.5v5h5M9 13h6M9 17h6" /></>,
+    recomposition: <><path d="M20 7v5h-5" /><path d="M4.7 9a7 7 0 0 1 12-2L20 12M4 17v-5h5" /><path d="M19.3 15a7 7 0 0 1-12 2L4 12" /></>,
+    settings: <><circle cx="12" cy="12" r="3" /><path d="m19.4 15 .1.1 1.2.9-1.3 2.2-1.4-.6a7.7 7.7 0 0 1-1.6.9l-.2 1.5h-2.6l-.3-1.5a7.7 7.7 0 0 1-1.6-.9l-1.4.6L9 16l1.2-.9a7.6 7.6 0 0 1 0-1.9L9 12.3l1.3-2.2 1.4.6a7.7 7.7 0 0 1 1.6-.9l.3-1.5h2.6l.2 1.5a7.7 7.7 0 0 1 1.6.9l1.4-.6 1.3 2.2-1.2.9a7.6 7.6 0 0 1-.1 1.8Z" transform="translate(-1 -1)" /></>,
+    tender: <><path d="M7 3.5h7l4 4V20a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z" /><path d="M14 3.5v5h5M9 13h6M9 17h4" /></>,
+    direct: <><path d="M12 3.5 20 8v8l-8 4.5L4 16V8l8-4.5Z" /><path d="M12 12 4 8m8 4 8-4m-8 4v8" /></>,
+    registry: <><path d="M4 5.5h16v13H4z" /><path d="M8 9h8M8 13h8M8 17h5" /></>,
+    repactuation: <><path d="M4 7h16M4 12h16M4 17h10" /><path d="m17 16 2 2 3-4" /></>,
+    adjustment: <><path d="M4 7h16M4 12h16M4 17h16" /><circle cx="9" cy="7" r="2" /><circle cx="15" cy="12" r="2" /><circle cx="11" cy="17" r="2" /></>,
+    balance: <><path d="M12 3v18M5 7h14M7 7l-4 7h8L7 7Zm10 0-4 7h8l-4-7ZM8 21h8" /></>,
+    users: <><path d="M16 20v-1.5a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V20" /><circle cx="9.5" cy="7" r="3.5" /><path d="M17 11a3.5 3.5 0 1 0 0-7m4 16v-1.5a4 4 0 0 0-3-3.9" /></>,
+    general: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-9h.01" /></>,
+  };
+  return <svg className="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
+}
+
+function SidebarChevron() {
+  return <svg className="sidebar-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>;
+}
+
+const AccessContext = createContext<AccessContextValue | null>(null);
+
+export function useAccess() {
+  const context = useContext(AccessContext);
+  if (!context) throw new Error("useAccess deve ser usado dentro de AccessShell.");
+  return context;
+}
+
+async function api(url: string, body?: unknown) {
+  const response = await fetch(url, body === undefined ? { cache: "no-store" } : {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : data.message || "Não foi possível concluir a operação.");
+  return data;
+}
+
+export function AccessShell({ children, onResetDemo }: {
+  children: React.ReactNode;
+  onResetDemo: () => void;
+}) {
+  const [user, setUser] = useState<AccessUser | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [adminName, setAdminName] = useState("");
+  const [adminEmail, setAdminEmail] = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
+  const [users, setUsers] = useState<AccessUser[]>([]);
+  const [selectedUser, setSelectedUser] = useState("");
+  const [limit, setLimit] = useState("30");
+  const [resetPassword, setResetPassword] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    api("/api/auth/get-session").then((session) => {
+      if (active) setUser(session?.user ?? null);
+    }).catch(() => {
+      if (active) setError("Não foi possível consultar a sessão. Confira a configuração do servidor.");
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!panel) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setPanel(null);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [panel]);
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try { await action(); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "Operação indisponível."); }
+    finally { setBusy(false); }
+  }
+
+  async function signIn(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await run(async () => {
+      const data = await api("/api/auth/sign-in/email", { email, password });
+      setUser(data.user);
+      setPassword("");
+      setPanel(null);
+    });
+  }
+
+  async function signOut() {
+    await run(async () => {
+      await api("/api/auth/sign-out", {});
+      setUser(null);
+      setUsers([]);
+      setPanel(null);
+    });
+  }
+
+  async function loadUsers() {
+    const data = await api("/api/auth/admin/list-users?limit=100");
+    setUsers(data.users);
+  }
+
+  const accessValue: AccessContextValue = {
+    user,
+    loading,
+    openAccount: () => { setError(""); setMessage(""); setPanel(user ? "account" : "login"); },
+  };
+
+  return (
+    <AccessContext.Provider value={accessValue}>
+      <div className="app-frame">
+        <aside className="app-sidebar" aria-label="Menu lateral">
+          <a className="sidebar-brand" href="#topo" aria-label="PlanilhaGov, ir ao início">
+            <span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h16M6 17V9m4 8V9m4 8V9m4 8V9M3 7l9-4 9 4v1H3V7Z" /></svg></span>
+            <span><strong>PlanilhaGov</strong><small>Formação de preços</small></span>
+          </a>
+          <nav className="sidebar-nav" aria-label="Navegação principal">
+            <details className="sidebar-overview" open>
+              <summary className="sidebar-section-trigger"><span>Visão geral</span><SidebarChevron /></summary>
+              <button className="sidebar-link sidebar-link-disabled" type="button" disabled aria-label="Painel: em breve">
+                <NavigationIcon name="dashboard" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Painel</span><small className="sidebar-item-status">Em breve</small></span>
+              </button>
+            </details>
+            <details className="sidebar-menu-group" open>
+              <summary className="sidebar-section-trigger"><span>PCFP</span><span className="sidebar-count">3</span><SidebarChevron /></summary>
+              <div className="sidebar-subnav">
+                <span className="sidebar-link sidebar-link-active" aria-current="page">
+                  <NavigationIcon name="tender" /><span>Licitação</span>
+                </span>
+                <span className="sidebar-link sidebar-link-disabled" aria-disabled="true">
+                  <NavigationIcon name="direct" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Dispensa de licitação</span><small className="sidebar-item-status">Em breve</small></span>
+                </span>
+                <span className="sidebar-link sidebar-link-disabled" aria-disabled="true">
+                  <NavigationIcon name="registry" /><span className="sidebar-link-copy"><span className="sidebar-link-label">SRP</span><small className="sidebar-item-status">Em breve</small></span>
+                </span>
+              </div>
+            </details>
+            <details className="sidebar-menu-group">
+              <summary className="sidebar-section-trigger"><span>Recomposição de custos</span><span className="sidebar-count">3</span><SidebarChevron /></summary>
+              <div className="sidebar-subnav">
+                <span className="sidebar-link sidebar-link-disabled" aria-disabled="true"><NavigationIcon name="repactuation" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Repactuação</span><small className="sidebar-item-status">Em breve</small></span></span>
+                <span className="sidebar-link sidebar-link-disabled" aria-disabled="true"><NavigationIcon name="adjustment" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Reajuste</span><small className="sidebar-item-status">Em breve</small></span></span>
+                <span className="sidebar-link sidebar-link-disabled" aria-disabled="true"><NavigationIcon name="balance" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Reequilíbrio/Revisão</span><small className="sidebar-item-status">Em breve</small></span></span>
+              </div>
+            </details>
+            <details className="sidebar-menu-group">
+              <summary className="sidebar-section-trigger"><span>Configurações</span><span className="sidebar-count">1</span><SidebarChevron /></summary>
+              <div className="sidebar-subnav">
+                {user?.role === "admin" ? (
+                  <button className="sidebar-link" type="button" onClick={() => { setError(""); setPanel("admin"); void run(loadUsers); }}>
+                    <NavigationIcon name="users" /><span>Usuários e limites</span>
+                  </button>
+                ) : (
+                  <span className="sidebar-link sidebar-link-disabled" aria-disabled="true"><NavigationIcon name="general" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Configurações gerais</span><small className="sidebar-item-status">Em breve</small></span></span>
+                )}
+              </div>
+            </details>
+          </nav>
+          <div className="sidebar-footer">
+            <span className="sidebar-footer-title">{loading ? "Consultando acesso" : user ? user.name : "Acesso à IA"}</span>
+            <span>{loading ? "Aguarde" : user ? user.role === "admin" ? "Administrador" : user.email : "Login para IA e versões salvas"}</span>
+            <span className="sidebar-session-note">Rascunho não salvo automaticamente</span>
+          </div>
+        </aside>
+
+        <div className="app-workspace" id="topo">
+          <header className="shell-topbar">
+            <div className="shell-breadcrumb"><span>PCFP</span><span aria-hidden="true">/</span><strong>Licitação</strong></div>
+            <div className="shell-topbar-actions">
+              <span className="local-badge"><span aria-hidden="true" /> Rascunho local</span>
+              <button className="account-trigger" type="button" onClick={() => accessValue.openAccount()} aria-label={user ? `Conta de ${user.name}` : "Entrar na conta"}>
+                <span className="account-avatar" aria-hidden="true">{user ? user.name.trim().slice(0, 1).toUpperCase() : "—"}</span>
+                <span className="account-trigger-copy"><strong>{loading ? "Verificando" : user?.name ?? "Entrar"}</strong><small>{user ? user.role === "admin" ? "Administrador" : "Conta de pesquisa" : "IA e versões salvas"}</small></span>
+              </button>
+              <button className="button button-quiet reset-button" type="button" onClick={onResetDemo}>Reiniciar modelo</button>
+            </div>
+          </header>
+          {children}
+        </div>
+      </div>
+
+      {panel && (
+        <div className="access-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setPanel(null); }}>
+          <section className="access-drawer" role="dialog" aria-modal="true" aria-labelledby="access-title">
+            <header className="access-drawer-header">
+              <div>
+                <p className="eyebrow">PLANILHAGOV · ACESSO</p>
+                <h2 id="access-title">{panel === "admin" ? "Usuários e limites" : panel === "account" ? "Minha conta" : "Entrar para pesquisar"}</h2>
+              </div>
+              <button type="button" className="button button-quiet access-close" onClick={() => setPanel(null)} aria-label="Fechar painel">Fechar</button>
+            </header>
+
+            {panel === "login" && !user && (
+              <div className="access-panel-content">
+                <p className="field-note">Entre para pesquisar sugestões com IA e salvar versões da planilha na sua conta. Alterações não são salvas automaticamente; a conta é concedida pelo administrador.</p>
+                <form onSubmit={signIn}>
+                  <label className="field">E-mail<input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} autoFocus /></label>
+                  <label className="field">Senha<input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+                  <button className="button button-primary" disabled={busy} type="submit">{busy ? "Entrando..." : "Entrar"}</button>
+                </form>
+                <p className="field-note">Entrar não salva alterações automaticamente. Use Planilhas salvas para guardar ou abrir uma versão na sua conta.</p>
+              </div>
+            )}
+
+            {panel === "account" && user && (
+              <div className="access-panel-content">
+                <dl className="account-details"><div><dt>Nome</dt><dd>{user.name}</dd></div><div><dt>E-mail</dt><dd>{user.email}</dd></div><div><dt>Perfil</dt><dd>{user.role === "admin" ? "Administrador" : "Usuário de pesquisa"}</dd></div></dl>
+                <p className="field-note">A conta protege o acesso às pesquisas com IA. O cenário da planilha continua apenas nesta sessão do navegador.</p>
+                <button className="button button-secondary" type="button" disabled={busy} onClick={() => void signOut()}>Sair</button>
+              </div>
+            )}
+
+            {panel === "admin" && user?.role === "admin" && (
+              <div className="access-panel-content admin-content">
+                <p className="field-note">Cadastre usuários e ajuste o limite diário de pesquisas com IA.</p>
+                <form onSubmit={(event) => {
+                  event.preventDefault();
+                  void run(async () => {
+                    await api("/api/auth/admin/create-user", { email: adminEmail, password: adminPassword, name: adminName, role: "user" });
+                    setAdminPassword(""); setAdminEmail(""); setAdminName(""); setMessage("Usuário cadastrado."); await loadUsers();
+                  });
+                }}>
+                  <h3>Novo usuário</h3>
+                  <label className="field">Nome<input required value={adminName} onChange={(event) => setAdminName(event.target.value)} /></label>
+                  <label className="field">E-mail<input required type="email" value={adminEmail} onChange={(event) => setAdminEmail(event.target.value)} /></label>
+                  <label className="field">Senha inicial · mínimo 12 caracteres<input required type="password" minLength={12} value={adminPassword} onChange={(event) => setAdminPassword(event.target.value)} /></label>
+                  <button className="button button-primary" disabled={busy}>Cadastrar usuário</button>
+                </form>
+                <div className="admin-user-list">
+                  <div className="admin-section-heading"><h3>Usuários cadastrados</h3><button className="button button-secondary" type="button" disabled={busy} onClick={() => void run(loadUsers)}>Atualizar lista</button></div>
+                  {users.length === 0 ? <p className="field-note">Carregue a lista para consultar usuários e definir limites.</p> : (
+                    <>
+                      <label className="field">Usuário<select value={selectedUser} onChange={(event) => setSelectedUser(event.target.value)}><option value="">Selecione</option>{users.map((person) => <option key={person.id} value={person.id}>{person.name} · {person.email}</option>)}</select></label>
+                      {selectedUser && <>
+                        <form onSubmit={(event) => { event.preventDefault(); void run(async () => { await api("/api/ai/limit", { userId: selectedUser, limit: Number(limit) }); setMessage("Limite diário atualizado."); }); }}>
+                          <label className="field">Consultas por dia<input type="number" min="0" max="10000" required value={limit} onChange={(event) => setLimit(event.target.value)} /></label>
+                          <button className="button button-secondary" disabled={busy}>Salvar limite</button>
+                        </form>
+                        <form onSubmit={(event) => { event.preventDefault(); void run(async () => { await api("/api/auth/admin/set-user-password", { userId: selectedUser, newPassword: resetPassword }); await api("/api/auth/admin/revoke-user-sessions", { userId: selectedUser }); setResetPassword(""); setMessage("Senha redefinida e sessões encerradas."); }); }}>
+                          <label className="field">Redefinir senha · mínimo 12 caracteres<input type="password" minLength={12} required value={resetPassword} onChange={(event) => setResetPassword(event.target.value)} /></label>
+                          <button className="button button-secondary" disabled={busy}>Redefinir senha</button>
+                        </form>
+                      </>}
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {error && <p className="field-error access-feedback" role="alert">{error}</p>}
+            {message && <p className="field-note access-feedback" role="status">{message}</p>}
+          </section>
+        </div>
+      )}
+    </AccessContext.Provider>
+  );
+}

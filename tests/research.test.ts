@@ -53,22 +53,19 @@ test("tenta DeepSeek quando OpenAI falha e preserva as fontes", async () => {
   }
 });
 
-test("usa Gemini quando os demais falham e não inventa resultados sem citação", async () => {
+test("mantém Gemini desativado mesmo quando a chave está presente", async () => {
   const saved = { ...process.env };
   process.env.OPENAI_API_KEY = "test-key";
   process.env.DEEPSEEK_API_KEY = "test-key";
   process.env.GEMINI_API_KEY = "test-key";
-  let calls = 0;
+  const calls: string[] = [];
   try {
-    const fetcher: typeof fetch = async () => {
-      calls++;
-      if (calls < 3) return new Response("", { status: 503 });
-      return Response.json({ steps: [{ type: "model_output", content: [{
-        type: "text", text: JSON.stringify([item]), annotations: [{ type: "url_citation", url: source }],
-      }] }] });
+    const fetcher: typeof fetch = async (url) => {
+      calls.push(String(url));
+      return new Response("", { status: 503 });
     };
-    assert.equal((await research("uniformes", fetcher)).provider, "Gemini");
-    assert.equal(calls, 3);
+    await assert.rejects(research("uniformes", fetcher));
+    assert.deepEqual(calls, ["https://api.openai.com/v1/responses", "https://api.deepseek.com/responses"]);
   } finally {
     for (const key of ["OPENAI_API_KEY", "DEEPSEEK_API_KEY", "GEMINI_API_KEY"]) {
       if (saved[key] === undefined) delete process.env[key]; else process.env[key] = saved[key];

@@ -47,6 +47,8 @@ export interface BenefitsInput {
   transportTripsPerDay: DecimalString | number;
   foodAllowance: DecimalString;
   employeeCoparticipation: DecimalString;
+  transportRoute?: string;
+  agreementReference?: string;
   other?: Array<{ code: string; label: string; value: DecimalString }>;
 }
 
@@ -73,7 +75,15 @@ export interface InputItem {
   residualValue: DecimalString;
   usefulLifeMonths: DecimalString;
   priceSource?: string;
+  /** Date stated by a source; it is distinct from the user's research/verification date. */
+  sourceDate?: string;
   researchedAt?: string;
+  unit?: string;
+  technicalSpecification?: string;
+  replacementFrequencyMonths?: DecimalString;
+  sizeReference?: string;
+  certificateNumber?: string;
+  certificateExpiresAt?: string;
 }
 
 export interface PostInput {

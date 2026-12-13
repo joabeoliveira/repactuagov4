@@ -1,26 +1,65 @@
 "use client";
 
 import type { CalculationInput, ContractResult, InputItem } from "@/engine/types";
+import { useState, type ReactNode } from "react";
 import { CurrencyInput } from "./currency-input";
 import { AiSuggestions } from "./ai-suggestions";
+import type { AiFieldCandidate, AiFieldCategory, AiFieldDescriptor } from "./ai-field-assistance";
 
 type Props = {
   input: CalculationInput;
   contractResult?: ContractResult;
+  benefitReferences?: BenefitReferenceMap;
+  onBenefitReferenceChange?: (key: string, field: BenefitReferenceField, value: string) => void;
   onChange: (items: InputItem[]) => void;
+  onBenefitsChange: (postId: string, field: BenefitField, value: string) => void;
+  renderAiHelp: (category: AiFieldCategory, fields: AiFieldDescriptor[], onAccept: (candidates: AiFieldCandidate[]) => void) => ReactNode;
   onBack: () => void;
   onNext: () => void;
   formatCurrency: (value: string) => string;
 };
 
-const categories = [
-  ["UNIFORMES_EPI", "Uniformes e EPIs"],
-  ["MATERIAIS", "Materiais de consumo"],
-  ["EQUIPAMENTOS", "Equipamentos e depreciação"],
-] as const;
+type BenefitField = "transportFare" | "transportTripsPerDay" | "foodAllowance" | "employeeCoparticipation" | "transportRoute" | "agreementReference";
+type InputTab = "materials" | "uniforms" | "epis" | "transport" | "food";
+type BenefitReferenceField = "source" | "date";
+type BenefitReferenceMap = Record<string, { source: string; date: string }>;
+const EMPTY_BENEFIT_REFERENCES: BenefitReferenceMap = {};
 
-export function InputsEditor({ input, contractResult, onChange, onBack, onNext, formatCurrency }: Props) {
+const inputTabs: Array<{ id: InputTab; label: string }> = [
+  { id: "materials", label: "Materiais" },
+  { id: "uniforms", label: "Uniformes" },
+  { id: "epis", label: "EPIs" },
+  { id: "transport", label: "Vale-transporte" },
+  { id: "food", label: "Vale-alimentação" },
+];
+
+function tabForItem(item: InputItem): InputTab {
+  const category = (item.category ?? "").toLocaleUpperCase("pt-BR");
+  if (category.includes("UNIFORME")) return "uniforms";
+  if (category === "EPI" || category.includes("EQUIPAMENTO_PROTECAO")) return "epis";
+  return "materials";
+}
+
+function categoryOptions(tab: InputTab) {
+  if (tab === "uniforms" || tab === "epis") return [
+    ["UNIFORMES", "Uniforme"],
+    ["EPI", "Equipamento de proteção individual"],
+    ["UNIFORMES_EPI", "Uniformes e EPIs (categoria legada)"],
+  ] as const;
+  return [["MATERIAIS", "Material de consumo"], ["EQUIPAMENTOS", "Equipamento e depreciação"]] as const;
+}
+
+function isValidDecimalCandidate(value: string | null, positive: boolean): value is string {
+  if (value === null || value.trim() === "" || !Number.isFinite(Number(value))) return false;
+  return positive ? Number(value) > 0 : Number(value) >= 0;
+}
+
+export function InputsEditor({ input, contractResult, benefitReferences = EMPTY_BENEFIT_REFERENCES, onBenefitReferenceChange, onChange, onBenefitsChange, renderAiHelp, onBack, onNext, formatCurrency }: Props) {
+  const [activeTab, setActiveTab] = useState<InputTab>("materials");
   const items = input.globalInputs;
+  function itemsForTab(tab: InputTab) {
+    return items.flatMap((item, index) => tabForItem(item) === tab ? [{ item, index }] : []);
+  }
 
   function update(index: number, patch: Partial<InputItem>) {
     onChange(items.map((item, current) => current === index ? { ...item, ...patch } : item));
@@ -29,8 +68,9 @@ export function InputsEditor({ input, contractResult, onChange, onBack, onNext, 
   function add() {
     let number = items.length + 1;
     while (items.some((item) => item.id === `insumo-${number}`)) number++;
+    const category = categoryOptions(activeTab)[0][0];
     onChange([...items, {
-      id: `insumo-${number}`, label: "", category: "UNIFORMES_EPI", allocation: "EMPLOYEE",
+      id: `insumo-${number}`, label: "", category, allocation: "EMPLOYEE",
       postId: input.posts[0]?.id, eligiblePostIds: [], quantity: "1", unitValue: "0",
       residualValue: "0", usefulLifeMonths: "12", priceSource: "", researchedAt: "", allocationReason: "",
     }]);
@@ -47,35 +87,90 @@ export function InputsEditor({ input, contractResult, onChange, onBack, onNext, 
       <div className="panel-heading">
         <div>
           <p className="eyebrow">PASSO 3 DE 4</p>
-          <h2>Insumos, uniformes e equipamentos</h2>
+          <h2>Insumos e benefícios</h2>
         </div>
-        <button className="button button-primary" type="button" onClick={add}>＋ Adicionar insumo</button>
+        {activeTab !== "transport" && activeTab !== "food" && <button className="button button-primary" type="button" onClick={add}>＋ Adicionar {activeTab === "materials" ? "material" : activeTab === "uniforms" ? "uniforme" : "EPI"}</button>}
       </div>
       <p className="section-lead">
-        Informe a quantidade para a modalidade escolhida. O custo mensal é calculado por quantidade ×
-        (valor unitário − valor residual) ÷ vida útil. Confirme os critérios no edital.
+        Preencha cada categoria separadamente. Estes dados compõem o cenário demonstrativo e permanecem somente nesta sessão.
       </p>
-      <AiSuggestions posts={input.posts} formatCurrency={formatCurrency} onAdd={(item) => onChange([...items, item])} />
-      {items.length === 0 ? (
-        <p className="empty-inputs">Nenhum insumo cadastrado. Adicione um item para compor o Módulo 5; é possível continuar sem insumos.</p>
+      <div className="stepper input-tabs" role="tablist" aria-label="Categorias de insumos e benefícios" onKeyDown={(event) => {
+        const current = inputTabs.findIndex((tab) => tab.id === activeTab);
+        const next = event.key === "ArrowRight" ? (current + 1) % inputTabs.length : event.key === "ArrowLeft" ? (current + inputTabs.length - 1) % inputTabs.length : event.key === "Home" ? 0 : event.key === "End" ? inputTabs.length - 1 : -1;
+        const target = inputTabs[next];
+        if (next >= 0 && target) { event.preventDefault(); setActiveTab(target.id); document.getElementById(`inputs-tab-${target.id}`)?.focus(); }
+      }}>
+        {inputTabs.map((tab) => <button key={tab.id} id={`inputs-tab-${tab.id}`} type="button" role="tab" aria-selected={activeTab === tab.id} aria-controls={`inputs-panel-${tab.id}`} tabIndex={activeTab === tab.id ? 0 : -1} className={`step-button ${activeTab === tab.id ? "step-active" : ""}`} onClick={() => setActiveTab(tab.id)}>{tab.label}</button>)}
+      </div>
+      {inputTabs.map((tab) => {
+        const visibleItems = itemsForTab(tab.id);
+        return <div key={tab.id} id={`inputs-panel-${tab.id}`} role="tabpanel" tabIndex={0} aria-labelledby={`inputs-tab-${tab.id}`} hidden={activeTab !== tab.id}>
+      {tab.id === "transport" || tab.id === "food" ? (
+        <BenefitsTab tab={tab.id} posts={input.posts} daysPerMonth={String(input.contract.workingDaysPerMonth)} contractResult={contractResult} onChange={onBenefitsChange} renderAiHelp={renderAiHelp} formatCurrency={formatCurrency} references={benefitReferences} onReferenceChange={(postId, benefit, field, value) => {
+          onBenefitReferenceChange?.(`${postId}:${benefit}`, field, value);
+        }} />
+      ) : (
+        <>
+          {tab.id === "materials" && <>
+            <p className="field-note">Materiais de consumo e equipamentos são calculados no Módulo 5 pela quantidade e vida útil informadas. Confira descrição, unidade, fonte, data e critérios do edital.</p>
+            <AiSuggestions posts={input.posts} formatCurrency={formatCurrency} categories={["MATERIAIS", "EQUIPAMENTOS"]} categoryLabel="materiais e equipamentos" onAdd={(item) => onChange([...items, item])} />
+          </>}
+          {tab.id === "uniforms" && <>
+            <p className="field-note">Informe o conjunto previsto para cada empregado ou posto, sua frequência de reposição, vida útil e a fonte de preço. Os parâmetros são demonstrativos.</p>
+            <AiSuggestions posts={input.posts} formatCurrency={formatCurrency} categories={["UNIFORMES_EPI"]} itemCategoryOverride="UNIFORMES" categoryLabel="uniformes" onAdd={(item) => onChange([...items, item])} />
+          </>}
+          {tab.id === "epis" && <>
+            <p className="field-note">Registre o EPI, a unidade, a quantidade, a vida útil e a fonte. Confira exigências e periodicidade com a especificação da contratação.</p>
+            <AiSuggestions posts={input.posts} formatCurrency={formatCurrency} categories={["UNIFORMES_EPI"]} itemCategoryOverride="EPI" categoryLabel="equipamentos de proteção individual" onAdd={(item) => onChange([...items, item])} />
+          </>}
+          {visibleItems.some(({ item }) => item.category === "UNIFORMES_EPI") && <p className="field-note">Há itens da categoria antiga “Uniformes e EPIs”. Eles permanecem visíveis para revisão; selecione um tipo específico para classificá-los nesta aba.</p>}
+      {visibleItems.length === 0 ? (
+        <p className="empty-inputs">Nenhum item nesta categoria. Adicione um item para incluí-lo no Módulo 5; é possível continuar sem itens.</p>
       ) : (
         <div className="posts-list">
-          {items.map((item, index) => {
-            const id = item.id ?? `item-${index}`;
+          {visibleItems.map(({ item, index }) => {
+            const itemId = item.id ?? `item-${index}`;
+            const id = `${itemId}-${tab.id}`;
             const allocation = item.allocation ?? (item.postId ? "EMPLOYEE" : "GLOBAL");
             const invalid = (value: string, positive = false) => value.trim() === "" || !Number.isFinite(Number(value)) || (positive ? Number(value) <= 0 : Number(value) < 0);
             const noEligiblePosts = allocation === "GLOBAL" && !(item.eligiblePostIds ?? []).some((postId) => input.posts.some((post) => post.id === postId && Number(post.quantity) * Number(post.coverageFactor) > 0));
             const noPost = allocation !== "GLOBAL" && !input.posts.some((post) => post.id === item.postId);
+            const linkedPost = allocation === "GLOBAL" ? undefined : input.posts.find((post) => post.id === item.postId);
             const entries = contractResult?.posts.flatMap((post) => {
               const row = post.contractModules?.find((module) => module.code === "M5")?.rubrics.find((rubric) => rubric.code === `M5_${item.code ?? item.id ?? 0}`);
               return row ? [{ post, row }] : [];
             }) ?? [];
+            const fieldPrefix = linkedPost ? `Posto ${linkedPost.code} · ` : "";
+            const assistanceFields: AiFieldDescriptor[] = [
+              { key: "label", label: `${fieldPrefix}Descrição do item`, value: item.label ?? "", kind: "text" },
+              { key: "quantity", label: `${fieldPrefix}Quantidade`, value: item.quantity, kind: "decimal" },
+              { key: "unit", label: `${fieldPrefix}Unidade`, value: item.unit ?? "", kind: "text" },
+              { key: "technicalSpecification", label: `${fieldPrefix}Especificação técnica`, value: item.technicalSpecification ?? "", kind: "text" },
+              { key: "unitValue", label: `${fieldPrefix}Preço unitário (fonte obrigatória)`, value: item.unitValue, kind: "decimal" },
+              { key: "residualValue", label: `${fieldPrefix}Valor residual (fonte necessária)`, value: item.residualValue, kind: "decimal" },
+              { key: "usefulLifeMonths", label: `${fieldPrefix}Vida útil em meses`, value: item.usefulLifeMonths, kind: "decimal" },
+              { key: "allocationReason", label: `${fieldPrefix}Fundamento da alocação`, value: item.allocationReason ?? "", kind: "text" },
+            ];
+            if (tab.id === "uniforms") {
+              assistanceFields.push(
+                { key: "sizeReference", label: `${fieldPrefix}Tamanho ou grade`, value: item.sizeReference ?? "", kind: "text" },
+                { key: "replacementFrequencyMonths", label: `${fieldPrefix}Intervalo de reposição em meses`, value: item.replacementFrequencyMonths ?? "", kind: "decimal" },
+              );
+            }
+            if (tab.id === "epis") {
+              assistanceFields.push(
+                { key: "sizeReference", label: `${fieldPrefix}Tamanho ou grade`, value: item.sizeReference ?? "", kind: "text" },
+                { key: "replacementFrequencyMonths", label: `${fieldPrefix}Intervalo de reposição em meses`, value: item.replacementFrequencyMonths ?? "", kind: "decimal" },
+                { key: "certificateNumber", label: `${fieldPrefix}Certificado de Aprovação (CA)`, value: item.certificateNumber ?? "", kind: "text" },
+                { key: "certificateExpiresAt", label: `${fieldPrefix}Validade informada do CA`, value: item.certificateExpiresAt ?? "", kind: "text" },
+              );
+            }
             return (
-              <article className="post-card input-card" key={id}>
+              <article className="post-card input-card" key={`${itemId}-${tab.id}`}>
                 <div className="post-card-heading">
                   <div className="post-number">{String(index + 1).padStart(2, "0")}</div>
                   <div className="post-heading-title">
-                    <p className="eyebrow">INSUMO {index + 1}</p>
+                    <p className="eyebrow">{tab.label.toLocaleUpperCase("pt-BR")} · ITEM {index + 1}</p>
                     <h3>{item.label || "Novo insumo"}</h3>
                   </div>
                   <button className="button button-danger" type="button" onClick={() => remove(index)} aria-label={`Remover insumo ${item.label || index + 1}`}>Remover</button>
@@ -85,11 +180,60 @@ export function InputsEditor({ input, contractResult, onChange, onBack, onNext, 
                     <InputField id={`${id}-label`} label="Descrição">
                       <input id={`${id}-label`} value={item.label ?? ""} placeholder="Ex.: Luvas de proteção" onChange={(event) => update(index, { label: event.target.value })} />
                     </InputField>
-                    <InputField id={`${id}-category`} label="Categoria">
-                      <select id={`${id}-category`} value={item.category ?? "UNIFORMES_EPI"} onChange={(event) => update(index, { category: event.target.value })}>
-                        {categories.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+                    <InputField id={`${id}-category`} label="Tipo de item">
+                      <select id={`${id}-category`} value={item.category ?? categoryOptions(tab.id)[0][0]} onChange={(event) => update(index, { category: event.target.value })}>
+                        {categoryOptions(tab.id).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
                       </select>
                     </InputField>
+                    {tab.id === "materials" && <>
+                      <InputField id={`${id}-unit`} label="Unidade de fornecimento">
+                        <select id={`${id}-unit`} value={item.unit ?? "UN"} onChange={(event) => update(index, { unit: event.target.value })}>
+                          {["UN", "peça", "par", "kit", "caixa", "pacote", "litro", "kg", "metro", "m²"].map((unit) => <option key={unit} value={unit}>{unit}</option>)}
+                        </select>
+                      </InputField>
+                      <InputField id={`${id}-specification`} label="Especificação técnica">
+                        <input id={`${id}-specification`} value={item.technicalSpecification ?? ""} placeholder="Ex.: material, dimensão ou desempenho" onChange={(event) => update(index, { technicalSpecification: event.target.value })} />
+                      </InputField>
+                    </>}
+                    {tab.id === "uniforms" && <>
+                      <InputField id={`${id}-unit`} label="Unidade do uniforme">
+                        <select id={`${id}-unit`} value={item.unit ?? "peça"} onChange={(event) => update(index, { unit: event.target.value })}>
+                          {["peça", "par", "kit", "conjunto"].map((unit) => <option key={unit} value={unit}>{unit}</option>)}
+                        </select>
+                      </InputField>
+                      <InputField id={`${id}-size`} label="Tamanho ou grade">
+                        <input id={`${id}-size`} value={item.sizeReference ?? ""} placeholder="Ex.: grade a definir por equipe" onChange={(event) => update(index, { sizeReference: event.target.value })} />
+                      </InputField>
+                      <InputField id={`${id}-replacement-frequency`} label="Reposição prevista (meses)">
+                        <input id={`${id}-replacement-frequency`} type="number" min="0.01" step="0.1" value={item.replacementFrequencyMonths ?? ""} onChange={(event) => update(index, { replacementFrequencyMonths: event.target.value })} />
+                        <small className="field-hint">Informe o intervalo previsto no edital ou documento de referência; não altera a vida útil usada no cálculo.</small>
+                      </InputField>
+                    </>}
+                    {tab.id === "epis" && <>
+                      <InputField id={`${id}-unit`} label="Unidade do EPI">
+                        <select id={`${id}-unit`} value={item.unit ?? "peça"} onChange={(event) => update(index, { unit: event.target.value })}>
+                          {["peça", "par", "kit", "conjunto"].map((unit) => <option key={unit} value={unit}>{unit}</option>)}
+                        </select>
+                      </InputField>
+                      <InputField id={`${id}-specification`} label="Especificação / risco coberto">
+                        <input id={`${id}-specification`} value={item.technicalSpecification ?? ""} placeholder="Descreva conforme a especificação da contratação" onChange={(event) => update(index, { technicalSpecification: event.target.value })} />
+                      </InputField>
+                      <InputField id={`${id}-size`} label="Tamanho ou grade">
+                        <input id={`${id}-size`} value={item.sizeReference ?? ""} placeholder="Ex.: grade a definir por equipe" onChange={(event) => update(index, { sizeReference: event.target.value })} />
+                      </InputField>
+                      <InputField id={`${id}-ca`} label="Certificado de Aprovação (CA)">
+                        <input id={`${id}-ca`} value={item.certificateNumber ?? ""} onChange={(event) => update(index, { certificateNumber: event.target.value })} />
+                        <small className="field-hint">Informe conforme embalagem ou registro oficial; a aplicação não consulta nem valida o CA.</small>
+                      </InputField>
+                      <InputField id={`${id}-ca-expiry`} label="Validade informada do CA">
+                        <input id={`${id}-ca-expiry`} type="date" value={item.certificateExpiresAt ?? ""} onChange={(event) => update(index, { certificateExpiresAt: event.target.value })} />
+                        <small className="field-hint">Confira a situação e validade em fonte oficial antes de usar.</small>
+                      </InputField>
+                      <InputField id={`${id}-replacement-frequency`} label="Reposição prevista (meses)">
+                        <input id={`${id}-replacement-frequency`} type="number" min="0.01" step="0.1" value={item.replacementFrequencyMonths ?? ""} onChange={(event) => update(index, { replacementFrequencyMonths: event.target.value })} />
+                        <small className="field-hint">Informe conforme o edital e a avaliação de risco; não altera a vida útil usada no cálculo.</small>
+                      </InputField>
+                    </>}
                     <InputField id={`${id}-allocation`} label="Modalidade de alocação">
                       <select id={`${id}-allocation`} value={allocation} aria-describedby={`${id}-allocation-hint`} onChange={(event) => {
                         const value = event.target.value;
@@ -126,11 +270,15 @@ export function InputsEditor({ input, contractResult, onChange, onBack, onNext, 
                       <input id={`${id}-life`} type="number" min="0.01" step="0.01" value={item.usefulLifeMonths} aria-invalid={invalid(item.usefulLifeMonths, true)} aria-describedby={invalid(item.usefulLifeMonths, true) ? `${id}-life-error` : undefined} onChange={(event) => update(index, { usefulLifeMonths: event.target.value })} />
                       {invalid(item.usefulLifeMonths, true) && <small id={`${id}-life-error`} className="field-error">Informe uma vida útil maior que zero.</small>}
                     </InputField>
-                    <InputField id={`${id}-source`} label="Fonte da pesquisa de preços">
+                    <InputField id={`${id}-source`} label="Fonte do preço (não verificada)">
                       <input id={`${id}-source`} value={item.priceSource ?? ""} onChange={(event) => update(index, { priceSource: event.target.value })} />
                     </InputField>
-                    <InputField id={`${id}-date`} label="Data da pesquisa">
-                      <input id={`${id}-date`} type="date" value={item.researchedAt ?? ""} onChange={(event) => update(index, { researchedAt: event.target.value })} />
+                    <InputField id={`${id}-source-date`} label="Data informada pela fonte (não verificada)">
+                      <input id={`${id}-source-date`} type="date" value={item.sourceDate ?? ""} onChange={(event) => update(index, { sourceDate: event.target.value })} />
+                      <small className="field-hint">Data atribuída à referência; confirme-a diretamente na fonte.</small>
+                    </InputField>
+                    <InputField id={`${id}-researched-date`} label="Data em que você conferiu a fonte">
+                      <input id={`${id}-researched-date`} type="date" value={item.researchedAt ?? ""} onChange={(event) => update(index, { researchedAt: event.target.value })} />
                     </InputField>
                     <InputField id={`${id}-reason`} label="Fundamento da alocação">
                       <input id={`${id}-reason`} value={item.allocationReason ?? ""} placeholder="Ex.: termo de referência" onChange={(event) => update(index, { allocationReason: event.target.value })} />
@@ -152,6 +300,24 @@ export function InputsEditor({ input, contractResult, onChange, onBack, onNext, 
                       ))}
                     </fieldset>
                   )}
+                  <div className="form-section">
+                    <h4>Ajuda para preencher este item</h4>
+                    <p className="field-note">A IA pode sugerir descrição, unidade e parâmetros demonstrativos. Preços, CA e validade exigem conferência em fonte adequada; nada é aplicado até sua confirmação.</p>
+                    {renderAiHelp(tab.id === "uniforms" ? "UNIFORMES" : tab.id === "epis" ? "EPIS" : "MATERIAIS", assistanceFields, (candidates) => {
+                      const accepted: Partial<InputItem> = {};
+                      for (const candidate of candidates) {
+                        if (candidate.suggestion === null || candidate.currentValue !== String(item[candidate.fieldKey as keyof InputItem] ?? "")) continue;
+                        if (candidate.fieldKey === "label") accepted.label = candidate.suggestion;
+                        if (candidate.fieldKey === "allocationReason") accepted.allocationReason = candidate.suggestion;
+                        if (candidate.fieldKey === "unit") accepted.unit = candidate.suggestion;
+                        if (candidate.fieldKey === "technicalSpecification") accepted.technicalSpecification = candidate.suggestion;
+                        if (candidate.fieldKey === "replacementFrequencyMonths" && isValidDecimalCandidate(candidate.suggestion, true)) accepted.replacementFrequencyMonths = candidate.suggestion;
+                        if (candidate.fieldKey === "quantity" && isValidDecimalCandidate(candidate.suggestion, false)) accepted.quantity = candidate.suggestion;
+                        if (candidate.fieldKey === "usefulLifeMonths" && isValidDecimalCandidate(candidate.suggestion, true)) accepted.usefulLifeMonths = candidate.suggestion;
+                      }
+                      if (Object.keys(accepted).length) update(index, accepted);
+                    })}
+                  </div>
                   {contractResult && (
                     <details className="allocation-result">
                       <summary>Memória de alocação mensal por posto</summary>
@@ -165,6 +331,10 @@ export function InputsEditor({ input, contractResult, onChange, onBack, onNext, 
           })}
         </div>
       )}
+        </>
+      )}
+        </div>;
+      })}
       <div className="panel-actions">
         <button className="button button-secondary" type="button" onClick={onBack}>← Voltar aos postos</button>
         <button className="button button-secondary" type="button" onClick={onNext}>Continuar para auditoria →</button>
@@ -175,4 +345,119 @@ export function InputsEditor({ input, contractResult, onChange, onBack, onNext, 
 
 function InputField({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
   return <div className="field"><label htmlFor={id}>{label}</label>{children}</div>;
+}
+
+function BenefitsTab({ tab, posts, daysPerMonth, contractResult, onChange, renderAiHelp, formatCurrency, references, onReferenceChange }: {
+  tab: Extract<InputTab, "transport" | "food">;
+  posts: CalculationInput["posts"];
+  daysPerMonth: string;
+  contractResult?: ContractResult;
+  onChange: (postId: string, field: BenefitField, value: string) => void;
+  renderAiHelp: Props["renderAiHelp"];
+  formatCurrency: Props["formatCurrency"];
+  references: BenefitReferenceMap;
+  onReferenceChange: (postId: string, benefit: "transport" | "food", field: BenefitReferenceField, value: string) => void;
+}) {
+  const transporte = tab === "transport";
+  if (posts.length === 0) return <p className="empty-inputs">Cadastre um posto na etapa anterior para informar os benefícios.</p>;
+
+  return (
+    <div className="posts-list">
+      <p className="field-note">{transporte
+        ? "Informe a tarifa por viagem e as viagens diárias previstas. O cálculo mensal considera os dias do contrato e o parâmetro demonstrativo de desconto de vale-transporte."
+        : "Informe o valor mensal do benefício e a coparticipação do empregado. O custo considerado pelo motor é o benefício líquido, limitado a zero."}</p>
+      {posts.map((post, index) => {
+        const module = contractResult?.posts.find((resultPost) => resultPost.postId === post.id)?.contractModules?.find((entry) => entry.code === "M2.3");
+        const rubric = (code: string) => module?.rubrics.find((entry) => entry.code === code)?.value;
+        const category: AiFieldCategory = transporte ? "VALE_TRANSPORTE" : "VALE_ALIMENTACAO";
+        const benefitKey = `${post.id}:${transporte ? "transport" : "food"}`;
+        const reference = references[benefitKey] ?? { source: "", date: "" };
+        const fields: AiFieldDescriptor[] = transporte
+          ? [
+              { key: "transportFare", label: `Posto ${post.code} · Tarifa por viagem (R$)`, value: post.benefits.transportFare, kind: "decimal" },
+              { key: "transportTripsPerDay", label: `Posto ${post.code} · Viagens por dia`, value: String(post.benefits.transportTripsPerDay), kind: "decimal" },
+              { key: "transportRoute", label: `Posto ${post.code} · Linha ou trajeto`, value: post.benefits.transportRoute ?? "", kind: "text" },
+            ]
+          : [
+              { key: "foodAllowance", label: `Posto ${post.code} · Benefício mensal (R$)`, value: post.benefits.foodAllowance, kind: "decimal" },
+              { key: "employeeCoparticipation", label: `Posto ${post.code} · Coparticipação (R$)`, value: post.benefits.employeeCoparticipation, kind: "decimal" },
+              { key: "agreementReference", label: `Posto ${post.code} · CCT ou acordo aplicável`, value: post.benefits.agreementReference ?? "", kind: "text" },
+            ];
+        return (
+          <article className="post-card input-card" key={post.id}>
+            <div className="post-card-heading">
+              <div className="post-number">{String(index + 1).padStart(2, "0")}</div>
+              <div className="post-heading-title"><p className="eyebrow">POSTO {post.code}</p><h3>{post.role || "Função não informada"}</h3></div>
+              <span className="draft-tag">DEMO · revisar</span>
+            </div>
+            <div className="input-card-content">
+              {transporte ? (
+                <div className="form-grid">
+                  <InputField id={`${post.id}-transport-fare`} label="Tarifa por viagem (R$)">
+                    <CurrencyInput id={`${post.id}-transport-fare`} value={post.benefits.transportFare} onChange={(value) => onChange(post.id, "transportFare", value)} />
+                    <small className="field-hint">Tarifa de uma viagem, antes do desconto do empregado.</small>
+                  </InputField>
+                  <InputField id={`${post.id}-transport-trips`} label="Viagens por dia">
+                    <input id={`${post.id}-transport-trips`} type="number" min="0" step="0.1" value={post.benefits.transportTripsPerDay} onChange={(event) => onChange(post.id, "transportTripsPerDay", event.target.value)} />
+                    <small className="field-hint">O custo bruto mensal usa os dias trabalhados informados no contrato ({daysPerMonth} dias): viagens/dia × tarifa × dias.</small>
+                  </InputField>
+                  <InputField id={`${post.id}-transport-route`} label="Linha ou trajeto de referência">
+                    <input id={`${post.id}-transport-route`} value={post.benefits.transportRoute ?? ""} placeholder="Ex.: linhas e trechos usuais do posto" onChange={(event) => onChange(post.id, "transportRoute", event.target.value)} />
+                    <small className="field-hint">Use como referência descritiva. O cálculo atual usa uma tarifa e um total de viagens por dia.</small>
+                  </InputField>
+                </div>
+              ) : (
+                <div className="form-grid">
+                  <InputField id={`${post.id}-food-allowance`} label="Vale-alimentação mensal (R$)">
+                    <CurrencyInput id={`${post.id}-food-allowance`} value={post.benefits.foodAllowance} onChange={(value) => onChange(post.id, "foodAllowance", value)} />
+                    <small className="field-hint">Valor mensal bruto do benefício por empregado.</small>
+                  </InputField>
+                  <InputField id={`${post.id}-food-coparticipation`} label="Coparticipação mensal do empregado (R$)">
+                    <CurrencyInput id={`${post.id}-food-coparticipation`} value={post.benefits.employeeCoparticipation} onChange={(value) => onChange(post.id, "employeeCoparticipation", value)} />
+                    <small className="field-hint">Valor descontado do benefício por empregado, conforme o cenário.</small>
+                  </InputField>
+                  <InputField id={`${post.id}-agreement-reference`} label="CCT, acordo ou documento aplicável">
+                    <input id={`${post.id}-agreement-reference`} value={post.benefits.agreementReference ?? ""} placeholder="Ex.: identificação e vigência do documento" onChange={(event) => onChange(post.id, "agreementReference", event.target.value)} />
+                    <small className="field-hint">O sistema não verifica a vigência nem interpreta o documento.</small>
+                  </InputField>
+                </div>
+              )}
+              <fieldset className="form-section">
+                <legend>Referência informada pelo usuário</legend>
+                <p className="field-note">Registre o documento consultado. O sistema não valida a fonte nem confirma a vigência do valor.</p>
+                <div className="form-grid">
+                  <InputField id={`${post.id}-${transporte ? "transport" : "food"}-source`} label={transporte ? "Fonte da tarifa" : "Fonte do benefício"}>
+                    <input id={`${post.id}-${transporte ? "transport" : "food"}-source`} value={reference.source} placeholder={transporte ? "Ex.: tabela tarifária municipal" : "Ex.: CCT ou acordo coletivo"} onChange={(event) => onReferenceChange(post.id, transporte ? "transport" : "food", "source", event.target.value)} />
+                    <small className="field-hint">Referência anotada para conferência; não é uma validação automática.</small>
+                  </InputField>
+                  <InputField id={`${post.id}-${transporte ? "transport" : "food"}-checked-on`} label="Data em que a referência foi consultada">
+                    <input id={`${post.id}-${transporte ? "transport" : "food"}-checked-on`} type="date" value={reference.date} onChange={(event) => onReferenceChange(post.id, transporte ? "transport" : "food", "date", event.target.value)} />
+                  </InputField>
+                </div>
+              </fieldset>
+              <div className="allocation-result" aria-live="polite">
+                <strong>{transporte ? "Memória do vale-transporte" : "Vale-alimentação líquido"}</strong>
+                {transporte ? <>
+                  <p>Bruto: <strong>{formatCurrency(rubric("M23_VT_GROSS") ?? "0")}</strong> · Desconto: <strong>{formatCurrency(rubric("M23_VT_DISCOUNT") ?? "0")}</strong> · Líquido: <strong>{formatCurrency(rubric("M23_VT_NET") ?? "0")}</strong></p>
+                </> : <p>Valor considerado: <strong>{formatCurrency(rubric("M23_FOOD") ?? "0")}</strong></p>}
+              </div>
+              <section className="form-section" aria-label={`Ajuda para ${transporte ? "vale-transporte" : "vale-alimentação"} do posto ${post.code}`}>
+                <h4>Ajuda para preencher este benefício</h4>
+                <p className="field-note">A IA pode sugerir referências para conferência. Revise e aceite cada sugestão antes de alterar o formulário.</p>
+                {renderAiHelp(category, fields, (candidates) => {
+                  for (const candidate of candidates) {
+                    if (!candidate.suggestion || candidate.currentValue !== fields.find((field) => field.key === candidate.fieldKey)?.value) continue;
+                    if (candidate.fieldKey === "transportFare" && transporte && isValidDecimalCandidate(candidate.suggestion, false)) onChange(post.id, "transportFare", candidate.suggestion);
+                    if (candidate.fieldKey === "transportTripsPerDay" && transporte && isValidDecimalCandidate(candidate.suggestion, false)) onChange(post.id, "transportTripsPerDay", candidate.suggestion);
+                    if (candidate.fieldKey === "foodAllowance" && !transporte && isValidDecimalCandidate(candidate.suggestion, false)) onChange(post.id, "foodAllowance", candidate.suggestion);
+                    if (candidate.fieldKey === "employeeCoparticipation" && !transporte && isValidDecimalCandidate(candidate.suggestion, false)) onChange(post.id, "employeeCoparticipation", candidate.suggestion);
+                  }
+                })}
+              </section>
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  );
 }

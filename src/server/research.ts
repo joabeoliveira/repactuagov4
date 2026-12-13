@@ -89,11 +89,10 @@ function parseSuggestionsWithDiagnostics(data: unknown, kind: Provider["kind"]):
   return { suggestions, diagnostics: { total: result.length, citationCount: citations.size, rejected } };
 }
 
-export async function research(query: string, fetcher: typeof fetch = fetch) {
+export async function research(query: string, fetcher: typeof fetch = fetch, allowedCategories?: Suggestion["category"][]) {
   const providers: Provider[] = [
     { name: "OpenAI", key: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL ?? "gpt-6.3-astra", url: "https://api.openai.com/v1/responses", kind: "responses", timeoutMs: 30000 },
     { name: "DeepSeek", key: process.env.DEEPSEEK_API_KEY, model: process.env.DEEPSEEK_MODEL ?? "deepseek-flash", url: "https://api.deepseek.com/responses", kind: "deepseek", timeoutMs: 90000 },
-    { name: "Gemini", key: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL ?? "gemini-3.8-flash", url: "https://generativelanguage.googleapis.com/v1beta/interactions", kind: "gemini", timeoutMs: 45000 },
   ];
   const prompt = `Pesquise itens e preços para: ${query}. Priorize compras públicas brasileiras, aceitando outras fontes públicas. Apenas preços em reais com fonte acessível e data da fonte conhecida. Não invente itens, preços, datas nem links. Responda somente um array JSON, no máximo 10 objetos com label, category (UNIFORMES_EPI, MATERIAIS ou EQUIPAMENTOS), price (string decimal exata com ponto e 2 casas), sourceCitation (link Markdown explícito para a fonte, no formato [nome da fonte](URL)), source (a URL HTTPS que deve ser exatamente igual à URL do link Markdown em sourceCitation) e sourceDate (data da fonte AAAA-MM-DD). Inclua o link de cada item no campo sourceCitation e repita exatamente a URL desse link no campo source. A aplicação só aceita URLs para as quais o provedor emita uma anotação url_citation. Não use URLs encontradas apenas em resultados de busca sem citá-las na resposta. Se não encontrar fontes com citação e data explícitas, retorne [].`;
   let configured = false;
@@ -113,7 +112,9 @@ export async function research(query: string, fetcher: typeof fetch = fetch) {
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const parsed = parseSuggestionsWithDiagnostics(await response.json(), provider.kind);
-      const suggestions = parsed.suggestions;
+      const suggestions = allowedCategories?.length
+        ? parsed.suggestions.filter((suggestion) => allowedCategories.includes(suggestion.category))
+        : parsed.suggestions;
       if (suggestions.length) return { provider: provider.name, suggestions };
       console.warn(`${provider.name}: nenhuma sugestão com citação e data válida.`, JSON.stringify(parsed.diagnostics));
     } catch (error) {

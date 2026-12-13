@@ -10,6 +10,7 @@ import type {
 } from "@/engine/types";
 import { createDemoInput, parameterLabels } from "./demo-input";
 import { InputsEditor } from "./inputs-editor";
+import { AiFieldAssistance } from "./ai-field-assistance";
 import { AuditPanel } from "./audit-panel";
 import type { AuditNotes } from "./audit-panel";
 import { rubricRateNotes } from "./module-rates";
@@ -17,8 +18,14 @@ import { createTaxProfileDrafts, updateProfileRate } from "./tax-profiles";
 import type { AvailableTaxProfileType } from "./tax-profiles";
 import { describeCoverage, updatePostSchedule } from "./coverage";
 import { CurrencyInput, formatCurrency } from "./currency-input";
+import { AccessShell } from "./access-shell";
+import { PlanManager } from "./plan-manager";
+import type { PlanSnapshot } from "./plan-snapshot";
+import { CctLibraryPanel } from "./cct-library-panel";
+import type { CctLibraryRecord } from "./cct-library-panel";
 
 type ActiveStep = 1 | 2 | 3 | 4;
+type BenefitReference = { source: string; date: string };
 type PostTextField = "code" | "role" | "schedule" | "quantity" | "coverageFactor" | "salaryBase";
 type AllowanceField = "insalubrityRate" | "insalubrityBase" | "dangerRate" | "nightRate" | "nightBase";
 type BenefitField = "transportFare" | "transportTripsPerDay" | "foodAllowance" | "employeeCoparticipation";
@@ -109,11 +116,28 @@ export default function Home() {
   const [activeStep, setActiveStep] = useState<ActiveStep>(1);
   const [expandedModules, setExpandedModules] = useState<Set<string>>(new Set(["M1"]));
   const [auditNotes, setAuditNotes] = useState<AuditNotes>({});
+  const [benefitReferences, setBenefitReferences] = useState<Record<string, BenefitReference>>({});
+  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
+  const [cctRecords, setCctRecords] = useState<CctLibraryRecord[]>([]);
+  const [exportingXlsx, setExportingXlsx] = useState(false);
+  const [exportError, setExportError] = useState("");
   const result = useMemo(() => calculate(input), [input]);
   const contractResult = result.contracts[0];
   const monthlyTotal = contractResult?.totalMonthly ?? "0";
   const globalTotal = new Decimal(monthlyTotal).times(input.contract.durationMonths).toFixed(2);
   const modules = contractResult?.modules ?? [];
+  const planSnapshot = useMemo<PlanSnapshot>(() => ({
+    schemaVersion: 1,
+    engineVersion: result.engineVersion,
+    input,
+    taxProfileDrafts,
+    manuallyAdjustedCoverage: [...manuallyAdjustedCoverage],
+    activeStep,
+    expandedModules: [...expandedModules],
+    auditNotes,
+    benefitReferences,
+    cctRecords,
+  }), [result.engineVersion, input, taxProfileDrafts, manuallyAdjustedCoverage, activeStep, expandedModules, auditNotes, benefitReferences, cctRecords]);
 
   function updateContractText(field: "municipalityId", value: string) {
     setInput((current) => ({ ...current, contract: { ...current.contract, [field]: value } }));
@@ -257,6 +281,9 @@ export default function Home() {
         next.delete(removedId);
         return next;
       });
+      if (input.posts.length > 1) {
+        setBenefitReferences((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !key.startsWith(`${removedId}:`))));
+      }
     }
     setInput((current) => {
       if (current.posts.length <= 1) return current;
@@ -278,8 +305,22 @@ export default function Home() {
     setTaxFieldsVersion((current) => current + 1);
     setManuallyAdjustedCoverage(new Set());
     setAuditNotes({});
+    setBenefitReferences({});
+    setSelectedPlanId(null);
     setActiveStep(1);
     setExpandedModules(new Set(["M1"]));
+  }
+
+  function loadPlan(snapshot: PlanSnapshot) {
+    setInput(snapshot.input);
+    setTaxProfileDrafts(snapshot.taxProfileDrafts);
+    setManuallyAdjustedCoverage(new Set(snapshot.manuallyAdjustedCoverage));
+    setActiveStep(snapshot.activeStep);
+    setExpandedModules(new Set(snapshot.expandedModules));
+    setAuditNotes(snapshot.auditNotes);
+    setBenefitReferences(snapshot.benefitReferences);
+    setCctRecords(snapshot.cctRecords);
+    setTaxFieldsVersion((current) => current + 1);
   }
 
   function setModuleExpanded(code: string, expanded: boolean) {
@@ -291,30 +332,50 @@ export default function Home() {
     });
   }
 
+  async function exportXlsx() {
+    setExportingXlsx(true);
+    setExportError("");
+    try {
+      const response = await fetch("/api/export/xlsx", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ snapshot: planSnapshot }),
+      });
+      if (!response.ok) {
+        const payload: unknown = await response.json().catch(() => null);
+        const message = payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string"
+          ? payload.error
+          : "Não foi possível gerar o Excel.";
+        throw new Error(message);
+      }
+      const file = await response.blob();
+      const url = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `planilhagov-demo-${input.referenceDate}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : "Não foi possível gerar o Excel.");
+    } finally {
+      setExportingXlsx(false);
+    }
+  }
+
   function expandAll(expanded: boolean) {
     setExpandedModules(expanded ? new Set(modules.map((module) => module.code)) : new Set());
   }
 
   return (
-    <main className="app-shell">
-      <header className="topbar">
-        <button className="brand" type="button" onClick={() => setActiveStep(1)} title="Ir para a primeira etapa">
-          <span className="brand-mark">PG</span>
-          <span>
-            <strong>PlanilhaGov</strong>
-            <small>Formação de preços</small>
-          </span>
-        </button>
-        <div className="topbar-meta">
-          <span className="local-badge"><span aria-hidden="true" /> Rascunho local</span>
-          <button className="button button-quiet" type="button" onClick={resetDemo}>Reiniciar modelo</button>
-        </div>
-      </header>
+    <AccessShell onResetDemo={resetDemo}>
+      <main className="app-shell">
 
       <section className="intro">
         <p className="eyebrow">PLANEJAMENTO DA CONTRATAÇÃO</p>
         <h1>Planilha de custos e formação de preços</h1>
-        <p>Monte um cenário DEMO e acompanhe a memória de cálculo. Os dados ficam somente nesta sessão do navegador.</p>
+        <p>Monte um cenário DEMO e acompanhe a memória de cálculo. O rascunho fica nesta sessão até você salvar explicitamente uma versão na sua conta.</p>
       </section>
 
       <div className="notice" role="note">
@@ -324,6 +385,13 @@ export default function Home() {
           Os parâmetros de partida não estão homologados; revise-os antes de interpretar qualquer resultado.
         </p>
       </div>
+
+      <PlanManager
+        snapshot={planSnapshot}
+        selectedPlanId={selectedPlanId}
+        onSelectedPlanChange={setSelectedPlanId}
+        onLoad={loadPlan}
+      />
 
       <nav className="stepper" aria-label="Etapas da planilha">
         <StepButton number={1} label="Escopo e parâmetros" activeStep={activeStep} onClick={() => setActiveStep(1)} />
@@ -451,8 +519,19 @@ export default function Home() {
                 <p className="field-note">Editar um valor não o homologa. A validação normativa permanece pendente.</p>
               </details>
 
+              <details className="parameter-editor cct-library-disclosure">
+                <summary>
+                  <span>
+                    <strong>Biblioteca de CCTs</strong>
+                    <small>{cctRecords.length} referência(s) nesta planilha · não homologadas</small>
+                  </span>
+                  <span className="summary-action">Consultar / cadastrar</span>
+                </summary>
+                <CctLibraryPanel records={cctRecords} onChange={setCctRecords} />
+              </details>
+
               <div className="panel-actions">
-                <span className="autosave-note">Rascunho não é salvo após fechar ou atualizar a página.</span>
+                <span className="autosave-note">O rascunho não é salvo automaticamente. Use Planilhas salvas para guardar uma versão na sua conta.</span>
                 <button className="button button-primary" type="button" onClick={() => setActiveStep(2)}>
                   Continuar para postos <span aria-hidden="true">→</span>
                 </button>
@@ -566,6 +645,26 @@ export default function Home() {
               input={input}
               contractResult={contractResult}
               onChange={(globalInputs) => setInput((current) => ({ ...current, globalInputs }))}
+              benefitReferences={benefitReferences}
+              onBenefitReferenceChange={(key, field, value) => setBenefitReferences((current) => ({
+                ...current,
+                [key]: { source: current[key]?.source ?? "", date: current[key]?.date ?? "", [field]: value },
+              }))}
+              onBenefitsChange={(postId, field, value) => setInput((current) => ({
+                ...current,
+                posts: current.posts.map((post) => post.id === postId
+                  ? { ...post, benefits: { ...post.benefits, [field]: toMoneyInput(value) } }
+                  : post),
+              }))}
+              renderAiHelp={(category, fields, onAccept) => {
+                const post = input.posts.find((candidate) => fields.some((field) => field.label.startsWith(`Posto ${candidate.code} ·`)));
+                return <AiFieldAssistance
+                  category={category}
+                  fields={fields}
+                  context={{ postRole: post?.role || undefined, municipality: input.contract.municipalityId || undefined, referenceDate: input.referenceDate }}
+                  onAccept={onAccept}
+                />;
+              }}
               onBack={() => setActiveStep(2)}
               onNext={() => setActiveStep(4)}
               formatCurrency={formatCurrency}
@@ -589,9 +688,9 @@ export default function Home() {
             <div>
               <p className="eyebrow">PRÓXIMAS ETAPAS</p>
               <h2>Etapas ainda não disponíveis</h2>
-              <p>A visão analítica e as exportações serão implementadas nas próximas entregas. A planilha não é salva em servidor.</p>
+              <p>A planilha pode ser salva por versão na sua conta. A exportação Excel contém valores estáticos de uma fotografia do cenário e não inclui fórmulas editáveis.</p>
             </div>
-            <div className="next-step-chips"><span>Visão analítica</span><span>Exportações</span></div>
+            <div className="next-step-chips"><span>Visão analítica</span><span>PDF/A pendente</span></div>
           </section>
         </section>
 
@@ -615,6 +714,14 @@ export default function Home() {
               <strong>{result.status === "INVALID" ? "—" : formatCurrency(globalTotal)}</strong>
             </div>
             <p className="summary-caption">Calculado pelo motor {result.engineVersion}. Valores não homologados exigem revisão técnica.</p>
+
+            <div className="summary-export">
+              <button className="button button-primary" type="button" onClick={() => void exportXlsx()} disabled={exportingXlsx || result.status === "INVALID"}>
+                {exportingXlsx ? "Gerando Excel…" : "Baixar Excel"}
+              </button>
+              <small>7 abas · valores estáticos · sem fórmulas</small>
+              {exportError && <p className="field-error" role="alert">{exportError}</p>}
+            </div>
 
             {result.validationErrors.length > 0 && (
               <div className="result-messages error-messages" role="alert">
@@ -679,9 +786,10 @@ export default function Home() {
 
       <footer className="page-footer">
         <span>PlanilhaGov · ambiente demonstrativo</span>
-        <span>Planilha não persistida · acesso restrito apenas à pesquisa de IA</span>
+        <span>Salvamento de versões é explícito · acesso à planilha continua disponível sem login</span>
       </footer>
-    </main>
+      </main>
+    </AccessShell>
   );
 }
 

@@ -12,9 +12,9 @@ Este plano considera o `STATUS.md` atualizado em **2026-12-12**. Naquela data, o
 
 - Fase 0 (especificação, modelo de dados e fixtures): concluída.
 - Fase 1 (motor TypeScript, Decimal.js, validações e testes): base concluída, com pendências de cenários, fixtures e homologação.
-- Fase 2 (interface inicial Next.js, assistente DEMO e PCFP em acordeão): primeira fatia implementada; etapas de insumos, auditoria e exportação seguem pendentes.
-- Backend, PostgreSQL, autenticação, isolamento por organização, versionamento e auditoria: ainda pendentes.
-- Exportações e módulos de gestão contratual: ainda pendentes.
+- Fase 2 (interface inicial Next.js, assistente DEMO, etapas de insumos e ajuda contextual): fatia implementada; ampliar modelos e responsividade continua pendente.
+- Backend Next.js/PostgreSQL, autenticação, cotas e snapshots versionados por usuário: MVP local implementado. Isolamento por organização e auditoria de eventos continuam pendentes.
+- Auditoria orientativa: parcial. Exportação XLSX integrada à rota `POST /api/export/xlsx` e ao botão **Baixar Excel**, em sete abas; validação em Excel/LibreOffice e PDF/A continuam pendentes.
 
 Não reinicie etapas concluídas nem trate o motor como inexistente. Antes de cada tarefa, confira o `STATUS.md` atual e reconcilie qualquer divergência com o código e os testes. O status é uma fotografia do projeto e precisa ser confirmado.
 
@@ -80,7 +80,7 @@ A adoção de monorepo pnpm/Turborepo deve ocorrer quando a API e os pacotes com
 
 ## Implantação no EasyPanel
 
-O repositório agora contém a interface inicial Next.js, um `Dockerfile` multi-stage e o endpoint `/api/health`, permitindo uma implantação de protótipo como serviço App no EasyPanel. Essa implantação não é produção: ainda faltam autenticação, persistência e backend, e os parâmetros exibidos são demonstrativos e não homologados.
+O repositório contém a interface Next.js, um `Dockerfile` multi-stage, `/api/health`, autenticação e PostgreSQL. Há persistência explícita por usuário de snapshots versionados, com arquivamento lógico. O protótipo ainda não está pronto para produção: faltam isolamento por organização, operação/backups comprovados, auditoria completa e validação das regras; os parâmetros são demonstrativos e não homologados.
 
 Para essa implantação:
 
@@ -89,7 +89,7 @@ Para essa implantação:
 - A aplicação deve escutar em `0.0.0.0` e aceitar a porta interna por `PORT` (com padrão documentado, por exemplo `3000`). Configurar o domínio no EasyPanel para encaminhar tráfego à mesma porta; domínio, HTTPS e redirecionamentos ficam sob configuração do painel.
 - Usar o endpoint de saúde HTTP `/api/health` no healthcheck do container. Quando houver dependências externas, distinguir a saúde do processo da disponibilidade dessas dependências.
 - Configurar variáveis e segredos no ambiente do EasyPanel; manter somente nomes e exemplos não secretos em `.env.example`. Não incluir segredos na imagem, no repositório ou nos logs de build.
-- Quando PostgreSQL for introduzido, executá-lo como serviço privado, sem publicar sua porta para a Internet. Conectar a aplicação pela rede interna usando `DATABASE_URL`, manter os dados em volume persistente e configurar/testar backups e restauração.
+- PostgreSQL local já é usado pelo MVP. Em produção, executá-lo como serviço privado, sem publicar sua porta para a Internet. Conectar a aplicação pela rede interna usando `DATABASE_URL`, manter os dados em volume persistente e configurar/testar backups e restauração.
 - Persistir uploads e documentos gerados em volume ou armazenamento externo, nunca apenas no filesystem efêmero do container.
 - Se usar Compose, evitar `container_name` e portas de host publicadas para tráfego HTTP; configurar domínio e TLS no EasyPanel e declarar volumes persistentes para dados que precisem sobreviver a recriações.
 
@@ -97,17 +97,17 @@ Referências: [serviço App](https://easypanel.io/docs/services/app) e [serviço
 
 ## Isolamento e habilitação de órgãos
 
-Na etapa de backend, implementar organizações, associação usuário-organização, papéis e habilitação do produto. Toda operação deve obter o órgão autorizado do contexto de sessão no servidor.
+O MVP atual isola planilhas pelo proprietário obtido da sessão no servidor, sem aceitar o ID do usuário como prova de autorização. Ainda é necessário implementar organizações, associação usuário-organização, papéis e habilitação do produto. Toda operação futura deve obter o órgão autorizado do contexto da sessão no servidor.
 
-As tabelas de negócio devem ser isoladas por órgão, com proteção na aplicação e no banco, preferencialmente Row-Level Security no PostgreSQL. Incluir testes de integração demonstrando que um órgão não consegue ler ou alterar dados de outro. Versionar planilhas e resultados de forma imutável, registrando snapshots das entradas, parâmetros legais e versão do motor. Não simular essas capacidades na interface antes de implementá-las.
+As tabelas de negócio devem ser isoladas por órgão, com proteção na aplicação e no banco, preferencialmente Row-Level Security no PostgreSQL. Incluir testes de integração demonstrando que um órgão não consegue ler ou alterar dados de outro. O MVP já grava explicitamente snapshots imutáveis por usuário, com entradas, dados auxiliares e versão do motor; isso não substitui isolamento por organização, auditoria de eventos, hash de exportação ou política de retenção. Não simular essas capacidades na interface antes de implementá-las.
 
 ## Sequência de trabalho atualizada
 
 ### Etapa A — Fase 2: interface inicial
 
-A primeira fatia está implementada: shell Next.js, parâmetros DEMO no Passo 1, cadastro de postos no Passo 2, integração com `calculate`, resumo financeiro em tempo real, acordeão dos módulos e um modelo inicial sem valores legais homologados. A imagem Docker e o endpoint de saúde permitem publicar este protótipo no EasyPanel.
+Estão implementados: parâmetros DEMO no Passo 1, cadastro de postos no Passo 2, edição de insumos por abas no Passo 3, auditoria parcial no Passo 4, integração com `calculate`, resumo financeiro, ajuda contextual de IA com aceite explícito, login e persistência opcional de snapshots versionados por usuário. Os parâmetros continuam sem homologação.
 
-Continuar a Fase 2 em fatias pequenas: implementar edição de insumos no Passo 3 e auditoria orientativa no Passo 4; ampliar os modelos somente com regras e fontes verificadas. Não criar persistência falsa. Se for necessário salvar dados entre sessões ou compartilhar trabalho entre pessoas, definir API, autenticação e armazenamento como etapa de arquitetura.
+Continuar a Fase 2 em fatias pequenas: ampliar responsividade e estados completos; completar auditoria priorizada; implementar modelos somente com regras e fontes verificadas. Salvamento de versões é explícito; rascunhos não salvos não persistem. O compartilhamento entre pessoas/órgãos ainda requer desenho de permissões e isolamento organizacional.
 
 **Critério de saída:** um usuário consegue preencher dados, calcular, inspecionar os módulos e compreender alertas no ambiente local; build, verificação de tipos e testes passam.
 
@@ -127,20 +127,21 @@ Cálculos sem homologação devem ser identificados como orientativos, com alert
 
 ### Etapa C — API, persistência e segurança
 
-Quando os requisitos de uso persistente e multiusuário estiverem definidos:
+Para evoluir o MVP atual para uso multi-organizacional:
 
 - adotar versões compatíveis verificadas de Node.js, pnpm e dependências;
 - decidir se a mudança para monorepo é necessária;
-- criar API NestJS, contratos Zod/OpenAPI e persistência PostgreSQL/Drizzle;
-- implementar autenticação, autorização, habilitação e isolamento por órgão;
-- adicionar trilha de auditoria e versionamento imutável de planilhas e cálculos;
+- decidir se a API Next.js atual deve evoluir ou se há justificativa para NestJS, e avaliar contratos Zod/OpenAPI e Drizzle;
+- implementar associação de usuários, autorização, habilitação e isolamento por órgão;
+- adicionar trilha de auditoria; preservar a implementação atual de versionamento imutável por usuário e evoluí-la para organização;
 - demonstrar isolamento com testes de integração.
 
 **Critério de saída:** fluxo autenticado com dados persistidos e testes que provam isolamento entre organizações.
 
 ### Etapa D — exportações e operação
 
-- Implementar Excel e PDF/A conforme os requisitos priorizados.
+- Validar o XLSX gerado pela rota e ação de download no Excel e LibreOffice.
+- Implementar PDF/A conforme os requisitos priorizados.
 - Validar arquivos no Excel e LibreOffice.
 - Preparar migrations, backups, logs e monitoramento.
 - Implantar a aplicação no EasyPanel com domínio HTTPS, healthcheck, configuração externa e persistência verificada.
@@ -152,20 +153,6 @@ Quando os requisitos de uso persistente e multiusuário estiverem definidos:
 
 Repactuação, reajuste, medições, IMR, conta vinculada, aditivos, análise de propostas e exequibilidade são escopo posterior. Cada módulo precisa de especificação, regras, cenários de aceite e decisão própria antes da implementação.
 
-## Prompt recomendado para o próximo trabalho no Codex
+## Próxima execução
 
-```text
-Leia as instruções do repositório, o STATUS.md, o PRD, spec-engine.md, schema.md e os arquivos relevantes para a Fase 2. O STATUS.md de 2026-12-12 registra a interface inicial Next.js (passos 1 e 2) implementada e as etapas seguintes ainda pendentes. Confirme esse estado no código atual antes de agir.
-
-Este produto deve ser independente, com implantação, autenticação e banco próprios. Siga o padrão tecnológico definido neste plano, sem criar dependência de sistemas externos nem integrações nesta tarefa.
-
-Nesta tarefa:
-1. Inspecione a estrutura Next.js, scripts, motor de cálculo e testes relevantes à próxima etapa.
-2. Proponha uma fatia pequena da Fase 2 conectada ao calculate atual, sem inventar regras de negócio.
-3. Implemente somente essa fatia na aplicação Next.js existente, seguindo o PRD e os cenários disponíveis. Não reinicie a Fase 0, não reescreva o motor e não crie API, PostgreSQL, autenticação ou isolamento multi-órgão nesta tarefa.
-5. Preserve cálculos e comportamento com testes. Se uma lacuna do motor impedir a interface, não invente a regra: documente a dependência e mantenha o escopo seguro.
-
-Execute os comandos de validação definidos no repositório. Ao final, informe o que implementou, arquivos alterados, verificações executadas e pendências de homologação ou decisão. Atualize STATUS.md somente com itens realmente concluídos e comprovados.
-```
-
-Depois desse incremento, avance uma fatia por vez conforme o `STATUS.md`, mantendo cálculos, homologação, segurança e integração futura explícitos nas decisões.
+Use `STATUS.md` como fotografia inicial, mas confirme sempre o estado no código, nos testes e no Git. A próxima rodada deve priorizar a validação de acesso e versões por proprietário, validar o XLSX no Excel/LibreOffice e testar OpenAI/DeepSeek em sessão autenticada. Chamadas reais aos provedores falharam nesta execução com `fetch failed` devido à restrição de rede do ambiente. Gemini permanece desabilitado até decisão explícita. Não trate preço, regra legal, CCT ou fonte como verificados sem conferência adequada. Preserve alterações locais e não faça commit/push sem autorização.

@@ -1,6 +1,7 @@
 "use client";
 
 import type { CalculationInput, CalculationResult, Warning } from "@/engine/types";
+import { Decimal } from "@/engine/decimal";
 
 export type AuditNote = { warning: Warning; text: string; scenario: string };
 export type AuditNotes = Record<string, AuditNote>;
@@ -12,6 +13,80 @@ type Props = {
   onNoteChange: (key: string, note: AuditNote | null) => void;
   onGoToStep: (step: 1 | 2 | 3) => void;
 };
+
+type FillingCheck = { id: string; title: string; detail: string; step: 1 | 2 | 3 };
+
+function isPositive(value: string | number | undefined): boolean {
+  if (value === undefined) return false;
+  try { return new Decimal(value).gt(0); }
+  catch { return false; }
+}
+
+function isIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function fillingChecks(input: CalculationInput): FillingCheck[] {
+  const checks: FillingCheck[] = [];
+  const items = [
+    ...input.globalInputs.map((item, index) => ({ item, postId: undefined as string | undefined, itemIndex: `global:${index}` })),
+    ...input.posts.flatMap((post) => (post.inputs ?? []).map((item, index) => ({ item, postId: post.id, itemIndex: `${post.id}:${index}` }))),
+  ];
+
+  for (const { item, postId, itemIndex } of items) {
+    const label = item.label?.trim() || item.code || "Insumo";
+    const id = item.id ?? item.code ?? `${label}:${itemIndex}`;
+    const target = postId ? ` (posto ${input.posts.find((post) => post.id === postId)?.code ?? postId})` : "";
+    if (item.priceSource?.trim() && !item.researchedAt?.trim()) {
+      checks.push({
+        id: `source-review:${id}:${postId ?? "global"}`,
+        title: `Fonte de preço ainda não conferida: ${label}${target}`,
+        detail: "Registre a data em que você abriu e conferiu a fonte. A data informada pela fonte é um dado separado e não substitui essa conferência.",
+        step: 3,
+      });
+    }
+    if (item.sourceDate && isIsoDate(item.sourceDate) && isIsoDate(input.referenceDate) && item.sourceDate > input.referenceDate) {
+      checks.push({
+        id: `source-date:${id}:${postId ?? "global"}`,
+        title: `Data da fonte posterior à data de referência: ${label}${target}`,
+        detail: "Confira se a data informada pela fonte é adequada à data de referência do cenário. Esta conferência compara somente as datas cadastradas.",
+        step: 3,
+      });
+    }
+    if (item.certificateExpiresAt && isIsoDate(item.certificateExpiresAt) && isIsoDate(input.referenceDate) && item.certificateExpiresAt < input.referenceDate) {
+      checks.push({
+        id: `certificate-date:${id}:${postId ?? "global"}`,
+        title: `Validade informada anterior à data de referência: ${label}${target}`,
+        detail: "Confira a validade diretamente no documento e na fonte oficial. Este aviso compara as datas informadas e não valida o CA nem o certificado.",
+        step: 3,
+      });
+    }
+  }
+
+  for (const post of input.posts) {
+    const benefits = post.benefits;
+    if (isPositive(benefits.transportFare) && isPositive(benefits.transportTripsPerDay) && !benefits.transportRoute?.trim()) {
+      checks.push({
+        id: `transport-route:${post.id}`,
+        title: `Trajeto do vale-transporte não informado · ${post.code}`,
+        detail: "Se o benefício se aplicar a este posto, registre o trajeto usado para conferir a tarifa e a quantidade de deslocamentos.",
+        step: 3,
+      });
+    }
+    if (isPositive(benefits.foodAllowance) && !benefits.agreementReference?.trim()) {
+      checks.push({
+        id: `agreement-reference:${post.id}`,
+        title: `Referência coletiva do vale-alimentação não informada · ${post.code}`,
+        detail: "Se aplicável, registre a CCT, o ACT ou outro documento usado como referência. Esta tela não interpreta nem valida a regra coletiva.",
+        step: 3,
+      });
+    }
+  }
+
+  return checks;
+}
 
 function warningKey(warning: Warning): string {
   return JSON.stringify([warning.code, warning.severity, warning.entityId ?? "", warning.message]);
@@ -33,6 +108,7 @@ export function AuditPanel({ input, result, notes, onNoteChange, onGoToStep }: P
   }
   const scenario = JSON.stringify(input);
   const inactiveNotes = Object.entries(notes).filter(([key, note]) => note.text.trim() && !grouped.has(key));
+  const checks = fillingChecks(input);
 
   return (
     <section className="panel">
@@ -110,6 +186,30 @@ export function AuditPanel({ input, result, notes, onNoteChange, onGoToStep }: P
                 </details>
               );
             })}
+          </div>
+        )}
+      </section>
+
+      <section className="audit-section">
+        <h3>Conferências de preenchimento <span className="audit-count">{checks.length}</span></h3>
+        <p>Verificações automáticas dos dados informados. Elas não validam regras legais, documentos ou conformidade.</p>
+        {checks.length === 0 ? (
+          <p>Nenhuma inconsistência foi identificada nestes campos. Isso não significa aprovação ou conformidade do cenário.</p>
+        ) : (
+          <div className="audit-list">
+            {checks.map((check) => (
+              <details className="audit-item" key={check.id}>
+                <summary>
+                  <span className="audit-badge audit-info">Conferir</span>
+                  <span>{check.title}</span>
+                  <span className="audit-expand" aria-hidden="true">＋</span>
+                </summary>
+                <div className="audit-item-body">
+                  <p>{check.detail}</p>
+                  <button className="button button-quiet" type="button" onClick={() => onGoToStep(check.step)}>Revisar no passo {check.step}</button>
+                </div>
+              </details>
+            ))}
           </div>
         )}
       </section>

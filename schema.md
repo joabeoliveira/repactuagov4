@@ -1,6 +1,6 @@
 # PlanilhaGov — Modelo de Dados e Governança
 
-Status: proposta técnica para implementação  
+Status: proposta de domínio; MVP parcialmente implementado conforme seção 8
 Fonte funcional: `prd.md` v2.4
 
 ## 1. Princípios
@@ -281,3 +281,18 @@ Simulações nunca substituem diretamente a versão vigente. Uma simulação apr
 - política de exclusão lógica;
 - limite de tamanho dos anexos;
 - uso de fila para geração de PDF/Excel.
+
+## 8. Persistência implementada no MVP local
+
+O código atual usa PostgreSQL diretamente pela API Next.js e implementa somente uma fatia do modelo proposto:
+
+- `plan_documents`: identidade e título da planilha, proprietário, versão corrente e arquivamento lógico;
+- `plan_versions`: snapshots JSON completos, número sequencial, versão do motor, autor e data. Um gatilho impede `UPDATE` e `DELETE`; novas alterações são registradas como nova versão;
+- os endpoints obtêm o proprietário da sessão autenticada e filtram listagem, leitura, criação de versões e arquivamento por esse usuário;
+- a API limita o corpo de snapshot a 512 KB e valida sua estrutura antes de persistir.
+
+O escopo de isolamento é **por usuário**, não por organização. A remoção de um usuário referenciado é restringida pelas chaves estrangeiras, preservando os snapshots. O arquivamento não apaga versões. A versão atual é atualizada dentro da transação da nova versão, mas a referência `current_version` ainda depende da integridade mantida pela API (sem chave estrangeira composta no banco).
+
+Esta implementação ainda não separa postos, rubricas, parâmetros e alertas em tabelas próprias nem cria trilha de eventos, associação usuário-organização, papéis granulares, retenção ou aprovação. A estrutura conceitual descrita nas seções anteriores permanece alvo, não funcionalidade já disponível.
+
+Os registros de CCT armazenados no snapshot contêm metadados informados pelo usuário e estado pendente de conferência. Não há catálogo compartilhado, ingestão de cláusulas nem homologação de CCT. A rota `POST /api/export/xlsx` e o botão **Baixar Excel** geram um XLSX inicial com sete abas estáticas e sem fórmulas. Essa fatia ainda não atende a todo o RF09 do PRD: faltam abas individuais por posto, memória explicativa e fórmulas. A validação no Excel/LibreOffice e o PDF/A também permanecem pendentes.
