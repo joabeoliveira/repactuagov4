@@ -27,6 +27,14 @@ function columnName(index: number): string {
 
 function numericCell(sheet: ExportSheetModel, rowIndex: number, columnIndex: number, value: ExportCell): boolean {
   if (rowIndex < 0) return false;
+  if (/^Posto \d+$/.test(sheet.name) && [5, 6, 7].includes(columnIndex)) {
+    if (typeof value !== "number" && typeof value !== "string") return false;
+    if (typeof value === "string" && !/^-?(?:\d+\.?\d*|\.\d+)$/.test(value.trim())) return false;
+    const raw = String(value);
+    const mantissa = raw.split(/[eE]/, 1)[0] ?? raw;
+    const digits = mantissa.replace(/[-.]/g, "").replace(/^0+/, "");
+    return digits.length <= 15 && Number.isFinite(Number(value));
+  }
   const numericColumns: Record<string, number[]> = {
     "Resumo Geral": [1],
     Postos: [2, 3, 4, 5, 6],
@@ -50,6 +58,10 @@ function numericCell(sheet: ExportSheetModel, rowIndex: number, columnIndex: num
 
 function numberStyle(sheet: ExportSheetModel, columnIndex: number, row: ExportCell[]): number {
   const header = sheet.columns[columnIndex] ?? "";
+  if (/^Posto \d+$/.test(sheet.name)) {
+    if (columnIndex === 6) return 4;
+    if (columnIndex === 5 || columnIndex === 7) return 3;
+  }
   if (/taxa|percentual/i.test(header)) return 4;
   if (sheet.name === "Resumo Geral" && columnIndex === 1 && (String(row[0]).includes("(R$)") || /^M[1-6](?:\.\d)? ·/.test(String(row[0])))) return 3;
   if (/\(R\$\)|base|valor \(R\$\)|custo|benefícios líquidos|VT líquido/i.test(header)) return 3;

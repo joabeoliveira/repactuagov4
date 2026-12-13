@@ -42,11 +42,53 @@ function fillingChecks(input: CalculationInput, benefitReferences: NonNullable<P
     const label = item.label?.trim() || item.code || "Insumo";
     const id = item.id ?? item.code ?? `${label}:${itemIndex}`;
     const target = postId ? ` (posto ${input.posts.find((post) => post.id === postId)?.code ?? postId})` : "";
+    const hasPricedQuantity = isPositive(item.quantity) && isPositive(item.unitValue);
+
+    if (hasPricedQuantity && !item.unit?.trim()) {
+      checks.push({
+        id: `unit:${id}:${postId ?? "global"}`,
+        title: `Unidade do insumo não informada: ${label}${target}`,
+        detail: "Informe a unidade usada para descrever a quantidade e o preço unitário. Esta verificação não avalia se a unidade é adequada ao objeto.",
+        step: 3,
+      });
+    }
+    if (hasPricedQuantity && !item.allocationReason?.trim()) {
+      checks.push({
+        id: `allocation-reason:${id}:${postId ?? "global"}`,
+        title: `Fundamento da alocação não informado: ${label}${target}`,
+        detail: "Registre a justificativa ou o documento usado para definir a alocação do insumo. O sistema não valida o fundamento informado.",
+        step: 3,
+      });
+    }
     if (item.priceSource?.trim() && !item.researchedAt?.trim()) {
       checks.push({
         id: `source-review:${id}:${postId ?? "global"}`,
         title: `Fonte de preço ainda não conferida: ${label}${target}`,
         detail: "Registre a data em que você abriu e conferiu a fonte. A data informada pela fonte é um dado separado e não substitui essa conferência.",
+        step: 3,
+      });
+    }
+    if (hasPricedQuantity && item.priceSource?.trim() && !item.sourceDate?.trim()) {
+      checks.push({
+        id: `source-date-missing:${id}:${postId ?? "global"}`,
+        title: `Data indicada pela fonte não informada: ${label}${target}`,
+        detail: "Se a fonte apresentar uma data, registre-a separadamente da data em que você consultou a fonte.",
+        step: 3,
+      });
+    }
+    if (item.sourceDate && !isIsoDate(item.sourceDate)) {
+      checks.push({
+        id: `source-date-invalid:${id}:${postId ?? "global"}`,
+        title: `Data indicada pela fonte inválida: ${label}${target}`,
+        detail: "Confira a data cadastrada. A data da fonte e a data em que você a consultou são campos distintos.",
+        step: 3,
+      });
+    }
+    if (item.researchedAt && !isIsoDate(item.researchedAt)) {
+      checks.push({
+        id: `research-date-invalid:${id}:${postId ?? "global"}`,
+        title: `Data de consulta inválida: ${label}${target}`,
+        detail: "Confira a data em que a fonte foi consultada.",
         step: 3,
       });
     }

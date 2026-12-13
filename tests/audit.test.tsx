@@ -151,3 +151,25 @@ test("mostra o total equivalente a partir da quantidade e do fator, inclusive fr
   assert.match(describeCoverage("1.5", "1.25"), /1,875 profissionais equivalentes/);
   assert.match(describeCoverage("10", "0"), /Confira a quantidade/);
 });
+
+test("confere unidade, fundamento e datas informadas para insumos com custo", () => {
+  const demo = createDemoInput();
+  const post = demo.posts[0]!;
+  const html = render({ input: {
+    ...demo,
+    posts: [{ ...post, inputs: [
+      { id: "sem-referencia", label: "Uniforme", quantity: "1", unitValue: "25", residualValue: "0", usefulLifeMonths: "12", priceSource: "Catálogo" },
+      { id: "datas-invalidas", label: "Material", quantity: "1", unitValue: "10", residualValue: "0", usefulLifeMonths: "12", priceSource: "Fornecedor", unit: "unidade", allocationReason: "Termo de referência", sourceDate: "2026-02-30", researchedAt: "ontem" },
+      { id: "sem-custo", label: "Sem valor", quantity: "1", unitValue: "0", residualValue: "0", usefulLifeMonths: "12" },
+    ] }],
+  } });
+
+  assert.match(html, /Unidade do insumo não informada: Uniforme/);
+  assert.match(html, /Fundamento da alocação não informado: Uniforme/);
+  assert.match(html, /Data indicada pela fonte não informada: Uniforme/);
+  assert.match(html, /Fonte de preço ainda não conferida: Uniforme/);
+  assert.match(html, /Data indicada pela fonte inválida: Material/);
+  assert.match(html, /Data de consulta inválida: Material/);
+  assert.doesNotMatch(html, /Sem valor/);
+  assert.match(html, /não avalia se a unidade é adequada/);
+});

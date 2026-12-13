@@ -127,6 +127,28 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
     ]))),
   };
 
+  const postSheets: ExportSheetModel[] = (contract?.posts ?? []).map((post, index) => ({
+    name: `Posto ${index + 1}`,
+    columns: ["Tipo de linha", "Código do módulo", "Módulo", "Código da rubrica", "Rubrica", "Base", "Taxa", "Valor (R$)", "Fórmula descritiva", "Referências informadas", "IDs de parâmetros"],
+    columnWidths: [22, 18, 34, 24, 42, 24, 16, 20, 72, 46, 34],
+    rows: post.modules.flatMap((module) => [
+      ...module.rubrics.map((rubric) => [
+        "Rubrica",
+        module.code,
+        module.label,
+        rubric.code,
+        rubric.label,
+        rubric.base,
+        rubric.rate ?? "",
+        rubric.value,
+        rubric.formula,
+        rubric.legalReferences.join("; "),
+        rubric.parameterIds.join("; "),
+      ]),
+      ["Total do módulo", module.code, module.label, "", "Subtotal do módulo", "", "", module.total, "", "", ""],
+    ]),
+  }));
+
   const benefits: ExportSheetModel = {
     name: "Aux. VT e VA",
     columns: ["Posto", "Função", "Tarifa VT unitária (R$)", "Viagens por dia", "VT líquido (R$)", "Vale-alimentação bruto (R$)", "Coparticipação (R$)", "Benefícios líquidos (R$)", "Trajeto informado", "Referência coletiva informada"],
@@ -190,6 +212,6 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
     disclaimer: DISCLAIMER,
     engineVersion: result.engineVersion,
     parameterSnapshotId: result.parameterSnapshotId,
-    sheets: [summary, posts, memory, benefits, inputs, parameters, warnings],
+    sheets: [summary, posts, memory, ...postSheets, benefits, inputs, parameters, warnings],
   };
 }

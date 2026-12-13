@@ -8,6 +8,7 @@ out/
 .env.*
 !.env.example
 npm-debug.log*
+debug.log
 yarn-debug.log*
 yarn-error.log*
 .DS_Store

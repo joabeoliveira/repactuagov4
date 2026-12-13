@@ -5,7 +5,7 @@ Branch: `main`
 
 ## Resumo
 
-O projeto está na **Fase 2 — Interface inicial em andamento**, com entregas parciais da Fase 3. A aplicação Next.js permite editar parâmetros, postos e insumos DEMO, calcular com o motor e consultar resumo e memória por módulo. A auditoria orientativa inclui verificações parciais e justificativas. Login e administração protegem recursos de IA; PostgreSQL local armazena contas, cotas e versões explícitas de planilhas por usuário. O isolamento por organização e a visão analítica continuam pendentes; exportação XLSX está integrada, mas ainda precisa ser validada no Excel/LibreOffice.
+O projeto está na **Fase 2 — Interface inicial em andamento**, com entregas parciais da Fase 3. A aplicação Next.js permite editar parâmetros, postos e insumos DEMO, calcular com o motor e consultar resumo e memória por módulo. A auditoria orientativa inclui verificações parciais e justificativas. Login e administração protegem recursos de IA; PostgreSQL local armazena contas, cotas e versões explícitas de planilhas por usuário. O isolamento por organização e a visão analítica continuam pendentes. O XLSX agora inclui abas individuais por posto, mas ainda precisa de validação no Excel/LibreOffice e permanece sem fórmulas.
 
 ## Legenda
 
@@ -96,7 +96,7 @@ Os passos 1 a 3 e verificações iniciais no passo 4 estão disponíveis. O usu�
 ### Aplicação
 
 - ✅ Criar aplicação Next.js + TypeScript e shell inicial.
-- 🔄 Implementar assistente de quatro passos; a auditoria do passo 4 apresenta os alertas existentes, mas não cobre todas as verificações do PRD.
+- 🔄 Implementar assistente de quatro passos; a auditoria do passo 4 agora confere campos e datas de insumos, benefícios e referências de CCT com avisos não bloqueantes, mas não cobre todas as verificações do PRD.
 - ✅ Implementar resumo financeiro em tempo real conectado a `calculate`.
 - 🔄 Perfis tributários: Lucro Presumido e Lucro Real apresentam percentuais iniciais editáveis e não homologados; os cálculos específicos de Simples Nacional e CPRB continuam pendentes.
 - ✅ Implementar criação, duplicação, edição e remoção de postos.
@@ -106,14 +106,14 @@ Os passos 1 a 3 e verificações iniciais no passo 4 estão disponíveis. O usu�
 - 🔄 Implementar modelos pré-configurados; existe apenas uma estrutura inicial demonstrativa.
 - 🔄 Cadastrar metadados de referências de CCT vinculados ao snapshot da planilha; catálogo compartilhado, conteúdo/cláusulas e homologação continuam pendentes.
 - ✅ Implementar cadastro de insumos com fonte, data, fundamento e memória de rateio.
-- 🔄 Pesquisa de insumos com IA e ajuda contextual são fluxos distintos. Nesta rodada, somente OpenAI e DeepSeek estão habilitados/previstos; Gemini permanece intencionalmente desativado. Provedores, fontes e sugestões ainda requerem validação autenticada e conferência humana; nenhuma cotação ou preço é considerado verificado.
+- 🔄 Pesquisa de insumos com IA e ajuda contextual são fluxos distintos. Somente OpenAI e DeepSeek estão habilitados/previstos; Gemini permanece intencionalmente desativado. As três rotas de IA compartilham validação estrita de Origin contra `BETTER_AUTH_URL`, coberta por teste local. Provedores, fontes e sugestões ainda requerem validação autenticada e conferência humana; nenhuma cotação ou preço é considerado verificado.
 - 🔄 Proteger consultas de IA com login por e-mail e senha, cadastro e redefinição pelo administrador e limite padrão de 30 consultas diárias por usuário, ajustável. Login e limite foram testados em PostgreSQL isolado; implantação pública e proteção de tráfego ainda exigem validação.
-- ⏳ Implementar importação de kit padrão de insumos, completar verificações do PRD e visão analítica. O XLSX inicial já está integrado à rota e à interface, mas ainda não atende a todos os requisitos de exportação do PRD.
+- ⏳ Implementar importação de kit padrão de insumos, completar verificações do PRD e visão analítica. O XLSX inclui abas individuais por posto, rubricas, bases, taxas e referências disponíveis, mas continua estático e não atende a todos os requisitos do PRD.
 
 ### Persistência e segurança
 
 - 🔄 Backend de autenticação/administração e PostgreSQL local estão implementados. Planilhas são salvas por ação explícita em snapshots versionados por proprietário; implantação com banco de produção ainda pendente.
-- 🔄 `plan_documents` e `plan_versions` guardam título e snapshot JSON completo; versões não podem ser atualizadas nem apagadas, e planilhas podem ser arquivadas logicamente. O limite do snapshot é 512 KB. O escopo é por usuário, ainda sem organização, papéis por organização ou trilha de auditoria de eventos.
+- 🔄 `plan_documents` e `plan_versions` guardam título e snapshot JSON completo; versões não podem ser atualizadas nem apagadas, e planilhas podem ser arquivadas logicamente. O limite do snapshot é 512 KB e agora há testes unitários para limites do corpo, streaming, UTF-8 e JSON malformados. O escopo é por usuário, ainda sem organização, papéis por organização ou trilha de auditoria de eventos; os testes de integração ponta a ponta com banco seguem pendentes.
 - ✅ Autenticação e autorização para consultas de IA e administração, com login, cadastro/redefinição de usuários e limite diário. A proteção não se estende à planilha DEMO.
 - ⏳ Implementar isolamento por organização e testar acesso cruzado entre organizações.
 - ✅ Implementar versionamento imutável por usuário no MVP; pendem auditoria de eventos, retenção e validação da integridade de referência à versão corrente.
@@ -121,8 +121,8 @@ Os passos 1 a 3 e verificações iniciais no passo 4 estão disponíveis. O usu�
 
 ### Exportações
 
-- 🔄 Exportação XLSX integrada à rota `POST /api/export/xlsx` e ao botão **Baixar Excel**. Gera sete abas estáticas, sem fórmulas; é um MVP parcial frente ao RF09, que ainda pede abas individuais por posto, memória explicativa e fórmulas. Validar abertura em Excel/LibreOffice.
-- ⏳ Criar abas individuais por posto.
+- 🔄 Exportação XLSX integrada à rota `POST /api/export/xlsx` e ao botão **Baixar Excel**. Inclui abas estáticas por posto com rubricas, subtotais, bases, taxas, referências e fórmulas descritivas; ainda não contém fórmulas Excel e é parcial frente ao RF09. Validar abertura em Excel/LibreOffice.
+- ✅ Criar abas individuais por posto com dados do motor.
 - ✅ Incluir planilhas auxiliares de rubricas, benefícios, insumos, parâmetros e alertas no modelo de sete abas.
 - ⏳ Implementar memória PDF/A.
 - ⏳ Validar abertura no Excel e LibreOffice.
@@ -144,11 +144,11 @@ Os passos 1 a 3 e verificações iniciais no passo 4 estão disponíveis. O usu�
 ## Próximos passos para acompanhamento
 
 - [x] **1. Revisar o fluxo e a navegação no navegador:** conferir etapas, formulários de insumos, resumo, auditoria e menu em seus estados aberto/fechado, incluindo contador, chevron e hover.
-- [ ] **2. Validar IA somente com OpenAI e DeepSeek:** fazer validação autenticada da pesquisa, da ajuda contextual, aceite e cota. Gemini está deliberadamente desabilitado nesta fase. Conferir fontes e datas manualmente; não considerar preços verificados sem checagem na fonte.
-- [ ] **3. Completar a auditoria orientativa da Fase 3:** implementadas conferências não bloqueantes sobre fonte/data dos benefícios e metadados/vigência cadastrada das CCTs; seguem pendentes as verificações do PRD e a homologação de regras legais.
-- [ ] **4. Exercitar persistência das planilhas:** testar criação, nova versão, leitura, isolamento por proprietário e arquivamento lógico; desenhar e implementar isolamento por organização e auditoria de eventos.
-- [ ] **5. Implementar modelos/kit de insumos e biblioteca de CCTs:** só incluir conteúdo com fonte, vigência, escopo e responsável pela validação definidos. A tela atual mantém apenas metadados de CCT por planilha.
-- [ ] **6. Validar Excel/PDF:** validar o XLSX gerado em Excel/LibreOffice e implementar PDF/A.
+- [ ] **2. Validar IA somente com OpenAI e DeepSeek:** a validação de Origin e seus testes locais foram concluídos; seguem pendentes as chamadas autenticadas de pesquisa e ajuda, aceite, cota e conferência manual de fontes/datas. Gemini está deliberadamente desabilitado. Chamadas reais não foram feitas nesta rodada.
+- [ ] **3. Completar a auditoria orientativa da Fase 3:** ampliadas conferências não bloqueantes para unidade/fundamento, fontes/datas de insumos e benefícios e metadados/vigência cadastrada de CCTs; seguem pendentes as demais verificações do PRD e a homologação de regras legais.
+- [ ] **4. Exercitar persistência das planilhas:** testes unitários de validação do snapshot cobrem tamanho, streaming e JSON/UTF-8 inválidos. Ainda falta exercitar criação, nova versão, leitura, isolamento por proprietário e arquivamento em banco local descartável; isolamento por organização e auditoria de eventos também pendem.
+- [ ] **5. Implementar modelos/kit de insumos e biblioteca de CCTs:** pendente obter dados com fonte, vigência, escopo e responsável pela validação. Não foram criados registros normativos fictícios; a tela atual mantém apenas metadados de CCT por planilha.
+- [ ] **6. Validar Excel/PDF:** as abas individuais por posto foram implementadas. Falta validar o XLSX em Excel/LibreOffice, completar fórmulas/memória do RF09 e implementar PDF/A.
 - [ ] **7. Implantar no EasyPanel:** configurar banco de produção, HTTPS, limites de tráfego/custos e validar logs e recuperação.
 
 Os modelos pré-configurados e a biblioteca de CCTs continuam pendentes, conforme a seção de aplicação. Até a homologação, os resultados permanecem demonstrativos.

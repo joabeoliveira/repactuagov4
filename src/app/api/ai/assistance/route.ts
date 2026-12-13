@@ -1,6 +1,7 @@
 import { assistFields, isAssistanceCategory, isAssistanceField } from "@/server/field-assistance";
 import { getAuth } from "@/server/auth";
 import { consumeQuota } from "@/server/quota";
+import { isTrustedOrigin } from "@/server/request-origin";
 
 export const runtime = "nodejs";
 export const maxDuration = 180;
@@ -15,8 +16,7 @@ function shortText(value: unknown, limit: number): value is string {
 
 export async function POST(request: Request) {
   try {
-    const configuredOrigin = process.env.BETTER_AUTH_URL;
-    if (!configuredOrigin || request.headers.get("origin") !== new URL(configuredOrigin).origin) {
+    if (!isTrustedOrigin(request.headers.get("origin"), process.env.BETTER_AUTH_URL)) {
       return Response.json({ error: "Origem não autorizada." }, { status: 403 });
     }
     const session = await getAuth().api.getSession({ headers: request.headers });

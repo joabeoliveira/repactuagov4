@@ -1,11 +1,12 @@
 import { getAuth } from "@/server/auth";
 import { database } from "@/server/quota";
+import { isTrustedOrigin } from "@/server/request-origin";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
-    if (request.headers.get("origin") !== new URL(process.env.BETTER_AUTH_URL ?? "").origin) {
+    if (!isTrustedOrigin(request.headers.get("origin"), process.env.BETTER_AUTH_URL)) {
       return Response.json({ error: "Origem não autorizada." }, { status: 403 });
     }
     const session = await getAuth().api.getSession({ headers: request.headers });
