@@ -93,7 +93,9 @@ function isCctRecord(value: unknown): value is CctLibraryRecord {
   if (!isRecord(value) || !isText(value.id, 100) || !isText(value.mediatorRegistration, 80) ||
     !isText(value.laborUnionCategory, 180) || !isText(value.employerUnion, 180) ||
     !/^[A-Z]{2}$/.test(String(value.state)) || !isIsoDate(value.validFrom) || !isIsoDate(value.validTo) ||
-    !isText(value.documentUrl, 2048) || value.status !== "PENDENTE_CONFERENCIA") return false;
+    !isText(value.documentUrl, 2048) || value.status !== "PENDENTE_CONFERENCIA" ||
+    !optional(value.territorialScope, (candidate) => isText(candidate, 1800)) ||
+    !optional(value.reviewNote, (candidate) => isText(candidate, 1000))) return false;
   const allowedStates = ["AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO"];
   if (!allowedStates.includes(String(value.state)) || value.validTo < value.validFrom) return false;
   try {

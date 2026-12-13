@@ -78,7 +78,7 @@ test("avança para o próximo provedor quando a resposta anterior não tem fonte
   process.env.OPENAI_API_KEY = "test-key";
   process.env.DEEPSEEK_API_KEY = "test-key";
   delete process.env.GEMINI_API_KEY;
-  const calls: Array<{ url: string; body: { model: string; input: string; tools: Array<{ type: string }> } }> = [];
+  const calls: Array<{ url: string; body: { model: string; input: string; tools: Array<{ type: string }>; tool_choice?: string } }> = [];
   try {
     const fetcher: typeof fetch = async (input, init) => {
       calls.push({ url: String(input), body: JSON.parse(String(init?.body)) });
@@ -90,9 +90,11 @@ test("avança para o próximo provedor quando a resposta anterior não tem fonte
     assert.equal(calls[1]?.url, "https://api.deepseek.com/responses");
     assert.equal(calls[0]?.body.tools[0]?.type, "web_search");
     assert.equal(calls[1]?.body.tools[0]?.type, "deepseek_web_search");
+    assert.equal(calls[0]?.body.tool_choice, "required");
+    assert.equal(calls[1]?.body.tool_choice, undefined);
     assert.match(calls[0]?.body.input ?? "", /sourceCitation.*\[nome da fonte\]\(URL\)/);
     assert.match(calls[0]?.body.input ?? "", /source.*exatamente igual à URL do link Markdown em sourceCitation/);
-    assert.match(calls[0]?.body.input ?? "", /anotação url_citation/);
+    assert.match(calls[0]?.body.input ?? "", /anotação formal url_citation/);
   } finally {
     for (const key of ["OPENAI_API_KEY", "DEEPSEEK_API_KEY", "GEMINI_API_KEY"]) {
       if (saved[key] === undefined) delete process.env[key]; else process.env[key] = saved[key];

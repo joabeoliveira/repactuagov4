@@ -23,6 +23,7 @@ import { PlanManager } from "./plan-manager";
 import type { PlanSnapshot } from "./plan-snapshot";
 import { CctLibraryPanel } from "./cct-library-panel";
 import type { CctLibraryRecord } from "./cct-library-panel";
+import { buildTemplateInput, PCFP_TEMPLATES } from "./template-catalog";
 
 type ActiveStep = 1 | 2 | 3 | 4;
 type BenefitReference = { source: string; date: string };
@@ -298,14 +299,21 @@ export default function Home() {
     });
   }
 
-  function resetDemo() {
-    if (!window.confirm("Restaurar o modelo inicial? Os dados preenchidos nesta sessão serão perdidos.")) return;
-    setInput(createDemoInput());
+  function applyTemplate(templateId: string) {
+    const template = PCFP_TEMPLATES.find((item) => item.id === templateId);
+    if (!template || template.status !== "DISPONIVEL") return;
+    const hasChanges = JSON.stringify(input) !== JSON.stringify(createDemoInput()) ||
+      selectedPlanId !== null || cctRecords.length > 0 || Object.keys(auditNotes).length > 0 ||
+      Object.keys(benefitReferences).length > 0 || manuallyAdjustedCoverage.size > 0;
+    if (hasChanges && !window.confirm(`Aplicar “${template.title}” substituirá os postos, insumos e alterações desta sessão. Deseja continuar?`)) return;
+    const nextInput = buildTemplateInput(templateId);
+    setInput(nextInput);
     setTaxProfileDrafts(createTaxProfileDrafts());
     setTaxFieldsVersion((current) => current + 1);
     setManuallyAdjustedCoverage(new Set());
     setAuditNotes({});
     setBenefitReferences({});
+    setCctRecords([]);
     setSelectedPlanId(null);
     setActiveStep(1);
     setExpandedModules(new Set(["M1"]));
@@ -415,14 +423,37 @@ export default function Home() {
                 <span className="draft-tag">DEMO · não homologado</span>
               </div>
 
-              <div className="template-card">
-                <div className="template-icon" aria-hidden="true">↗</div>
-                <div>
-                  <strong>Modelo inicial: limpeza · 44 horas</strong>
-                  <p>Estrutura de posto demonstrativa, sem salário, benefícios ou regras legais pré-homologados.</p>
+              <details className="parameter-editor template-library">
+                <summary>
+                  <span>
+                    <strong>Modelos de PCFP</strong>
+                    <small>6 estruturas DEMO · valores editáveis e não homologados</small>
+                  </span>
+                  <span className="summary-action">Escolher modelo</span>
+                </summary>
+                <div className="template-catalog">
+                  <p className="field-note">As estruturas seguem a organização geral do <a href="https://www.gov.br/compras/pt-br/acesso-a-informacao/legislacao/instrucoes-normativas/instrucao-normativa-no-5-de-26-de-maio-de-2017-atualizada" target="_blank" rel="noreferrer">Anexo VII-D da IN SEGES nº 5/2017</a>. Cargos e kits são pontos de partida demonstrativos. Salários, benefícios, adicionais e preços começam zerados; complete e confira as fontes atuais antes de calcular.</p>
+                  <div className="template-grid">
+                    {PCFP_TEMPLATES.map((template) => (
+                      <article className="template-option" key={template.id}>
+                        <div className="template-option-heading">
+                          <div>
+                            <h3>{template.title}</h3>
+                            <span className={template.status === "DISPONIVEL" ? "audit-badge audit-info" : "audit-badge audit-attention"}>
+                              {template.status === "DISPONIVEL" ? "Com DEMO" : "Em desenvolvimento"}
+                            </span>
+                          </div>
+                        </div>
+                        <p>{template.description}</p>
+                        {template.status === "DISPONIVEL" ? (
+                          <button className="button button-quiet" type="button" onClick={() => applyTemplate(template.id)}>Aplicar estrutura</button>
+                        ) : <button className="button button-quiet" type="button" disabled>Motor Sem DEMO pendente</button>}
+                      </article>
+                    ))}
+                  </div>
+                  <p className="field-note">A seleção substitui os postos e insumos atuais após confirmação. Nenhum valor de CCT, salário ou pesquisa de mercado é importado.</p>
                 </div>
-                <button className="button button-quiet" type="button" onClick={resetDemo}>Restaurar</button>
-              </div>
+              </details>
 
               <fieldset className="form-section">
                 <legend>Dados do contrato</legend>

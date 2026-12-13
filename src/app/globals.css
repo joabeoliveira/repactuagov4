@@ -461,44 +461,20 @@ button.sidebar-link-disabled:disabled { opacity: 1; }
   white-space: nowrap;
 }
 
-.template-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 20px;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--blue-soft);
-}
-
-.template-icon {
-  width: 34px;
-  height: 34px;
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius-control);
-  background: var(--blue-pale);
-  color: var(--blue-dark);
-  font-weight: 800;
-}
-
-.template-card > div:nth-child(2) {
-  min-width: 0;
-  flex: 1;
-}
-
-.template-card strong {
-  color: var(--navy);
-  font-size: 13px;
-}
-
-.template-card p {
-  margin: 3px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-}
+.template-library { margin-bottom: 18px; }
+.template-catalog { padding: 0 0 16px; }
+.template-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.template-option, .cct-candidate-card { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); }
+.template-option-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.template-option h3, .cct-candidate-card h3 { margin: 0 0 7px; color: var(--ink); font-size: 14px; }
+.template-option p, .cct-candidate-card p { margin: 8px 0 12px; color: var(--muted); font-size: 12px; }
+.template-option .button { margin-top: 4px; }
+.cct-candidate-list { display: grid; gap: 12px; margin: 18px 0 24px; }
+.cct-candidate-card .panel-heading { align-items: flex-start; }
+.cct-candidate-card .panel-heading p { margin-bottom: 0; }
+.cct-candidate-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+.cct-candidate-actions a { font-size: 12px; font-weight: 600; }
+.cct-candidate-card .audit-badge { flex: 0 0 auto; }
 
 .button {
   min-height: 40px;
@@ -1474,24 +1450,13 @@ button.sidebar-link-disabled:disabled { opacity: 1; }
     font-size: 12px;
   }
 
-  .template-card {
-    align-items: flex-start;
-    flex-wrap: wrap;
-  }
-
-  .template-card > div:nth-child(2) {
-    flex-basis: calc(100% - 48px);
-  }
-
-  .template-card > .button {
-    margin-left: 46px;
-  }
-
   .form-grid,
   .tax-fields,
   .parameter-grid {
     grid-template-columns: 1fr;
   }
+
+  .template-grid { grid-template-columns: 1fr; }
 
   .stepper {
     padding: 12px;

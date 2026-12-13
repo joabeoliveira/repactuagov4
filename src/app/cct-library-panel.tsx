@@ -12,6 +12,8 @@ export type CctLibraryRecord = {
   validTo: string;
   documentUrl: string;
   status: "PENDENTE_CONFERENCIA";
+  territorialScope?: string;
+  reviewNote?: string;
 };
 
 type CctDraft = Omit<CctLibraryRecord, "id" | "status">;
@@ -31,7 +33,37 @@ const emptyDraft: CctDraft = {
   validFrom: "",
   validTo: "",
   documentUrl: "",
+  territorialScope: "",
 };
+
+export const CCT_CANDIDATES: CctLibraryRecord[] = [
+  {
+    id: "mte-ba000020-2025",
+    mediatorRegistration: "BA000020/2025",
+    laborUnionCategory: "SINDICATO DOS TRAB. NAS EMP, NOS SERV. LIMPEZA PUB TERC PART FEIRA DE SANTANA E REGIAO",
+    employerUnion: "SINDICATO DAS EMPRESAS DE SERVICOS E LIMPEZA AMBIENTAL DO ESTADO DA BAHIA - SEAC/BA",
+    state: "BA",
+    validFrom: "2025-01-01",
+    validTo: "2026-12-31",
+    documentUrl: "https://mediador.trabalho.gov.br/sistemas/mediador/Resumo/ResumoVisualizar?NrSolicitacao=MR001396%2F2025",
+    territorialScope: "Amélia Rodrigues, Anguera, Conceição da Feira, Conceição do Jacuípe, Coração de Maria, Feira de Santana, Ipecaetá, Ipirá, Irará, Riachão do Jacuípe, Santa Bárbara, Santanópolis, Santo Estêvão, São Gonçalo dos Campos, Serra Preta, Serrinha e Tanquinho (BA).",
+    reviewNote: "Candidata localizada no Mediador. Confira se há termo aditivo e se município, atividade e enquadramento sindical correspondem ao contrato.",
+    status: "PENDENTE_CONFERENCIA",
+  },
+  {
+    id: "mte-to000012-2026",
+    mediatorRegistration: "TO000012/2026",
+    laborUnionCategory: "SINTECAP/TO — Sindicato dos Trabalhadores em Empresas de Asseio, Conservação Ambiental e Pública do Estado do Tocantins",
+    employerUnion: "SEAC-TO — denominação completa a confirmar no extrato oficial",
+    state: "TO",
+    validFrom: "2026-01-01",
+    validTo: "2027-12-31",
+    documentUrl: "https://mediador.trabalho.gov.br/sistemas/mediador/Resumo/ResumoVisualizar?nrSolicitacao=MR002367%2F2026",
+    territorialScope: "Abrangência territorial indicada no extrato: Tocantins (TO). A categoria e o enquadramento para o contrato devem ser conferidos.",
+    reviewNote: "Candidata localizada no Mediador. O nome completo da entidade patronal deve ser conferido diretamente no extrato; verifique aditivos e enquadramento.",
+    status: "PENDENTE_CONFERENCIA",
+  },
+];
 
 function parseDocumentUrl(value: string): URL | null {
   try {
@@ -110,6 +142,14 @@ export function CctLibraryPanel({ records, onChange }: Props) {
     setError("");
   }
 
+  function addCandidate(candidate: CctLibraryRecord) {
+    if (records.some((record) => record.mediatorRegistration === candidate.mediatorRegistration)) return;
+    const id = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    onChange([...records, { ...candidate, id }]);
+    setMessage(`${candidate.mediatorRegistration} adicionada como referência candidata, pendente de conferência.`);
+    setError("");
+  }
+
   return (
     <section className="panel" aria-labelledby="cct-library-title">
       <div className="panel-heading">
@@ -120,10 +160,35 @@ export function CctLibraryPanel({ records, onChange }: Props) {
         <span className="draft-tag">Rascunho · não homologado</span>
       </div>
       <p className="section-lead">
-        Registre os dados de identificação, vigência e documento da convenção. O cadastro não valida a fonte,
-        não analisa cláusulas e não altera os benefícios ou cálculos da planilha.
+        Selecione uma referência encontrada no Mediador ou cadastre outra. O sistema não interpreta cláusulas
+        nem altera benefícios ou cálculos com base na convenção.
       </p>
-      <p className="field-note">As referências pertencem a esta planilha. Sem salvar a planilha, elas ficam apenas nesta sessão. O cadastro não verifica autenticidade, vigência ou conteúdo.</p>
+      <p className="field-note">As referências pertencem a esta planilha. Salve uma versão para guardá-las. Confira autenticidade, vigência, aditivos, categoria e abrangência antes de usar.</p>
+
+      <div className="cct-candidate-list" aria-label="CCTs candidatas localizadas no Mediador">
+        {CCT_CANDIDATES.map((candidate) => {
+          const added = records.some((record) => record.mediatorRegistration === candidate.mediatorRegistration);
+          return (
+            <article className="cct-candidate-card" key={candidate.id}>
+              <div className="panel-heading">
+                <div>
+                  <h3>{candidate.mediatorRegistration} · {candidate.state}</h3>
+                  <p className="field-note">Vigência indicada no extrato: {formatDate(candidate.validFrom)} a {formatDate(candidate.validTo)}</p>
+                </div>
+                <span className="audit-badge audit-attention">Candidata</span>
+              </div>
+              <p>{candidate.territorialScope}</p>
+              <p className="field-note">{candidate.reviewNote}</p>
+              <div className="cct-candidate-actions">
+                <a href={candidate.documentUrl} target="_blank" rel="noreferrer">Consultar extrato no Mediador</a>
+                <button className="button button-quiet" type="button" disabled={added} onClick={() => addCandidate(candidate)}>
+                  {added ? "Já está nesta planilha" : "Adicionar à planilha"}
+                </button>
+              </div>
+            </article>
+          );
+        })}
+      </div>
 
       <form className="admin-content" onSubmit={submit}>
         <div className="form-grid">
@@ -160,6 +225,11 @@ export function CctLibraryPanel({ records, onChange }: Props) {
           <input required type="url" inputMode="url" maxLength={2048} value={draft.documentUrl} onChange={(event) => updateDraft("documentUrl", event.target.value)} aria-describedby="cct-source-hint" />
           <small id="cct-source-hint" className="field-hint">A URL é registrada para consulta. O sistema ainda não confirma autenticidade nem conteúdo.</small>
         </label>
+        <label className="field">
+          <span>Abrangência territorial informada no documento</span>
+          <textarea rows={3} maxLength={1800} value={draft.territorialScope ?? ""} onChange={(event) => updateDraft("territorialScope", event.target.value)} />
+          <small className="field-hint">Registre municípios e UF para apoiar a conferência do enquadramento. Este texto não é validado pelo sistema.</small>
+        </label>
         {error && <p className="field-error" role="alert">{error}</p>}
         {message && <p className="field-note" role="status">{message}</p>}
         <button className="button button-primary" type="submit">Adicionar referência</button>
@@ -184,6 +254,8 @@ export function CctLibraryPanel({ records, onChange }: Props) {
                 </div>
                 <p><strong>Categoria/sindicato laboral:</strong> {record.laborUnionCategory}</p>
                 <p><strong>Sindicato patronal:</strong> {record.employerUnion}</p>
+                {record.territorialScope && <p><strong>Abrangência informada:</strong> {record.territorialScope}</p>}
+                {record.reviewNote && <p className="field-note">{record.reviewNote}</p>}
                 <p><a href={record.documentUrl} target="_blank" rel="noreferrer">Abrir documento de referência</a></p>
                 <button className="button button-quiet" type="button" onClick={() => remove(record)}>Remover da sessão</button>
               </article>
