@@ -681,6 +681,8 @@ export default function Home() {
                 return next;
               })}
               onGoToStep={setActiveStep}
+              benefitReferences={benefitReferences}
+              cctRecords={cctRecords}
             />
           )}
 

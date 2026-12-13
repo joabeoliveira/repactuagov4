@@ -2,6 +2,7 @@
 
 import type { CalculationInput, CalculationResult, Warning } from "@/engine/types";
 import { Decimal } from "@/engine/decimal";
+import type { CctLibraryRecord } from "./cct-library-panel";
 
 export type AuditNote = { warning: Warning; text: string; scenario: string };
 export type AuditNotes = Record<string, AuditNote>;
@@ -12,6 +13,8 @@ type Props = {
   notes: AuditNotes;
   onNoteChange: (key: string, note: AuditNote | null) => void;
   onGoToStep: (step: 1 | 2 | 3) => void;
+  benefitReferences?: Record<string, { source: string; date: string }>;
+  cctRecords?: CctLibraryRecord[];
 };
 
 type FillingCheck = { id: string; title: string; detail: string; step: 1 | 2 | 3 };
@@ -28,7 +31,7 @@ function isIsoDate(value: string): boolean {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-function fillingChecks(input: CalculationInput): FillingCheck[] {
+function fillingChecks(input: CalculationInput, benefitReferences: NonNullable<Props["benefitReferences"]>, cctRecords: CctLibraryRecord[]): FillingCheck[] {
   const checks: FillingCheck[] = [];
   const items = [
     ...input.globalInputs.map((item, index) => ({ item, postId: undefined as string | undefined, itemIndex: `global:${index}` })),
@@ -83,6 +86,55 @@ function fillingChecks(input: CalculationInput): FillingCheck[] {
         step: 3,
       });
     }
+    for (const [kind, label, amount] of [
+      ["transport", "vale-transporte", benefits.transportFare],
+      ["food", "vale-alimentação", benefits.foodAllowance],
+    ] as const) {
+      const reference = benefitReferences[`${post.id}:${kind}`];
+      if (isPositive(amount) && !reference?.source?.trim()) {
+        checks.push({
+          id: `benefit-source:${kind}:${post.id}`,
+          title: `Fonte do ${label} não informada · ${post.code}`,
+          detail: "Registre o documento ou a fonte consultada para este valor. O sistema não confirma a autenticidade nem a vigência da referência.",
+          step: 3,
+        });
+      } else if (isPositive(amount) && reference?.source?.trim() && !reference.date) {
+        checks.push({
+          id: `benefit-date:${kind}:${post.id}`,
+          title: `Data de consulta da fonte do ${label} não informada · ${post.code}`,
+          detail: "Registre quando a referência foi consultada. Esta data documenta a conferência e não valida o conteúdo da fonte.",
+          step: 3,
+        });
+      } else if (isPositive(amount) && reference?.date && !isIsoDate(reference.date)) {
+        checks.push({
+          id: `benefit-date-invalid:${kind}:${post.id}`,
+          title: `Data de consulta inválida para o ${label} · ${post.code}`,
+          detail: "Confira a data registrada no campo de referência.",
+          step: 3,
+        });
+      }
+    }
+  }
+
+  for (const record of cctRecords) {
+    const identifier = record.mediatorRegistration || record.id;
+    if (record.status === "PENDENTE_CONFERENCIA") {
+      checks.push({
+        id: `cct-pending:${record.id}`,
+        title: `Referência de CCT aguarda conferência · ${identifier}`,
+        detail: "Confira o documento, o registro, a categoria e a vigência na fonte oficial. O cadastro contém metadados e não representa validação ou homologação da CCT.",
+        step: 1,
+      });
+    }
+    if (isIsoDate(record.validFrom) && isIsoDate(record.validTo) && isIsoDate(input.referenceDate)
+      && (input.referenceDate < record.validFrom || input.referenceDate > record.validTo)) {
+      checks.push({
+        id: `cct-date:${record.id}`,
+        title: `Data de referência fora da vigência cadastrada da CCT · ${identifier}`,
+        detail: "Compare as datas registradas com o documento original. Esta verificação compara metadados e não identifica qual CCT se aplica ao posto.",
+        step: 1,
+      });
+    }
   }
 
   return checks;
@@ -99,7 +151,7 @@ function warningStep(warning: Warning): 1 | 2 | 3 | undefined {
   return undefined;
 }
 
-export function AuditPanel({ input, result, notes, onNoteChange, onGoToStep }: Props) {
+export function AuditPanel({ input, result, notes, onNoteChange, onGoToStep, benefitReferences = {}, cctRecords = [] }: Props) {
   const grouped = new Map<string, { warning: Warning; count: number }>();
   for (const warning of result.warnings) {
     const key = warningKey(warning);
@@ -108,7 +160,7 @@ export function AuditPanel({ input, result, notes, onNoteChange, onGoToStep }: P
   }
   const scenario = JSON.stringify(input);
   const inactiveNotes = Object.entries(notes).filter(([key, note]) => note.text.trim() && !grouped.has(key));
-  const checks = fillingChecks(input);
+  const checks = fillingChecks(input, benefitReferences, cctRecords);
 
   return (
     <section className="panel">
@@ -231,7 +283,7 @@ export function AuditPanel({ input, result, notes, onNoteChange, onGoToStep }: P
       )}
       <div className="panel-actions">
         <button className="button button-secondary" type="button" onClick={() => onGoToStep(3)}>← Voltar aos insumos</button>
-        <span className="autosave-note">Exportação e visão analítica ainda não disponíveis.</span>
+        <span className="autosave-note">Exportação XLSX inicial disponível no resumo; PDF/A e visão analítica pendentes.</span>
       </div>
     </section>
   );

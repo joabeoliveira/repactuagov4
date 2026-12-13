@@ -145,7 +145,7 @@ Os passos 1 a 3 e verificações iniciais no passo 4 estão disponíveis. O usu�
 
 - [x] **1. Revisar o fluxo e a navegação no navegador:** conferir etapas, formulários de insumos, resumo, auditoria e menu em seus estados aberto/fechado, incluindo contador, chevron e hover.
 - [ ] **2. Validar IA somente com OpenAI e DeepSeek:** fazer validação autenticada da pesquisa, da ajuda contextual, aceite e cota. Gemini está deliberadamente desabilitado nesta fase. Conferir fontes e datas manualmente; não considerar preços verificados sem checagem na fonte.
-- [ ] **3. Completar a auditoria orientativa da Fase 3:** implementar conferências priorizadas no PRD sobre os dados disponíveis, sem bloquear edição; homologar regras legais antes de apresentá-las como aprovadas.
+- [ ] **3. Completar a auditoria orientativa da Fase 3:** implementadas conferências não bloqueantes sobre fonte/data dos benefícios e metadados/vigência cadastrada das CCTs; seguem pendentes as verificações do PRD e a homologação de regras legais.
 - [ ] **4. Exercitar persistência das planilhas:** testar criação, nova versão, leitura, isolamento por proprietário e arquivamento lógico; desenhar e implementar isolamento por organização e auditoria de eventos.
 - [ ] **5. Implementar modelos/kit de insumos e biblioteca de CCTs:** só incluir conteúdo com fonte, vigência, escopo e responsável pela validação definidos. A tela atual mantém apenas metadados de CCT por planilha.
 - [ ] **6. Validar Excel/PDF:** validar o XLSX gerado em Excel/LibreOffice e implementar PDF/A.
