@@ -10,6 +10,9 @@ test("oferece candidatas do Mediador como pendentes, com vigência e fonte regis
   assert.ok(CCT_CANDIDATES.every((record) => record.status === "PENDENTE_CONFERENCIA" && record.documentUrl.startsWith("https://mediador.trabalho.gov.br/")));
   assert.equal(CCT_CANDIDATES.find((record) => record.state === "BA")?.validTo, "2026-12-31");
   assert.equal(CCT_CANDIDATES.find((record) => record.state === "TO")?.validTo, "2027-12-31");
+  assert.equal(CCT_CANDIDATES.find((record) => record.state === "TO")?.employerUnion, "SINDICATO DAS EMPRESAS DE ASSEIO, CONSERVAÇÃO, LIMPEZA URBANA E TERCEIRIZAÇÃO DE MÃO-DE-OBRA DO ESTADO DO TOCANTINS - SEAC-TO");
+  assert.match(CCT_CANDIDATES.find((record) => record.state === "TO")?.reviewNote ?? "", /exceto limpeza pública e urbana/);
+  assert.match(CCT_CANDIDATES.find((record) => record.state === "BA")?.reviewNote ?? "", /Vigência até 31\/12\/2026/);
 });
 
 test("preserva escopo e alerta de conferência das CCTs no snapshot", () => {

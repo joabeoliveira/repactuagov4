@@ -55,6 +55,14 @@ As consultas são enviadas ao provedor externo: não inclua dados pessoais, sigi
 
 Itens pesquisados são adicionados apenas mediante seleção. Quantidade, vida útil, alocação e fonte devem ser revisadas; a data informada pela fonte é armazenada separadamente da data em que a pessoa conferiu a referência. O limite padrão é de 30 consultas diárias por usuário, no horário de São Paulo; o administrador pode alterá-lo em **Configurações → Usuários e limites**. Cada solicitação válida consome uma consulta mesmo se os provedores falharem, e uma solicitação pode acionar mais de um provedor. Configure também limites de gastos em cada provedor.
 
+Em 13/12/2026, a chamada dentro do sandbox falhou com `EACCES`. Em uma repetição controlada, a OpenAI respondeu, mas sem sugestões com citações formais; a DeepSeek expirou após 90 segundos. Nenhum preço foi retornado. Os testes locais aprovam apenas o tratamento de respostas simuladas e não comprovam resultados reais.
+
+As CCTs BA000020/2025 e TO000012/2026 são candidatas pendentes. O extrato BA000020/2025 não lista aditivo vinculado e termina em 31/12/2026; confira o instrumento sucessor para contratos em 2027 e confirme o município. A TO000012/2026 (vigente até 31/12/2027) cobre limpeza ambiental, exceto limpeza pública/urbana; para estas atividades há instrumento distinto, TO000036/2026 (MR012418/2026). Confirme o enquadramento da atividade antes de usar. Nenhuma cláusula ou valor dessas referências alimenta automaticamente os cálculos.
+
+### Validação local em 13/12/2026
+
+`npm.cmd run typecheck`, `npm.cmd test` (38 testes) e `npm.cmd run build` passaram. Os 2 testes de integração também passaram em `planilhagov_codex_test_20261213`, banco local isolado; o banco `planilhagov` não foi alterado. A planilha de demonstração em [`artifacts/planilhagov-demo-2026-12-13.xlsx`](artifacts/planilhagov-demo-2026-12-13.xlsx) foi aberta no LibreOffice em container e convertida em PDF: as 8 abas foram renderizadas e conferidas visualmente. A página de rubricas fica densa e com fonte pequena na impressão paisagem; Excel não foi validado. Na pesquisa real, a OpenAI respondeu sem citações formais e a DeepSeek expirou após 90 segundos; nenhum preço foi obtido.
+
 ## Auditoria orientativa
 
 O Passo 4 apresenta alertas emitidos pelo motor e verificações adicionais de preenchimento; permite registrar justificativas opcionais durante a sessão. Mensagens idênticas são agrupadas; se o cenário mudar, as justificativas devem ser revisadas. Justificativas de alertas ausentes do resultado atual permanecem disponíveis para consulta até o reinício ou fechamento da sessão; elas entram no banco quando o usuário salva explicitamente uma versão.

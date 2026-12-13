@@ -3,9 +3,17 @@
 Última atualização: 2026-12-13
 Branch: `main`
 
+## Validação desta rodada (13/12/2026)
+
+- ✅ `npm.cmd run typecheck`, `npm.cmd test` (38 testes) e `npm.cmd run build` concluíram com sucesso em Node 26.13.1/npm 11.4.1. A falta de memória descrita anteriormente não se reproduziu; os comandos foram executados separadamente, sem encerrar processos Node alheios.
+- ✅ Os extratos BA000020/2025 e TO000012/2026 foram conferidos no Mediador. A BA lista os 17 municípios cadastrados, não mostra aditivo vinculado e termina em 31/12/2026; é necessário conferir o sucessor para 2027. A TO000012/2026 vai até 31/12/2027 e cobre limpeza ambiental, exceto limpeza pública/urbana; para estas há instrumento distinto TO000036/2026 (MR012418/2026). O nome patronal foi completado com base no CNPJ 08.573.975/0001-10. As referências permanecem pendentes de enquadramento e não importam cláusulas nem valores.
+- ⚠️ A pesquisa real foi tentada sem exibir credenciais. No sandbox, as conexões falharam com `EACCES`. Em uma chamada controlada com acesso ampliado, OpenAI respondeu sem sugestões/citações formais (zero citações) e o fallback DeepSeek expirou em 90 segundos. Nenhum preço foi apresentado; verificar com o provedor/configuração em ambiente de execução autorizado. A documentação atual confirma que o formato da API usado é suportado.
+- ✅ LibreOffice abriu o XLSX em container Docker local (sem pull, rede desativada e arquivo montado como somente leitura) e gerou PDF de 8 páginas para as 8 abas. A inspeção visual confirmou azul institucional, aviso demonstrativo, zeros e conteúdo esperado. Na impressão paisagem, a página de rubricas fica densa e com fonte pequena; Excel não foi validado.
+- ✅ PostgreSQL local acessível. Foi criado o banco isolado `planilhagov_codex_test_20261213`, sem tocar em `planilhagov`; preparação de autenticação e os 2 testes de integração passaram.
+
 ## Resumo
 
-O projeto está na **Fase 2 — Interface inicial em andamento**, com entregas parciais da Fase 3. A aplicação Next.js permite editar parâmetros, postos e insumos DEMO, calcular com o motor e consultar resumo e memória por módulo. A auditoria orientativa inclui verificações parciais e justificativas. Login e administração protegem recursos de IA; PostgreSQL local armazena contas, cotas e versões explícitas de planilhas por usuário. O isolamento por organização e a visão analítica continuam pendentes. O XLSX tem abas individuais por posto e estilo com as cores institucionais; passou por validação estrutural OOXML, mas não pôde ser aberto em Excel/LibreOffice neste ambiente e permanece sem fórmulas.
+O projeto está na **Fase 2 — Interface inicial em andamento**, com entregas parciais da Fase 3. A aplicação Next.js permite editar parâmetros, postos e insumos DEMO, calcular com o motor e consultar resumo e memória por módulo. A auditoria orientativa inclui verificações parciais e justificativas. Login e administração protegem recursos de IA; PostgreSQL local armazena contas, cotas e versões explícitas de planilhas por usuário. O isolamento por organização e a visão analítica continuam pendentes. O XLSX tem abas individuais por posto e estilo institucional, foi aberto no LibreOffice em container, mas permanece estático e sem fórmulas.
 
 ## Legenda
 
@@ -106,7 +114,7 @@ Os passos 1 a 3 e verificações iniciais no passo 4 estão disponíveis. O usu�
 - 🔄 Implementar modelos pré-configurados; existe apenas uma estrutura inicial demonstrativa.
 - 🔄 Cadastrar metadados de referências de CCT vinculados ao snapshot da planilha; catálogo compartilhado, conteúdo/cláusulas e homologação continuam pendentes.
 - ✅ Implementar cadastro de insumos com fonte, data, fundamento e memória de rateio.
-- 🔄 Pesquisa de insumos com IA e ajuda contextual são fluxos distintos. Somente OpenAI e DeepSeek estão habilitados/previstos; Gemini permanece intencionalmente desativado. As três rotas de IA compartilham validação estrita de Origin contra `BETTER_AUTH_URL`. Ajuda contextual autenticada foi exercitada com ambos os provedores; pesquisa ainda requer validação de citações, aceite e conferência humana. Nenhuma cotação ou preço é considerado verificado.
+- 🔄 Pesquisa de insumos com IA e ajuda contextual são fluxos distintos. Somente OpenAI e DeepSeek estão habilitados/previstos; Gemini permanece intencionalmente desativado. As três rotas de IA compartilham validação estrita de Origin contra `BETTER_AUTH_URL`. Ajuda contextual autenticada foi exercitada com ambos os provedores; nesta rodada, uma pesquisa real da OpenAI retornou sem citações formais e o fallback DeepSeek expirou após 90 segundos. A pesquisa com citação, aceite e conferência humana continua pendente. Nenhuma cotação ou preço é considerado verificado.
 - 🔄 Proteger consultas de IA com login por e-mail e senha, cadastro e redefinição pelo administrador e limite padrão de 30 consultas diárias por usuário, ajustável. Login e limite foram testados em PostgreSQL isolado; implantação pública e proteção de tráfego ainda exigem validação.
 - ⏳ Implementar importação de kit padrão de insumos, completar verificações do PRD e visão analítica. O XLSX inclui abas individuais por posto, rubricas, bases, taxas e referências disponíveis, mas continua estático e não atende a todos os requisitos do PRD.
 
@@ -125,7 +133,7 @@ Os passos 1 a 3 e verificações iniciais no passo 4 estão disponíveis. O usu�
 - ✅ Criar abas individuais por posto com dados do motor.
 - ✅ Incluir planilhas auxiliares de rubricas, benefícios, insumos, parâmetros e alertas, além de abas individuais por posto.
 - ⏳ Implementar memória PDF/A.
-- 🔄 Validar abertura no Excel e LibreOffice; nenhum dos dois está instalado/disponível para automação neste ambiente.
+- ✅ Abrir e inspecionar no LibreOffice em container; conversão em PDF confirma 8 abas/páginas e conteúdo esperado. ⏳ Validar abertura no Excel. A impressão paisagem da página de rubricas tem fonte pequena e pede ajuste posterior de layout.
 
 ### Implantação
 
