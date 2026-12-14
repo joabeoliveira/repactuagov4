@@ -1,12 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { calculate, Decimal, projectRenewal } from "../../dist/src/engine/index.js";
+import { calculate, Decimal, projectRenewal, simulateTaxTransition } from "../../dist/src/engine/index.js";
 import type {
   CalculationInput,
   PostInput,
   ReplacementInput,
   TaxProfile,
+  TaxTransitionOptions,
 } from "@/engine/types";
 import { createDemoInput, parameterLabels } from "./demo-input";
 import { InputsEditor } from "./inputs-editor";
@@ -122,11 +123,29 @@ export default function Home() {
   const [cctRecords, setCctRecords] = useState<CctLibraryRecord[]>([]);
   const [exportingXlsx, setExportingXlsx] = useState(false);
   const [exportError, setExportError] = useState("");
+  const [taxTransitionOptions, setTaxTransitionOptions] = useState<TaxTransitionOptions>({
+    enabled: false,
+    targetRate: "0.063",
+    includeInIssBase: false,
+    creditableInputShare: "0",
+    effectiveCreditRate: "0",
+    hybridRegime: false,
+    hybridRetainedTaxRate: "0",
+  });
   const result = useMemo(() => calculate(input), [input]);
   const renewalProjection = useMemo(
     () => result.status === "INVALID" ? undefined : projectRenewal(input, { year: 2 }, result),
     [input, result],
   );
+  const taxTransitionState = useMemo(() => {
+    if (taxTransitionOptions.enabled !== true || result.status === "INVALID") return { projection: undefined, error: undefined };
+    try {
+      return { projection: simulateTaxTransition(input, { ...taxTransitionOptions, currentRegime: input.taxProfile.type }, result), error: undefined };
+    } catch {
+      return { projection: undefined, error: "Confira os percentuais tributários: a combinação informada não permite projetar este cenário." };
+    }
+  }, [input, result, taxTransitionOptions]);
+  const taxTransitionProjection = taxTransitionState.projection;
   const contractResult = result.contracts[0];
   const monthlyTotal = contractResult?.totalMonthly ?? "0";
   const globalTotal = new Decimal(monthlyTotal).times(input.contract.durationMonths).toFixed(2);
@@ -351,7 +370,12 @@ export default function Home() {
       const response = await fetch("/api/export/xlsx", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ snapshot: planSnapshot }),
+        body: JSON.stringify({
+          snapshot: planSnapshot,
+          ...(taxTransitionOptions.enabled && taxTransitionProjection ? {
+            adjustments: { taxTransition: { ...taxTransitionOptions, currentRegime: input.taxProfile.type } },
+          } : {}),
+        }),
       });
       if (!response.ok) {
         const payload: unknown = await response.json().catch(() => null);
@@ -703,6 +727,10 @@ export default function Home() {
               onBack={() => setActiveStep(2)}
               onNext={() => setActiveStep(4)}
               formatCurrency={formatCurrency}
+              taxTransitionOptions={taxTransitionOptions}
+              taxTransitionProjection={taxTransitionProjection}
+              taxTransitionError={taxTransitionState.error}
+              onTaxTransitionOptionsChange={(patch) => setTaxTransitionOptions((current) => ({ ...current, ...patch }))}
             />
           ) : (
             <AuditPanel
@@ -719,6 +747,7 @@ export default function Home() {
               benefitReferences={benefitReferences}
               cctRecords={cctRecords}
               renewalProjection={renewalProjection}
+              taxTransitionProjection={taxTransitionProjection}
             />
           )}
 

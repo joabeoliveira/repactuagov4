@@ -1,5 +1,5 @@
 import { Decimal } from "./decimal.js";
-import type { CalculationInput, InputItem, ValidationError, Warning } from "./types.js";
+import type { CalculationInput, InputItem, TaxTransitionOptions, ValidationError, Warning } from "./types.js";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -56,6 +56,54 @@ export function auditInput(input: CalculationInput): Warning[] {
         justification: "O motor aplica somente os tributos compatíveis com o perfil tributário no Módulo 6.",
       });
     }
+  }
+  return warnings;
+}
+
+/** Non-blocking findings for an estimated CBS/IBS transition scenario. */
+export function auditTaxTransition(input: CalculationInput, options: TaxTransitionOptions): Warning[] {
+  const regime = options.currentRegime ?? input.taxProfile.type;
+  const hybrid = regime === "SIMPLES_ANEXO_IV" && options.hybridRegime === true;
+  const eligibleShare = new Decimal(options.creditableInputShare ?? 0);
+  const effectiveCreditRate = new Decimal(options.effectiveCreditRate ?? 0);
+  const warnings: Warning[] = [];
+
+  if (regime === "SIMPLES_ANEXO_IV" && !hybrid) {
+    warnings.push({
+      code: "TAX_TRANSITION_SIMPLES_NO_LOAD_CHANGE",
+      severity: "INFO",
+      message: "No cenário Simples Nacional sem opção híbrida, esta simulação mantém a carga calculada pelo perfil atual; confira a apuração e o período aplicáveis.",
+      justification: "A inclusão de CBS/IBS no regime simplificado não implica, por si só, alteração automática do preço ou direito a reequilíbrio.",
+    });
+  }
+  if (hybrid) {
+    warnings.push({
+      code: "TAX_TRANSITION_HYBRID_VOLUNTARY_OPTION",
+      severity: "WARNING",
+      message: "A opção voluntária pelo Simples híbrido altera a forma de apuração de CBS/IBS. A variação decorrente exclusivamente dessa escolha empresarial não deve gerar reequilíbrio automático em desfavor da Administração.",
+      justification: "A simulação é orientativa. Considere o contrato, a carga efetiva comprovada e o entendimento do Acórdão TCU 3.290/2026-Plenário.",
+    });
+    if (new Decimal(options.hybridRetainedTaxRate ?? 0).isZero()) {
+      warnings.push({
+        code: "TAX_TRANSITION_HYBRID_RETAINED_LOAD_UNSPECIFIED",
+        severity: "WARNING",
+        message: "Informe ou confira a carga efetiva dos demais tributos do Simples mantidos no cenário híbrido; o padrão zero é apenas uma premissa orientativa.",
+      });
+    }
+  }
+
+  warnings.push({
+    code: "TAX_TRANSITION_EFFECTIVE_LOAD_REQUIRES_EVIDENCE",
+    severity: "WARNING",
+    message: "Confira a carga tributária efetiva antes de usar a variação simulada; alíquotas nominais e estimativas não substituem documentos fiscais e apuração do contratado.",
+  });
+  if (eligibleShare.gt(0) || effectiveCreditRate.gt(0)) {
+    warnings.push({
+      code: "TAX_TRANSITION_INPUT_CREDITS_REQUIRE_EVIDENCE",
+      severity: "WARNING",
+      message: "Créditos de insumos foram estimados pelos percentuais informados. Confirme elegibilidade, documentação fiscal idônea e extinção do débito antes de considerar o crédito.",
+      justification: "A simulação não classifica itens nem reconhece créditos tributários automaticamente.",
+    });
   }
   return warnings;
 }

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildExportWorkbookModel } from "../src/server/export-model";
-import { calculate, calculateLinkedAccount, calculateRepactuation, projectRenewal } from "../src/engine/index";
+import { calculate, calculateLinkedAccount, calculateRepactuation, projectRenewal, simulateTaxTransition } from "../src/engine/index";
 import { createDemoInput } from "../src/app/demo-input";
 
 test("exportação detalha módulos e rubricas em uma aba para cada posto", () => {
@@ -29,13 +29,16 @@ test("exporta regimes e memórias auxiliares de renovação, conta vinculada e r
   const renewal = projectRenewal(input, { year: 2 }, result);
   const linkedAccount = calculateLinkedAccount(input, result);
   const repactuation = calculateRepactuation(input, { newSalaryBaseByPost: { [input.posts[0]!.id]: "1100" }, inputIndex: "0.05", retroactiveMonths: 2 }, result);
-  const model = buildExportWorkbookModel(input, result, { renewal, linkedAccount, repactuation });
+  const taxTransition = simulateTaxTransition(input, { creditableInputShare: "0.4", effectiveCreditRate: "0.25" }, result);
+  const model = buildExportWorkbookModel(input, result, { renewal, linkedAccount, repactuation, taxTransition });
   const sheets = model.sheets.map((sheet) => sheet.name);
   assert.ok(sheets.includes("Renovação Ano 2"));
   assert.ok(sheets.includes("Conta Vinculada"));
   assert.ok(sheets.includes("Repactuação"));
+  assert.ok(sheets.includes("Revisão Tributária"));
   assert.ok(model.sheets.find((sheet) => sheet.name === "Renovação Ano 2")?.rows.some((row) => row[0] === "Economia mensal (R$)"));
   assert.ok(model.sheets.find((sheet) => sheet.name === "Conta Vinculada")?.rows.some((row) => row[0] === input.posts[0]!.id && row[4]));
   assert.ok(model.sheets.find((sheet) => sheet.name === "Repactuação")?.rows.some((row) => row[0] === "TOTAL" && row[5]));
+  assert.ok(model.sheets.find((sheet) => sheet.name === "Revisão Tributária")?.rows.some((row) => row[2] === "Total mensal e anual" && row[5]));
   assert.equal(model.sheets.find((sheet) => sheet.name === "Resumo Geral")?.rows.find((row) => row[0] === "Perfil tributário")?.[1], "Lucro Presumido");
 });

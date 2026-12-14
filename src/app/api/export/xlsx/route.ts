@@ -1,5 +1,5 @@
-import { calculate, calculateLinkedAccount, calculateRepactuation, projectRenewal } from "../../../../../dist/src/engine/index.js";
-import type { RepactuationOptions } from "@/engine/types";
+import { calculate, calculateLinkedAccount, calculateRepactuation, projectRenewal, simulateTaxTransition } from "../../../../../dist/src/engine/index.js";
+import type { RepactuationOptions, TaxTransitionOptions } from "@/engine/types";
 import { isPlanSnapshot } from "@/app/plan-snapshot";
 import { buildExportWorkbookModel } from "@/server/export-model";
 import { serializeXlsx } from "@/server/ooxml-xlsx";
@@ -55,6 +55,25 @@ function readRepactuationOptions(value: unknown): RepactuationOptions | undefine
   return value as unknown as RepactuationOptions;
 }
 
+function readTaxTransitionOptions(value: unknown): TaxTransitionOptions | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) throw new RequestProblem("As opções da revisão tributária são inválidas.", 400);
+  const validRate = (candidate: unknown) => isNonNegativeDecimal(candidate) && Number(candidate) <= 1;
+  const regimes = ["LUCRO_PRESUMIDO", "LUCRO_REAL", "SIMPLES_ANEXO_IV", "DESONERADO_CPRB"];
+  if ((value.targetRate !== undefined && !validRate(value.targetRate))
+    || (value.creditableInputShare !== undefined && !validRate(value.creditableInputShare))
+    || (value.effectiveCreditRate !== undefined && !validRate(value.effectiveCreditRate))
+    || (value.hybridRetainedTaxRate !== undefined && !validRate(value.hybridRetainedTaxRate))
+    || (value.includeInIssBase !== undefined && typeof value.includeInIssBase !== "boolean")
+    || (value.hybridRegime !== undefined && typeof value.hybridRegime !== "boolean")
+    || (value.enabled !== undefined && typeof value.enabled !== "boolean")
+    || (value.currentRegime !== undefined && !regimes.includes(String(value.currentRegime)))
+    || (value.enabled !== undefined && value.enabled !== true)) {
+    throw new RequestProblem("Confira a alíquota, os créditos e o regime informados para a revisão tributária.", 400);
+  }
+  return value as unknown as TaxTransitionOptions;
+}
+
 async function readJson(request: Request): Promise<unknown> {
   const declaredLength = Number(request.headers.get("content-length") ?? 0);
   if (declaredLength > MAX_BODY_BYTES) throw new RequestProblem("A planilha excede o limite de 512 KB.", 413);
@@ -107,10 +126,22 @@ export async function POST(request: Request) {
     const renewal = projectRenewal(snapshot.input, { year: 2 }, result);
     const linkedAccount = calculateLinkedAccount(snapshot.input, result);
     const repactuationOptions = readRepactuationOptions(adjustments.repactuation);
+    const taxTransitionOptions = readTaxTransitionOptions(adjustments.taxTransition);
+    if (taxTransitionOptions?.currentRegime && taxTransitionOptions.currentRegime !== snapshot.input.taxProfile.type) {
+      throw new RequestProblem("O regime da revisão tributária deve corresponder ao perfil atual da planilha.", 400);
+    }
     const repactuation = repactuationOptions
       ? calculateRepactuation(snapshot.input, repactuationOptions, result)
       : undefined;
-    const model = buildExportWorkbookModel(snapshot.input, result, { renewal, linkedAccount, ...(repactuation ? { repactuation } : {}) });
+    const taxTransition = taxTransitionOptions
+      ? simulateTaxTransition(snapshot.input, taxTransitionOptions, result)
+      : undefined;
+    const model = buildExportWorkbookModel(snapshot.input, result, {
+      renewal,
+      linkedAccount,
+      ...(repactuation ? { repactuation } : {}),
+      ...(taxTransition ? { taxTransition } : {}),
+    });
     const bytes = serializeXlsx(model);
     const bodyBytes = new ArrayBuffer(bytes.byteLength);
     new Uint8Array(bodyBytes).set(bytes);

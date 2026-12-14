@@ -1,5 +1,5 @@
 import { Decimal } from "../../dist/src/engine/decimal.js";
-import type { CalculationInput, CalculationResult, InputItem, LinkedAccountResult, RepactuationResult, RenewalProjection } from "@/engine/types";
+import type { CalculationInput, CalculationResult, InputItem, LinkedAccountResult, RepactuationResult, RenewalProjection, TaxTransitionProjection } from "@/engine/types";
 
 export type ExportCell = string | number | boolean | null;
 
@@ -23,6 +23,7 @@ export type ExportAdjustments = {
   renewal?: RenewalProjection;
   linkedAccount?: LinkedAccountResult;
   repactuation?: RepactuationResult;
+  taxTransition?: TaxTransitionProjection;
 };
 
 const DISCLAIMER = "AMBIENTE DEMONSTRATIVO · Valores e parâmetros não homologados. Confira as fontes e revise os cálculos antes de qualquer uso.";
@@ -209,7 +210,7 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
     name: "Alertas",
     columns: ["Severidade", "Código", "Entidade", "Mensagem", "Justificativa no motor"],
     columnWidths: [18, 34, 28, 90, 72],
-    rows: [...result.warnings, ...(adjustments.renewal?.warnings ?? []), ...(adjustments.linkedAccount?.warnings ?? []), ...(adjustments.repactuation?.warnings ?? [])]
+    rows: [...result.warnings, ...(adjustments.renewal?.warnings ?? []), ...(adjustments.linkedAccount?.warnings ?? []), ...(adjustments.repactuation?.warnings ?? []), ...(adjustments.taxTransition?.warnings ?? [])]
       .map((warning) => [warning.severity, warning.code, warning.entityId ?? "", warning.message, warning.justification ?? ""]),
   };
 
@@ -254,6 +255,28 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
         ["Meses retroativos", "", "", "", "", repactuation.retroactiveMonths],
         ...repactuation.posts.map((post) => [post.postId, post.code, post.currentMonthly, post.revisedMonthly, post.monthlyDifference, post.retroactiveDifference]),
         ["TOTAL", "", repactuation.currentMonthlyTotal, repactuation.revisedMonthlyTotal, repactuation.monthlyDifference, repactuation.retroactiveDifference],
+      ],
+    });
+  }
+  if (adjustments.taxTransition) {
+    const transition = adjustments.taxTransition;
+    adjustmentSheets.push({
+      name: "Revisão Tributária",
+      columns: ["Escopo", "Posto", "Indicador", "Atual/mês (R$)", "Simulado/mês (R$)", "Variação/mês (R$)", "Variação/mês (%)", "Variação/ano (R$)", "Variação/ano (%)"],
+      columnWidths: [20, 18, 42, 22, 24, 24, 22, 24, 22],
+      rows: [
+        ["Premissa", "", "Alíquota alvo CBS/IBS", "", transition.targetRate],
+        ["Premissa", "", "CBS/IBS incluído na base de cálculo do ISS", "", transition.includeInIssBase ? "Sim" : "Não"],
+        ["Premissa", "", "Regime tributário atual", "", `${transition.currentRegime}${transition.hybridRegime ? " · híbrido" : ""}`],
+        ["Premissa", "", "Insumos elegíveis estimados (%)", "", transition.creditableInputShare],
+        ["Premissa", "", "Crédito efetivo estimado (%)", "", transition.effectiveCreditRate],
+        ["Global", "Contrato", "Total mensal e anual", transition.currentMonthlyTotal, transition.simulatedMonthlyTotal, transition.monthlyDifference, transition.monthlyChangePercent ?? "", transition.annualDifference, transition.annualChangePercent ?? ""],
+        ["Composição", "Contrato", "Mão de obra (R$ / peso %)", transition.laborMonthlyTotal, "", "", transition.laborSharePercent, "", ""],
+        ["Composição", "Contrato", "Insumos (R$ / peso %)", transition.inputsMonthlyTotal, "", "", transition.inputsSharePercent, "", ""],
+        ["Créditos", "Contrato", "Insumos elegíveis estimados (R$)", transition.creditableInputsMonthly],
+        ["Créditos", "Contrato", "Crédito tributário efetivo estimado (R$)", transition.effectiveCreditMonthly],
+        ...transition.posts.map((post) => ["Posto", post.code, "Total mensal e anual", post.currentMonthly, post.simulatedMonthly, post.monthlyDifference, post.monthlyChangePercent ?? "", post.annualDifference, post.annualChangePercent ?? ""]),
+        ...transition.warnings.map((warning) => ["Alerta", "", warning.code, "", warning.message]),
       ],
     });
   }

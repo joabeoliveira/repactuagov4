@@ -31,6 +31,12 @@ O Lucro Presumido inicia com PIS de 0,65% e COFINS de 3%, referências do regime
 
 Simples Nacional Anexo IV e desoneração/CPRB são exibidos como indisponíveis: seus cálculos específicos ainda não foram implementados. A tributação também depende de vigência, atividade, município e outras condições não resolvidas pela demonstração.
 
+### Simulação orientativa de transição CBS/IBS
+
+No Passo 3, a seção recolhível **Revisão Tributária CBS/IBS** permite comparar o preço atual com um cenário pós-transição sem alterar o cálculo base. A alíquota alvo inicia em 6,3% como premissa editável, não como alíquota legal vigente. A simulação mantém o ISS e os demais componentes tributários modelados, aplica a alíquota alvo sobre a base antes dos tributos, permite incluir CBS/IBS na base do ISS e limita os créditos estimados ao tributo projetado.
+
+Elegibilidade e crédito efetivo de insumos são percentuais agregados sobre o Módulo 5; o sistema não classifica automaticamente itens nem reconhece créditos. No Simples sem opção híbrida, a simulação mantém a carga atual. No cenário híbrido, informe a carga efetiva dos demais tributos do Simples que pretende manter. A carga e os créditos precisam ser conferidos com documentos fiscais e apuração do contratado; alertas não bloqueiam o fluxo nem determinam reequilíbrio. As opções ficam na sessão atual e são incluídas na aba **Revisão Tributária** da exportação XLSX quando a simulação está ativada.
+
 ## Cobertura dos postos
 
 No Passo 2, informe a quantidade de postos e quantos profissionais atendem ou se revezam em cada um. A interface multiplica os dois valores e mostra os profissionais equivalentes considerados pelo motor; por exemplo, 10 postos com um diarista por posto resultam em 10 profissionais equivalentes.

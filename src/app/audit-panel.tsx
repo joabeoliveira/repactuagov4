@@ -1,6 +1,6 @@
 "use client";
 
-import type { CalculationInput, CalculationResult, RenewalProjection, Warning } from "@/engine/types";
+import type { CalculationInput, CalculationResult, RenewalProjection, TaxTransitionProjection, Warning } from "@/engine/types";
 import { Decimal } from "@/engine/decimal";
 import type { CctLibraryRecord } from "./cct-library-panel";
 
@@ -16,6 +16,7 @@ type Props = {
   benefitReferences?: Record<string, { source: string; date: string }>;
   cctRecords?: CctLibraryRecord[];
   renewalProjection?: RenewalProjection;
+  taxTransitionProjection?: TaxTransitionProjection;
 };
 
 type FillingCheck = { id: string; title: string; detail: string; step: 1 | 2 | 3 };
@@ -195,14 +196,23 @@ function warningStep(warning: Warning): 1 | 2 | 3 | undefined {
 }
 
 function warningCategory(warning: Warning): string {
+  if (warning.code.startsWith("TAX_TRANSITION_")) return "Revisão tributária CBS/IBS";
   if (warning.code.startsWith("RENEWAL_")) return "Renovação";
   if (warning.code.startsWith("TAX_") || warning.code.includes("FGTS_FINE")) return "Tributação e rescisão";
   if (warning.code === "ADDITIONALS_CUMULATION_REQUIRES_REVIEW") return "Adicionais";
   return "Conferência do cálculo";
 }
 
-export function AuditPanel({ input, result, notes, onNoteChange, onGoToStep, benefitReferences = {}, cctRecords = [], renewalProjection }: Props) {
-  const allWarnings = [...result.warnings, ...(renewalProjection?.warnings ?? [])];
+function brl(value: string): string {
+  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value));
+}
+
+function percent(value: string | null): string {
+  return value === null ? "—" : `${value}%`;
+}
+
+export function AuditPanel({ input, result, notes, onNoteChange, onGoToStep, benefitReferences = {}, cctRecords = [], renewalProjection, taxTransitionProjection }: Props) {
+  const allWarnings = [...result.warnings, ...(renewalProjection?.warnings ?? []), ...(taxTransitionProjection?.warnings ?? [])];
   const grouped = new Map<string, { warning: Warning; count: number }>();
   for (const warning of allWarnings) {
     const key = warningKey(warning);
@@ -315,6 +325,35 @@ export function AuditPanel({ input, result, notes, onNoteChange, onGoToStep, ben
         </section>
       )}
 
+      {taxTransitionProjection && (
+        <section className="audit-section tax-transition-summary">
+          <h3>Revisão Tributária · Transição CBS/IBS</h3>
+          <p>Simulação orientativa com alíquota alvo de {(Number(taxTransitionProjection.targetRate) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}% e regime {taxRegimeLabel(taxTransitionProjection.currentRegime)}{taxTransitionProjection.hybridRegime ? " · híbrido" : ""}.</p>
+          <dl className="tax-transition-summary-grid">
+            <div><dt>Mensal atual</dt><dd>{brl(taxTransitionProjection.currentMonthlyTotal)}</dd></div>
+            <div><dt>Mensal simulado</dt><dd>{brl(taxTransitionProjection.simulatedMonthlyTotal)}</dd></div>
+            <div><dt>Variação mensal</dt><dd>{brl(taxTransitionProjection.monthlyDifference)} · {percent(taxTransitionProjection.monthlyChangePercent)}</dd></div>
+            <div><dt>Variação anual</dt><dd>{brl(taxTransitionProjection.annualDifference)} · {percent(taxTransitionProjection.annualChangePercent)}</dd></div>
+            <div><dt>Peso da mão de obra</dt><dd>{taxTransitionProjection.laborSharePercent}%</dd></div>
+            <div><dt>Peso dos insumos</dt><dd>{taxTransitionProjection.inputsSharePercent}%</dd></div>
+            <div><dt>Insumos considerados elegíveis</dt><dd>{brl(taxTransitionProjection.creditableInputsMonthly)}/mês</dd></div>
+            <div><dt>Crédito efetivo estimado</dt><dd>{brl(taxTransitionProjection.effectiveCreditMonthly)}/mês</dd></div>
+          </dl>
+          <details className="tax-transition-posts">
+            <summary>Variação por posto</summary>
+            <div className="tax-transition-table-wrap">
+              <table>
+                <thead><tr><th scope="col">Posto</th><th scope="col">Atual/mês</th><th scope="col">Simulado/mês</th><th scope="col">Variação/mês</th><th scope="col">Variação/mês %</th><th scope="col">Variação/ano</th><th scope="col">Variação/ano %</th></tr></thead>
+                <tbody>{taxTransitionProjection.posts.map((post) => (
+                  <tr key={post.postId}><th scope="row">{post.code}</th><td>{brl(post.currentMonthly)}</td><td>{brl(post.simulatedMonthly)}</td><td>{brl(post.monthlyDifference)}</td><td>{percent(post.monthlyChangePercent)}</td><td>{brl(post.annualDifference)}</td><td>{percent(post.annualChangePercent)}</td></tr>
+                ))}</tbody>
+              </table>
+            </div>
+          </details>
+          <p className="field-note">A variação não comprova carga efetiva, créditos nem direito a reequilíbrio. Confira documentos fiscais, memória do contratado e condições contratuais; a análise é individualizada.</p>
+        </section>
+      )}
+
       <section className="audit-section">
         <h3>Conferências de preenchimento <span className="audit-count">{checks.length}</span></h3>
         <p>Verificações automáticas dos dados informados. Elas não validam regras legais, documentos ou conformidade.</p>
@@ -360,4 +399,13 @@ export function AuditPanel({ input, result, notes, onNoteChange, onGoToStep, ben
       </div>
     </section>
   );
+}
+
+function taxRegimeLabel(regime: TaxTransitionProjection["currentRegime"]): string {
+  switch (regime) {
+    case "LUCRO_PRESUMIDO": return "Lucro Presumido";
+    case "LUCRO_REAL": return "Lucro Real";
+    case "SIMPLES_ANEXO_IV": return "Simples Nacional · Anexo IV";
+    case "DESONERADO_CPRB": return "Desoneração · CPRB";
+  }
 }

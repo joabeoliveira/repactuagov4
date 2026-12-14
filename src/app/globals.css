@@ -879,6 +879,54 @@ button.sidebar-link-disabled:disabled { opacity: 1; }
   margin: var(--space-2) 0 0;
 }
 
+.tax-transition-editor {
+  margin-top: var(--space-5);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--blue-soft);
+}
+
+.tax-transition-editor > summary {
+  padding: 14px 0;
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tax-transition-editor .input-card-content {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0 0 var(--space-4);
+}
+
+.tax-transition-editor .field-note { margin: 0; }
+.tax-transition-editor .toggle-field { min-height: 44px; }
+
+.tax-transition-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+}
+
+.tax-transition-summary-grid > div {
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--blue-soft);
+}
+
+.tax-transition-summary-grid dt { color: var(--muted); font-size: 12px; }
+.tax-transition-summary-grid dd { margin: 4px 0 0; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tax-transition-posts > summary { cursor: pointer; font-weight: 600; }
+.tax-transition-table-wrap { overflow-x: auto; margin-top: var(--space-3); }
+.tax-transition-table-wrap table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.tax-transition-table-wrap th, .tax-transition-table-wrap td { padding: 8px; border-bottom: 1px solid var(--line-subtle); text-align: right; white-space: nowrap; }
+.tax-transition-table-wrap th:first-child, .tax-transition-table-wrap td:first-child { text-align: left; }
+
 .audit-session-note {
   padding: var(--space-3);
   border: 1px solid var(--line);
@@ -1453,7 +1501,8 @@ button.sidebar-link-disabled:disabled { opacity: 1; }
 
   .form-grid,
   .tax-fields,
-  .parameter-grid {
+  .parameter-grid,
+  .tax-transition-summary-grid {
     grid-template-columns: 1fr;
   }
 

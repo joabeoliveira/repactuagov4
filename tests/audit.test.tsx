@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { AuditPanel } from "../src/app/audit-panel";
 import { createDemoInput } from "../src/app/demo-input";
 import { rubricRateNotes } from "../src/app/module-rates";
-import { calculate, projectRenewal } from "../src/engine/index";
+import { calculate, projectRenewal, simulateTaxTransition } from "../src/engine/index";
 import { createTaxProfileDrafts, updateProfileRate } from "../src/app/tax-profiles";
 import Home from "../src/app/page";
 import { describeCoverage, updatePostSchedule } from "../src/app/coverage";
@@ -205,4 +205,20 @@ test("exibe a memória resumida da renovação quando fornecida", () => {
   assert.match(html, /Renovação contratual · Ano 2/);
   assert.match(html, /Economia anual projetada/);
   assert.match(html, /expurgo de insumos é configurável/);
+});
+
+test("exibe o resumo e os alertas da Revisão Tributária CBS/IBS", () => {
+  const demo = createDemoInput();
+  const scenario = {
+    ...demo,
+    globalInputs: [{ id: "mat-credit", category: "MATERIAIS", quantity: "2", unitValue: "100", priceSource: "fixture" }],
+  };
+  const calculation = calculate(scenario);
+  const projection = simulateTaxTransition(scenario, { creditableInputShare: "0.5", effectiveCreditRate: "0.2" }, calculation);
+  const html = render({ input: scenario, result: calculation, taxTransitionProjection: projection });
+  assert.match(html, /Revisão Tributária · Transição CBS\/IBS/);
+  assert.match(html, /Variação anual/);
+  assert.match(html, /Variação por posto/);
+  assert.match(html, /Revisão tributária CBS\/IBS/);
+  assert.match(html, /Créditos de insumos foram estimados/);
 });
