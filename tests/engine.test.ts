@@ -239,12 +239,12 @@ test("aplica os quatro perfis tributários, ISS de 5% e tributos por dentro/fora
       assert.equal(rubricOf(result, "M6", "M6_TAX_IN_COFINS").rate, "0.076");
     } else if (taxProfile.type === "SIMPLES_ANEXO_IV") {
       assert.equal(rubricOf(result, "M6", "M6_TAX_IN_DAS").rate, "0.045");
-      assert.equal(rubricOf(result, "M22", "M22_SALARIO_EDUCACAO").value, "0.00");
-      assert.equal(rubricOf(result, "M22", "M22_SISTEMA_S").value, "0.00");
-      assert.equal(rubricOf(result, "M22", "M22_INCRA").value, "0.00");
+      assert.equal(rubricOf(result, "M2.2", "M22_SALARIO_EDUCACAO").value, "0.00");
+      assert.equal(rubricOf(result, "M2.2", "M22_SISTEMA_S").value, "0.00");
+      assert.equal(rubricOf(result, "M2.2", "M22_INCRA").value, "0.00");
     } else if (taxProfile.type === "DESONERADO_CPRB") {
       assert.equal(rubricOf(result, "M6", "M6_TAX_IN_CPRB").rate, "0.015");
-      assert.equal(rubricOf(result, "M22", "M22_INSS").value, "0.00");
+      assert.equal(rubricOf(result, "M2.2", "M22_INSS").value, "0.00");
     } else {
       assert.equal(rubricOf(result, "M6", "M6_TAX_IN_PIS").rate, "0.0065");
       assert.equal(rubricOf(result, "M6", "M6_TAX_IN_COFINS").rate, "0.03");
@@ -321,4 +321,18 @@ test("repactua salário, benefícios e insumos e calcula retroativo", () => {
   assert.equal(result.retroactiveDifference, decimalString(new Decimal(result.monthlyDifference).times(3)));
   assert.equal(result.posts[0]!.currentMonthly, current.contracts[0]!.posts[0]!.contractCost);
   assert.equal(result.posts[0]!.retroactiveDifference, decimalString(new Decimal(result.posts[0]!.monthlyDifference).times(3)));
+});
+
+test("aplica índice por posto a insumos em globalInputs associados ao posto", () => {
+  const first = input().posts[0]!;
+  const currentInput = input({
+    posts: [{ ...first, id: "post-1" }, { ...first, id: "post-2", code: "TEST-2" }],
+    globalInputs: [{ id: "post-item", category: "MATERIAIS", allocation: "POST", postId: "post-2", quantity: "1", unitValue: "100", priceSource: "fixture" }],
+  });
+  const result = calculateRepactuation(currentInput, {
+    inputIndex: "0.02",
+    inputIndexByPost: { "post-2": "0.10" },
+    retroactiveMonths: 0,
+  });
+  assert.equal(result.revisedInput.globalInputs[0]!.unitValue, "110.00");
 });

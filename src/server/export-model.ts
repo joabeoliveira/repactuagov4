@@ -217,7 +217,7 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
   if (adjustments.renewal) {
     const renewal = adjustments.renewal;
     adjustmentSheets.push({
-      name: "Renovação Ano 2",
+      name: `Renovação Ano ${renewal.year}`,
       columns: ["Campo", "Valor", "Base (R$)", "Renovado (R$)", "Diferença (R$)", "Economia (R$)"],
       columnWidths: [38, 30, 20, 22, 22, 22],
       rows: [

@@ -42,9 +42,27 @@ export class DefaultPcfpCalculator implements PcfpCalculator {
         });
         traces.push({ entityId: post.id, inputSnapshot: { postId: post.id, referenceDate: input.referenceDate, insumos: { locais: post.inputs ?? [], contrato: input.globalInputs }, insumosAlocados: groupM5.rubrics }, rubrics: modules.flatMap((item) => item.rubrics) });
       }
-      for (const warning of groupResolver.warnings) if (!warnings.includes(warning)) warnings.push(warning);
+      for (const warning of groupResolver.warnings) addUniqueWarning(warnings, warning);
+      deduplicateWarnings(warnings);
     } catch (error) { const message = error instanceof Error ? error.message : String(error); return { calculationId: input.calculationId, engineVersion: ENGINE_VERSION, parameterSnapshotId: resolver.snapshotId(), status: "INVALID", contracts: [], warnings, validationErrors: [{ code: message.split(":")[0] ?? "CALCULATION_ERROR", message }], calculationTrace: traces }; }
     const modules = consolidateModules(posts); const contract: ContractResult = { totalMonthly: decimalString(posts.reduce((sum, post) => sum.plus(post.contractCost), new Decimal(0))), posts, modules }; return { calculationId: input.calculationId, engineVersion: ENGINE_VERSION, parameterSnapshotId: resolver.snapshotId(), status: warnings.length ? "VALID_WITH_WARNINGS" : "VALID", contracts: [contract], warnings, validationErrors: [], calculationTrace: traces };
+  }
+}
+
+function warningKey(warning: Warning): string {
+  return `${warning.code}\u0000${warning.entityId ?? ""}\u0000${warning.message}`;
+}
+
+function addUniqueWarning(warnings: Warning[], warning: Warning): void {
+  if (!warnings.some((item) => warningKey(item) === warningKey(warning))) warnings.push(warning);
+}
+
+function deduplicateWarnings(warnings: Warning[]): void {
+  const seen = new Set<string>();
+  for (let index = warnings.length - 1; index >= 0; index--) {
+    const key = warningKey(warnings[index]!);
+    if (seen.has(key)) warnings.splice(index, 1);
+    else seen.add(key);
   }
 }
 
@@ -110,7 +128,7 @@ function consolidateModules(posts: PostResult[]): ModuleResult[] {
       const selectedModule = groupModule ?? post.modules.find((item) => item.code === code);
       return selectedModule ? [{ post, module: selectedModule, consolidated: Boolean(groupModule) }] : [];
     });
-    const rubricMap = new Map<string, { label: string; total: Decimal }>();
+    const rubricMap = new Map<string, { label: string; total: Decimal; rate?: string; rateConsistent: boolean }>();
     let total = new Decimal(0);
 
     for (const { post, module: selectedModule, consolidated } of selected) {
@@ -119,9 +137,12 @@ function consolidateModules(posts: PostResult[]): ModuleResult[] {
       for (const row of selectedModule.rubrics) {
         const current = rubricMap.get(row.code);
         const rowTotal = new Decimal(row.value).times(multiplier);
+        const rateConsistent = (current?.rateConsistent ?? true) && (current === undefined || current.rate === row.rate);
         rubricMap.set(row.code, {
           label: current?.label ?? row.label,
           total: (current?.total ?? new Decimal(0)).plus(rowTotal),
+          ...(rateConsistent && row.rate !== undefined ? { rate: row.rate } : {}),
+          rateConsistent,
         });
       }
     }
@@ -131,6 +152,7 @@ function consolidateModules(posts: PostResult[]): ModuleResult[] {
       label: item.label,
       module: code,
       base: "0.00",
+      ...(item.rateConsistent && item.rate !== undefined ? { rate: item.rate } : {}),
       value: decimalString(item.total),
       formula: "consolidação por posto",
       legalReferences: [],

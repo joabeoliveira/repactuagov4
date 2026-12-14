@@ -55,7 +55,7 @@ function renewItem(item: InputItem, options: Required<Pick<RenewalOptions, "zero
   return { ...item, quantity: "0" };
 }
 
-function renewPost(post: PostInput, options: Required<Pick<RenewalOptions, "zeroAmortizableInputs" | "amortizableInputCategories">> & { residualIndemnifiedNoticeFactor: Decimal; zeroWorkedNotice: boolean; zeroWorkedNoticeReflexes: boolean }): PostInput {
+function renewPost(post: PostInput, options: Required<Pick<RenewalOptions, "zeroAmortizableInputs" | "amortizableInputCategories">>): PostInput {
   return {
     ...post,
     inputs: (post.inputs ?? []).map((item) => renewItem(item, options)),
@@ -75,13 +75,14 @@ function renewalInput(input: CalculationInput, options: RenewalOptions): { input
     const isWorkedNotice = parameter.code === "AVISO_PREVIO_TRABALHADO";
     const isWorkedNoticeReflex = parameter.code.includes("AVISO_PREVIO_TRABALHADO") && !isWorkedNotice;
     if (zeroWorkedNotice && (isWorkedNotice || (zeroWorkedNoticeReflexes && isWorkedNoticeReflex))) return { ...parameter, value: "0" };
-    if (parameter.code === "AVISO_PREVIO_INDENIZADO") return { ...parameter, value: decimalString(d(parameter.value).times(factor)) };
+    // Percentuais são frações, não valores monetários; preserva toda a precisão do parâmetro.
+    if (parameter.code === "AVISO_PREVIO_INDENIZADO") return { ...parameter, value: d(parameter.value).times(factor).toString() };
     return { ...parameter };
   });
   const renewed: CalculationInput = {
     ...input,
     parameters,
-    posts: input.posts.map((post) => renewPost(post, { zeroAmortizableInputs, amortizableInputCategories, residualIndemnifiedNoticeFactor: factor, zeroWorkedNotice, zeroWorkedNoticeReflexes })),
+    posts: input.posts.map((post) => renewPost(post, { zeroAmortizableInputs, amortizableInputCategories })),
     globalInputs: input.globalInputs.map((item) => renewItem(item, { zeroAmortizableInputs, amortizableInputCategories })),
   };
   if (zeroWorkedNotice) warnings.push({ code: "RENEWAL_WORKED_NOTICE_ZEROED", severity: "INFO", message: "Aviso prévio trabalhado e reflexos configurados foram zerados na projeção de renovação." });
@@ -182,8 +183,11 @@ function updateBenefits(benefits: BenefitsInput, override?: RepactuationBenefits
   };
 }
 
-function indexItems(items: InputItem[], index: Decimal): InputItem[] {
-  return items.map((item) => ({ ...item, unitValue: decimalString(d(item.unitValue).times(new Decimal(1).plus(index))) }));
+function indexItems(items: InputItem[], indexForItem: (item: InputItem) => Decimal): InputItem[] {
+  return items.map((item) => {
+    const index = indexForItem(item);
+    return { ...item, unitValue: decimalString(d(item.unitValue).times(new Decimal(1).plus(index))) };
+  });
 }
 
 function repactuatedInput(input: CalculationInput, options: RepactuationOptions): CalculationInput {
@@ -198,10 +202,18 @@ function repactuatedInput(input: CalculationInput, options: RepactuationOptions)
         ...post,
         salaryBase: options.newSalaryBaseByPost?.[post.id] === undefined ? post.salaryBase : decimalString(d(options.newSalaryBaseByPost[post.id]!)),
         benefits: updateBenefits(post.benefits, options.newBenefitsByPost?.[post.id]),
-        inputs: indexItems(post.inputs ?? [], index),
+        inputs: indexItems(post.inputs ?? [], () => index),
       };
     }),
-    globalInputs: indexItems(input.globalInputs, globalIndex),
+    globalInputs: indexItems(input.globalInputs, (item) => {
+      const allocation = item.allocation ?? (item.postId ? "EMPLOYEE" : "GLOBAL");
+      if (allocation === "GLOBAL") return globalIndex;
+      const postId = item.postId;
+      if (!postId) return globalIndex;
+      const index = d(options.inputIndexByPost?.[postId] ?? globalIndex);
+      if (index.isNegative()) throw new Error(`REPACTUATION_INPUT_INDEX_INVALID:${postId}`);
+      return index;
+    }),
   };
 }
 

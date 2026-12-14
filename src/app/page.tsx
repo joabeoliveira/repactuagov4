@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { calculate, Decimal } from "../../dist/src/engine/index.js";
+import { calculate, Decimal, projectRenewal } from "../../dist/src/engine/index.js";
 import type {
   CalculationInput,
   PostInput,
@@ -123,6 +123,10 @@ export default function Home() {
   const [exportingXlsx, setExportingXlsx] = useState(false);
   const [exportError, setExportError] = useState("");
   const result = useMemo(() => calculate(input), [input]);
+  const renewalProjection = useMemo(
+    () => result.status === "INVALID" ? undefined : projectRenewal(input, { year: 2 }, result),
+    [input, result],
+  );
   const contractResult = result.contracts[0];
   const monthlyTotal = contractResult?.totalMonthly ?? "0";
   const globalTotal = new Decimal(monthlyTotal).times(input.contract.durationMonths).toFixed(2);
@@ -714,6 +718,7 @@ export default function Home() {
               onGoToStep={setActiveStep}
               benefitReferences={benefitReferences}
               cctRecords={cctRecords}
+              renewalProjection={renewalProjection}
             />
           )}
 
