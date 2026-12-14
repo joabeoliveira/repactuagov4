@@ -1,4 +1,5 @@
-import { calculate } from "../../../../../dist/src/engine/index.js";
+import { calculate, calculateLinkedAccount, calculateRepactuation, projectRenewal } from "../../../../../dist/src/engine/index.js";
+import type { RepactuationOptions } from "@/engine/types";
 import { isPlanSnapshot } from "@/app/plan-snapshot";
 import { buildExportWorkbookModel } from "@/server/export-model";
 import { serializeXlsx } from "@/server/ooxml-xlsx";
@@ -22,6 +23,36 @@ function tooLargeShape(snapshot: ReturnType<typeof asSnapshot>): boolean {
 
 function asSnapshot(value: unknown) {
   return isPlanSnapshot(value) ? value : null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function isNonNegativeDecimal(value: unknown): value is string | number {
+  if (typeof value !== "string" && typeof value !== "number") return false;
+  if (typeof value === "number") return Number.isFinite(value) && value >= 0;
+  return /^\d+(?:\.\d+)?$/.test(value);
+}
+
+function readRepactuationOptions(value: unknown): RepactuationOptions | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value) || !Number.isSafeInteger(value.retroactiveMonths) || Number(value.retroactiveMonths) < 0) {
+    throw new RequestProblem("As opções de repactuação são inválidas.", 400);
+  }
+  const decimalMap = (candidate: unknown): candidate is Record<string, string | number> =>
+    candidate === undefined || (isRecord(candidate) && Object.values(candidate).every(isNonNegativeDecimal));
+  if (!decimalMap(value.newSalaryBaseByPost) || !decimalMap(value.inputIndexByPost)
+    || (value.inputIndex !== undefined && !isNonNegativeDecimal(value.inputIndex))) {
+    throw new RequestProblem("Os índices ou salários da repactuação são inválidos.", 400);
+  }
+  if (value.newBenefitsByPost !== undefined) {
+    if (!isRecord(value.newBenefitsByPost) || !Object.values(value.newBenefitsByPost).every((entry) =>
+      isRecord(entry) && Object.values(entry).every(isNonNegativeDecimal))) {
+      throw new RequestProblem("Os benefícios da repactuação são inválidos.", 400);
+    }
+  }
+  return value as unknown as RepactuationOptions;
 }
 
 async function readJson(request: Request): Promise<unknown> {
@@ -71,7 +102,15 @@ export async function POST(request: Request) {
     if (result.status === "INVALID") {
       return Response.json({ error: "Corrija os dados inválidos antes de exportar.", validationErrors: result.validationErrors }, { status: 422 });
     }
-    const model = buildExportWorkbookModel(snapshot.input, result);
+    const bodyRecord = body as Record<string, unknown>;
+    const adjustments = isRecord(bodyRecord.adjustments) ? bodyRecord.adjustments : {};
+    const renewal = projectRenewal(snapshot.input, { year: 2 }, result);
+    const linkedAccount = calculateLinkedAccount(snapshot.input, result);
+    const repactuationOptions = readRepactuationOptions(adjustments.repactuation);
+    const repactuation = repactuationOptions
+      ? calculateRepactuation(snapshot.input, repactuationOptions, result)
+      : undefined;
+    const model = buildExportWorkbookModel(snapshot.input, result, { renewal, linkedAccount, ...(repactuation ? { repactuation } : {}) });
     const bytes = serializeXlsx(model);
     const bodyBytes = new ArrayBuffer(bytes.byteLength);
     new Uint8Array(bodyBytes).set(bytes);

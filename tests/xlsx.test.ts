@@ -3,7 +3,7 @@ import test from "node:test";
 import { inflateRawSync } from "node:zlib";
 import { buildExportWorkbookModel } from "../src/server/export-model";
 import { createDemoInput } from "../src/app/demo-input";
-import { calculate } from "../src/engine/index";
+import { calculate, calculateLinkedAccount, calculateRepactuation, projectRenewal } from "../src/engine/index";
 import { serializeXlsx } from "../src/server/ooxml-xlsx";
 
 function unzipLocalEntries(archive: Uint8Array): Map<string, string> {
@@ -49,4 +49,23 @@ test("gera XLSX estruturado com a identidade visual e impressão configurada", (
   assert.match(workbook, /<definedName name="_xlnm\.Print_Titles" localSheetId="3">'Posto 1'!\$1:\$1,'Posto 1'!\$A:\$E<\/definedName>/);
   assert.ok(!summary.includes("</sheetData><pageSetUpPr"));
   assert.match(files.get("xl/worksheets/sheet6.xml") ?? "", /<pane ySplit="1"/);
+});
+
+test("preserva abas e valores das memórias auxiliares no OOXML", () => {
+  const input = createDemoInput();
+  const result = calculate(input);
+  const model = buildExportWorkbookModel(input, result, {
+    renewal: projectRenewal(input, { year: 2 }, result),
+    linkedAccount: calculateLinkedAccount(input, result),
+    repactuation: calculateRepactuation(input, { newSalaryBaseByPost: { [input.posts[0]!.id]: "1100" }, retroactiveMonths: 2 }, result),
+  });
+  const files = unzipLocalEntries(serializeXlsx(model));
+  const workbook = files.get("xl/workbook.xml")!;
+  assert.match(workbook, /Renovação Ano 2/);
+  assert.match(workbook, /Conta Vinculada/);
+  assert.match(workbook, /Repactuação/);
+  const renewalSheetIndex = model.sheets.findIndex((sheet) => sheet.name === "Renovação Ano 2") + 1;
+  const renewalXml = files.get(`xl/worksheets/sheet${renewalSheetIndex}.xml`)!;
+  assert.match(renewalXml, /Economia mensal/);
+  assert.match(renewalXml, /t="n"/);
 });

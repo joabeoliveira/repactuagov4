@@ -1,7 +1,7 @@
 import { Decimal, decimalString } from "./decimal.js";
 import { calculateModule1, calculateModule21, calculateModule22, calculateModule23, calculateModule3, calculateModule4, calculateModule5, calculateModule6 } from "./modules.js";
 import { ParameterResolver } from "./parameters.js";
-import { validateInput } from "./validation.js";
+import { auditInput, validateInput } from "./validation.js";
 import type { CalculationInput, CalculationResult, ContractResult, InputItem, ModuleResult, PcfpCalculator, PostResult, RubricResult, Warning } from "./types.js";
 
 export const ENGINE_VERSION = "phase-1.1.0";
@@ -10,7 +10,7 @@ export class DefaultPcfpCalculator implements PcfpCalculator {
   calculate(input: CalculationInput): CalculationResult {
     const validationErrors = validateInput(input);
     if (validationErrors.length) return { calculationId: input.calculationId, engineVersion: ENGINE_VERSION, parameterSnapshotId: "unresolved", status: "INVALID", contracts: [], warnings: [], validationErrors, calculationTrace: [] };
-    const resolver = new ParameterResolver(input); const groupResolver = new ParameterResolver(input); const warnings = resolver.warnings; const posts: PostResult[] = []; const traces = [];
+    const resolver = new ParameterResolver(input); const groupResolver = new ParameterResolver(input); const warnings = [...auditInput(input), ...resolver.warnings]; const posts: PostResult[] = []; const traces = [];
     try {
       const allocated = allocateInputs(input, resolver, warnings);
       for (const post of input.posts) {
@@ -19,7 +19,7 @@ export class DefaultPcfpCalculator implements PcfpCalculator {
         const m21 = calculateModule21(m1, ctx);
         const m22 = calculateModule22(m1, m21, post, ctx);
         const m23 = calculateModule23(post, new Decimal(input.contract.workingDaysPerMonth), ctx);
-        const m3 = calculateModule3(m1, m22, ctx);
+        const m3 = calculateModule3(m1, m21, ctx);
         const m4 = calculateModule4(m1, post, ctx);
         const baseModules = [m1, m21, m22, m23, m3, m4];
         const groupM5 = allocated.get(post.id)!;
@@ -42,8 +42,27 @@ export class DefaultPcfpCalculator implements PcfpCalculator {
         });
         traces.push({ entityId: post.id, inputSnapshot: { postId: post.id, referenceDate: input.referenceDate, insumos: { locais: post.inputs ?? [], contrato: input.globalInputs }, insumosAlocados: groupM5.rubrics }, rubrics: modules.flatMap((item) => item.rubrics) });
       }
+      for (const warning of groupResolver.warnings) addUniqueWarning(warnings, warning);
+      deduplicateWarnings(warnings);
     } catch (error) { const message = error instanceof Error ? error.message : String(error); return { calculationId: input.calculationId, engineVersion: ENGINE_VERSION, parameterSnapshotId: resolver.snapshotId(), status: "INVALID", contracts: [], warnings, validationErrors: [{ code: message.split(":")[0] ?? "CALCULATION_ERROR", message }], calculationTrace: traces }; }
     const modules = consolidateModules(posts); const contract: ContractResult = { totalMonthly: decimalString(posts.reduce((sum, post) => sum.plus(post.contractCost), new Decimal(0))), posts, modules }; return { calculationId: input.calculationId, engineVersion: ENGINE_VERSION, parameterSnapshotId: resolver.snapshotId(), status: warnings.length ? "VALID_WITH_WARNINGS" : "VALID", contracts: [contract], warnings, validationErrors: [], calculationTrace: traces };
+  }
+}
+
+function warningKey(warning: Warning): string {
+  return `${warning.code}\u0000${warning.entityId ?? ""}\u0000${warning.message}`;
+}
+
+function addUniqueWarning(warnings: Warning[], warning: Warning): void {
+  if (!warnings.some((item) => warningKey(item) === warningKey(warning))) warnings.push(warning);
+}
+
+function deduplicateWarnings(warnings: Warning[]): void {
+  const seen = new Set<string>();
+  for (let index = warnings.length - 1; index >= 0; index--) {
+    const key = warningKey(warnings[index]!);
+    if (seen.has(key)) warnings.splice(index, 1);
+    else seen.add(key);
   }
 }
 
@@ -63,6 +82,7 @@ function allocateInputs(input: CalculationInput, resolver: ParameterResolver, wa
     if (allocation === "GLOBAL") {
       const weights = selected.map((post) => new Decimal(post.quantity).times(post.coverageFactor));
       const totalWeight = weights.reduce((sum, weight) => sum.plus(weight), new Decimal(0));
+      if (totalWeight.lte(0)) throw new Error("GLOBAL_INPUT_WEIGHT_INVALID");
       const portions = weights.map((weight, index) => {
         const exact = monthly.times(weight).div(totalWeight);
         const roundedDown = exact.toDecimalPlaces(2, Decimal.ROUND_DOWN);
@@ -108,7 +128,7 @@ function consolidateModules(posts: PostResult[]): ModuleResult[] {
       const selectedModule = groupModule ?? post.modules.find((item) => item.code === code);
       return selectedModule ? [{ post, module: selectedModule, consolidated: Boolean(groupModule) }] : [];
     });
-    const rubricMap = new Map<string, { label: string; total: Decimal }>();
+    const rubricMap = new Map<string, { label: string; total: Decimal; rate?: string; rateConsistent: boolean }>();
     let total = new Decimal(0);
 
     for (const { post, module: selectedModule, consolidated } of selected) {
@@ -117,9 +137,12 @@ function consolidateModules(posts: PostResult[]): ModuleResult[] {
       for (const row of selectedModule.rubrics) {
         const current = rubricMap.get(row.code);
         const rowTotal = new Decimal(row.value).times(multiplier);
+        const rateConsistent = (current?.rateConsistent ?? true) && (current === undefined || current.rate === row.rate);
         rubricMap.set(row.code, {
           label: current?.label ?? row.label,
           total: (current?.total ?? new Decimal(0)).plus(rowTotal),
+          ...(rateConsistent && row.rate !== undefined ? { rate: row.rate } : {}),
+          rateConsistent,
         });
       }
     }
@@ -129,6 +152,7 @@ function consolidateModules(posts: PostResult[]): ModuleResult[] {
       label: item.label,
       module: code,
       base: "0.00",
+      ...(item.rateConsistent && item.rate !== undefined ? { rate: item.rate } : {}),
       value: decimalString(item.total),
       formula: "consolidação por posto",
       legalReferences: [],

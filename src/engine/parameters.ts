@@ -6,7 +6,7 @@ export class ParameterResolver {
   public readonly warnings: Warning[] = [];
 
   constructor(private readonly input: CalculationInput) {
-    this.params = input.parameters.filter((parameter) => isInForce(parameter, input.referenceDate, input.contract.municipalityId, input.taxProfile.type));
+    this.params = input.parameters.filter((parameter) => isInForce(parameter, input.referenceDate, input.contract.municipalityId, input.regime));
   }
 
   get(code: string, required = true): { value: Decimal; parameter?: LegalParameter } {
