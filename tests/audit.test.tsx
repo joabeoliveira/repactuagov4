@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { AuditPanel } from "../src/app/audit-panel";
 import { createDemoInput } from "../src/app/demo-input";
 import { rubricRateNotes } from "../src/app/module-rates";
-import { calculate } from "../src/engine/index";
+import { calculate, projectRenewal } from "../src/engine/index";
 import { createTaxProfileDrafts, updateProfileRate } from "../src/app/tax-profiles";
 import Home from "../src/app/page";
 import { describeCoverage, updatePostSchedule } from "../src/app/coverage";
@@ -172,4 +172,37 @@ test("confere unidade, fundamento e datas informadas para insumos com custo", ()
   assert.match(html, /Data de consulta inválida: Material/);
   assert.doesNotMatch(html, /Sem valor/);
   assert.match(html, /não avalia se a unidade é adequada/);
+});
+
+test("exibe categorias de conformidade para adicionais, FGTS e tributos não modelados", () => {
+  const demo = createDemoInput();
+  const scenario = {
+    ...demo,
+    parameters: [...demo.parameters,
+      { id: "irpj-audit", code: "IRPJ", value: "0.15", effectiveFrom: "2020-01-01", status: "HOMOLOGATED" as const },
+    ].map((parameter) => parameter.code === "MULTA_FGTS" ? { ...parameter, value: "0.05" } : parameter),
+    posts: [{
+      ...demo.posts[0]!,
+      allowances: { ...demo.posts[0]!.allowances, dangerRate: "0.10", insalubrityRate: "0.20" },
+    }],
+  };
+  const calculation = calculate(scenario);
+  const html = render({ input: scenario, result: calculation });
+  assert.ok(calculation.warnings.some((warning) => warning.code === "ADDITIONALS_CUMULATION_REQUIRES_REVIEW"));
+  assert.ok(calculation.warnings.some((warning) => warning.code === "FGTS_FINE_ABOVE_TECHNICAL_CAP"));
+  assert.ok(calculation.warnings.some((warning) => warning.code === "TAX_PROFILE_PARAMETER_MISMATCH"));
+  assert.match(html, /Adicionais/);
+  assert.match(html, /Tributação e rescisão/);
+  assert.match(html, /insalubridade e periculosidade simultaneamente/);
+  assert.match(html, /IRPJ não é aplicado pelo perfil/);
+});
+
+test("exibe a memória resumida da renovação quando fornecida", () => {
+  const scenario = createDemoInput();
+  const result = calculate(scenario);
+  const renewalProjection = projectRenewal(scenario, { year: 2 }, result);
+  const html = render({ input: scenario, result, renewalProjection });
+  assert.match(html, /Renovação contratual · Ano 2/);
+  assert.match(html, /Economia anual projetada/);
+  assert.match(html, /expurgo de insumos é configurável/);
 });

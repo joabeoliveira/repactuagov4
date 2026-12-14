@@ -1,6 +1,6 @@
 "use client";
 
-import type { CalculationInput, CalculationResult, Warning } from "@/engine/types";
+import type { CalculationInput, CalculationResult, RenewalProjection, Warning } from "@/engine/types";
 import { Decimal } from "@/engine/decimal";
 import type { CctLibraryRecord } from "./cct-library-panel";
 
@@ -15,6 +15,7 @@ type Props = {
   onGoToStep: (step: 1 | 2 | 3) => void;
   benefitReferences?: Record<string, { source: string; date: string }>;
   cctRecords?: CctLibraryRecord[];
+  renewalProjection?: RenewalProjection;
 };
 
 type FillingCheck = { id: string; title: string; detail: string; step: 1 | 2 | 3 };
@@ -188,14 +189,22 @@ function warningKey(warning: Warning): string {
 
 function warningStep(warning: Warning): 1 | 2 | 3 | undefined {
   if (warning.code === "PARAMETER_NOT_HOMOLOGATED" || warning.code === "VT_DISCOUNT_MISSING") return 1;
-  if (["INSALUBRITY_BASE_MISSING", "NIGHT_BASE_MISSING", "VT_NET_VALUE_CLAMPED_TO_ZERO"].includes(warning.code)) return 2;
+  if (["INSALUBRITY_BASE_MISSING", "NIGHT_BASE_MISSING", "VT_NET_VALUE_CLAMPED_TO_ZERO", "ADDITIONALS_CUMULATION_REQUIRES_REVIEW"].includes(warning.code)) return 2;
   if (["INSUMO_WITHOUT_PRICE_SOURCE", "RESIDUAL_VALUE_EXCEEDS_UNIT_VALUE"].includes(warning.code)) return 3;
   return undefined;
 }
 
-export function AuditPanel({ input, result, notes, onNoteChange, onGoToStep, benefitReferences = {}, cctRecords = [] }: Props) {
+function warningCategory(warning: Warning): string {
+  if (warning.code.startsWith("RENEWAL_")) return "Renovação";
+  if (warning.code.startsWith("TAX_") || warning.code.includes("FGTS_FINE")) return "Tributação e rescisão";
+  if (warning.code === "ADDITIONALS_CUMULATION_REQUIRES_REVIEW") return "Adicionais";
+  return "Conferência do cálculo";
+}
+
+export function AuditPanel({ input, result, notes, onNoteChange, onGoToStep, benefitReferences = {}, cctRecords = [], renewalProjection }: Props) {
+  const allWarnings = [...result.warnings, ...(renewalProjection?.warnings ?? [])];
   const grouped = new Map<string, { warning: Warning; count: number }>();
-  for (const warning of result.warnings) {
+  for (const warning of allWarnings) {
     const key = warningKey(warning);
     const previous = grouped.get(key);
     grouped.set(key, { warning, count: (previous?.count ?? 0) + 1 });
@@ -233,8 +242,8 @@ export function AuditPanel({ input, result, notes, onNoteChange, onGoToStep, ben
       )}
 
       <section className="audit-section">
-        <h3>Alertas do motor <span className="audit-count">{result.warnings.length}</span></h3>
-        {result.warnings.length === 0 ? (
+        <h3>Alertas do motor <span className="audit-count">{allWarnings.length}</span></h3>
+        {allWarnings.length === 0 ? (
           <p>{result.status === "INVALID"
             ? "Nenhum alerta disponível para este cálculo inválido. As verificações podem não ter sido executadas."
             : "Nenhum alerta foi emitido nas verificações implementadas. Isso não significa aprovação ou conformidade do cenário."}</p>
@@ -252,6 +261,7 @@ export function AuditPanel({ input, result, notes, onNoteChange, onGoToStep, ben
                     <span className={`audit-badge ${warning.severity === "INFO" ? "audit-info" : "audit-attention"}`}>
                       {warning.severity === "INFO" ? "Informação" : "Atenção"}
                     </span>
+                    <span className="audit-category">{warningCategory(warning)}</span>
                     <span>{warning.message}{count > 1 ? ` (${count} ocorrências)` : ""}</span>
                     {note?.text.trim() && <span className="audit-note-state">{stale ? "Revisão pendente" : "Justificativa registrada"}</span>}
                     <span className="audit-expand" aria-hidden="true">＋</span>
@@ -283,6 +293,27 @@ export function AuditPanel({ input, result, notes, onNoteChange, onGoToStep, ben
           </div>
         )}
       </section>
+
+      {renewalProjection && (
+        <section className="audit-section">
+          <h3>Renovação contratual · Ano {renewalProjection.year}</h3>
+          <p>
+            Projeção orientativa: mensal base <strong>R$ {renewalProjection.baseMonthlyTotal}</strong>,
+            renovado <strong>R$ {renewalProjection.renewedMonthlyTotal}</strong> e economia mensal
+            <strong> R$ {renewalProjection.monthlyEconomy}</strong>.
+          </p>
+          <p>Economia anual projetada: <strong>R$ {renewalProjection.annualEconomy}</strong>. O expurgo de insumos é configurável e não representa conclusão jurídica automática.</p>
+          {renewalProjection.rubrics.some((rubric) => !new Decimal(rubric.difference).isZero()) && (
+            <ul className="audit-errors">
+              {renewalProjection.rubrics.filter((rubric) => !new Decimal(rubric.difference).isZero()).map((rubric) => (
+                <li key={`${rubric.module}:${rubric.code}`}>
+                  {rubric.label}: base R$ {rubric.baseValue}, renovado R$ {rubric.renewedValue}, economia R$ {rubric.economy}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       <section className="audit-section">
         <h3>Conferências de preenchimento <span className="audit-count">{checks.length}</span></h3>

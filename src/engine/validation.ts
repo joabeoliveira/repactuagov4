@@ -1,5 +1,5 @@
 import { Decimal } from "./decimal.js";
-import type { CalculationInput, InputItem, ValidationError } from "./types.js";
+import type { CalculationInput, InputItem, ValidationError, Warning } from "./types.js";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -8,9 +8,6 @@ export function validateInput(input: CalculationInput): ValidationError[] {
   if (!input.calculationId) errors.push({ code: "CALCULATION_ID_REQUIRED", message: "calculationId é obrigatório" });
   if (!DATE.test(input.referenceDate) || Number.isNaN(Date.parse(input.referenceDate))) {
     errors.push({ code: "REFERENCE_DATE_INVALID", message: "referenceDate deve estar em YYYY-MM-DD", path: "referenceDate" });
-  }
-  if (input.regime !== "DEMO") {
-    errors.push({ code: "REGIME_NOT_IMPLEMENTED", message: "A Fase 1 implementa apenas o regime DEMO", path: "regime" });
   }
   if (!input.posts.length) errors.push({ code: "POSTS_REQUIRED", message: "Ao menos um posto é obrigatório", path: "posts" });
   if (input.contract.durationMonths <= 0) errors.push({ code: "DURATION_INVALID", message: "durationMonths deve ser maior que zero" });
@@ -27,6 +24,40 @@ export function validateInput(input: CalculationInput): ValidationError[] {
   }
   for (const [index, item] of input.globalInputs.entries()) validateItem(item, `globalInputs[${index}]`, input, errors);
   return errors;
+}
+
+/** Compliance-oriented findings that should not block a calculation. */
+export function auditInput(input: CalculationInput): Warning[] {
+  const warnings: Warning[] = [];
+  for (const post of input.posts) {
+    if (isNumeric(post.allowances.insalubrityRate) && isNumeric(post.allowances.dangerRate)
+      && new Decimal(post.allowances.insalubrityRate).gt(0) && new Decimal(post.allowances.dangerRate).gt(0)) {
+      warnings.push({
+        code: "ADDITIONALS_CUMULATION_REQUIRES_REVIEW",
+        severity: "WARNING",
+        message: `O posto ${post.code} informa insalubridade e periculosidade simultaneamente; confirme a vedação de cumulação e o adicional aplicável na fonte coletiva/jurídica.`,
+        entityId: post.id,
+      });
+    }
+  }
+  for (const parameter of input.parameters) {
+    const profile = input.taxProfile.type;
+    const appliedCodes = profile === "SIMPLES_ANEXO_IV"
+      ? new Set(["ISS", "DAS"])
+      : profile === "DESONERADO_CPRB"
+        ? new Set(["ISS", "PIS", "COFINS", "CPRB"])
+        : new Set(["ISS", "PIS", "COFINS"]);
+    if (isNumeric(parameter.value) && new Decimal(parameter.value).gt(0)
+      && (["IRPJ", "CSLL"].includes(parameter.code) || ["DAS", "CPRB", "PIS", "COFINS"].includes(parameter.code) && !appliedCodes.has(parameter.code))) {
+      warnings.push({
+        code: "TAX_PROFILE_PARAMETER_MISMATCH",
+        severity: "WARNING",
+        message: `O parâmetro ${parameter.code} não é aplicado pelo perfil ${profile}; confirme se o tributo é devido e evite sua inclusão indevida.`,
+        justification: "O motor aplica somente os tributos compatíveis com o perfil tributário no Módulo 6.",
+      });
+    }
+  }
+  return warnings;
 }
 
 function validateItem(item: InputItem, path: string, input: CalculationInput, errors: ValidationError[], ownerId?: string) {
@@ -55,11 +86,11 @@ function validateItem(item: InputItem, path: string, input: CalculationInput, er
   }
   const ids = allocation === "GLOBAL" ? item.eligiblePostIds ?? input.posts.map((post) => post.id) : [ownerId ?? item.postId ?? ""];
   const validIds = ids.length > 0 && new Set(ids).size === ids.length && ids.every((id) => input.posts.some((post) => post.id === id));
-  const weight = validIds ? input.posts.filter((post) => ids.includes(post.id)).reduce((sum, post) => {
+  const totalWeight = validIds ? input.posts.filter((post) => ids.includes(post.id)).reduce((sum, post) => {
     if (!isNumeric(post.quantity) || !isNumeric(post.coverageFactor)) return sum;
     return sum.plus(new Decimal(post.quantity).times(post.coverageFactor));
   }, new Decimal(0)) : new Decimal(0);
-  if (!validIds || (allocation === "GLOBAL" && weight.lte(0))) {
+  if (!validIds || (allocation === "GLOBAL" && totalWeight.lte(0))) {
     errors.push({ code: "INPUT_ALLOCATION_INVALID", message: `${item.label || "Insumo"}: selecione postos válidos${allocation === "GLOBAL" ? " com quantidade de empregados elegíveis maior que zero" : ""}.`, path: `${path}.eligiblePostIds` });
   }
 }

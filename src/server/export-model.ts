@@ -1,5 +1,5 @@
 import { Decimal } from "../../dist/src/engine/decimal.js";
-import type { CalculationInput, CalculationResult, InputItem } from "@/engine/types";
+import type { CalculationInput, CalculationResult, InputItem, LinkedAccountResult, RepactuationResult, RenewalProjection } from "@/engine/types";
 
 export type ExportCell = string | number | boolean | null;
 
@@ -17,6 +17,12 @@ export type ExportWorkbookModel = {
   engineVersion: string;
   parameterSnapshotId: string;
   sheets: ExportSheetModel[];
+};
+
+export type ExportAdjustments = {
+  renewal?: RenewalProjection;
+  linkedAccount?: LinkedAccountResult;
+  repactuation?: RepactuationResult;
 };
 
 const DISCLAIMER = "AMBIENTE DEMONSTRATIVO · Valores e parâmetros não homologados. Confira as fontes e revise os cálculos antes de qualquer uso.";
@@ -70,7 +76,7 @@ function inputRows(input: CalculationInput) {
   });
 }
 
-export function buildExportWorkbookModel(input: CalculationInput, result: CalculationResult): ExportWorkbookModel {
+export function buildExportWorkbookModel(input: CalculationInput, result: CalculationResult, adjustments: ExportAdjustments = {}): ExportWorkbookModel {
   const contract = result.contracts[0];
   const monthly = contract?.totalMonthly ?? "0.00";
   const global = new Decimal(monthly).times(input.contract.durationMonths).toFixed(2);
@@ -203,8 +209,54 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
     name: "Alertas",
     columns: ["Severidade", "Código", "Entidade", "Mensagem", "Justificativa no motor"],
     columnWidths: [18, 34, 28, 90, 72],
-    rows: result.warnings.map((warning) => [warning.severity, warning.code, warning.entityId ?? "", warning.message, warning.justification ?? ""]),
+    rows: [...result.warnings, ...(adjustments.renewal?.warnings ?? []), ...(adjustments.linkedAccount?.warnings ?? []), ...(adjustments.repactuation?.warnings ?? [])]
+      .map((warning) => [warning.severity, warning.code, warning.entityId ?? "", warning.message, warning.justification ?? ""]),
   };
+
+  const adjustmentSheets: ExportSheetModel[] = [];
+  if (adjustments.renewal) {
+    const renewal = adjustments.renewal;
+    adjustmentSheets.push({
+      name: "Renovação Ano 2",
+      columns: ["Campo", "Valor", "Base (R$)", "Renovado (R$)", "Diferença (R$)", "Economia (R$)"],
+      columnWidths: [38, 30, 20, 22, 22, 22],
+      rows: [
+        ["Ano projetado", renewal.year],
+        ["Total mensal base (R$)", renewal.baseMonthlyTotal],
+        ["Total mensal renovado (R$)", renewal.renewedMonthlyTotal],
+        ["Diferença mensal (R$)", renewal.monthlyDifference],
+        ["Economia mensal (R$)", renewal.monthlyEconomy],
+        ["Total anual base (R$)", renewal.baseAnnualTotal],
+        ["Total anual renovado (R$)", renewal.renewedAnnualTotal],
+        ["Economia anual (R$)", renewal.annualEconomy],
+        ["", ""],
+        ["Módulo", "Rubrica", "Base (R$)", "Renovado (R$)", "Diferença (R$)", "Economia (R$)"],
+        ...renewal.rubrics.map((rubric) => [rubric.module, rubric.label, rubric.baseValue, rubric.renewedValue, rubric.difference, rubric.economy]),
+      ],
+    });
+  }
+  if (adjustments.linkedAccount) {
+    const linked = adjustments.linkedAccount;
+    adjustmentSheets.push({
+      name: "Conta Vinculada",
+      columns: ["Posto", "Código", "Empregados", "Remuneração M1 (R$)", "13º (R$)", "Férias + 1/3 (R$)", "Multa FGTS (R$)", "Taxa efetiva M2.2", "Incidência M2.2 (R$)", "Retenção mensal/empregado (R$)", "Retenção mensal contrato (R$)", "Retenção anual contrato (R$)"],
+      columnWidths: [16, 18, 15, 22, 16, 22, 18, 20, 24, 30, 28, 28],
+      rows: linked.posts.map((post) => [post.postId, post.code, post.employees, post.remuneration, post.thirteenthSalary, post.vacationPlusThird, post.fgtsTerminationFine, post.module22EffectiveRate, post.module22Incidence, post.monthlyRetentionPerEmployee, post.monthlyRetentionContract, post.annualRetentionContract]),
+    });
+  }
+  if (adjustments.repactuation) {
+    const repactuation = adjustments.repactuation;
+    adjustmentSheets.push({
+      name: "Repactuação",
+      columns: ["Posto", "Código", "Vigente mensal (R$)", "Revisado mensal (R$)", "Diferença mensal (R$)", "Retroativo (R$)"],
+      columnWidths: [16, 18, 24, 24, 24, 22],
+      rows: [
+        ["Meses retroativos", "", "", "", "", repactuation.retroactiveMonths],
+        ...repactuation.posts.map((post) => [post.postId, post.code, post.currentMonthly, post.revisedMonthly, post.monthlyDifference, post.retroactiveDifference]),
+        ["TOTAL", "", repactuation.currentMonthlyTotal, repactuation.revisedMonthlyTotal, repactuation.monthlyDifference, repactuation.retroactiveDifference],
+      ],
+    });
+  }
 
   return {
     filename: `planilhagov-demo-${input.referenceDate}.xlsx`,
@@ -212,6 +264,6 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
     disclaimer: DISCLAIMER,
     engineVersion: result.engineVersion,
     parameterSnapshotId: result.parameterSnapshotId,
-    sheets: [summary, posts, memory, ...postSheets, benefits, inputs, parameters, warnings],
+    sheets: [summary, posts, memory, ...postSheets, benefits, inputs, parameters, warnings, ...adjustmentSheets],
   };
 }

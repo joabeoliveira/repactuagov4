@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculate } from "../src/engine/index.js";
-import type { CalculationInput, LegalParameter } from "../src/engine/types.js";
+import { calculate, calculateLinkedAccount, calculateRepactuation, decimalString, projectRenewal, Decimal } from "../src/engine/index.js";
+import type { CalculationInput, LegalParameter, TaxProfile } from "../src/engine/types.js";
 
 const parameter = (code: string, value: string, base?: LegalParameter["base"]): LegalParameter => ({
   id: `param-${code}`,
@@ -206,4 +206,119 @@ test("distribui centavo indivisível sem alterar o total", () => {
   const posts = result.contracts[0]!.posts;
   assert.deepEqual(posts.map((post) => post.contractModules?.find((item) => item.code === "M5")?.total), ["0.01", "0.00", "0.00"]);
   assert.equal(result.contracts[0]!.modules.find((item) => item.code === "M5")?.total, "0.01");
+});
+
+function moduleOf(result: ReturnType<typeof calculate>, code: string) {
+  return result.contracts[0]!.modules.find((item) => item.code === code)!;
+}
+
+function rubricOf(result: ReturnType<typeof calculate>, moduleCode: string, rubricCode: string) {
+  return moduleOf(result, moduleCode).rubrics.find((item) => item.code === rubricCode)!;
+}
+
+test("aplica os quatro perfis tributários, ISS de 5% e tributos por dentro/fora", () => {
+  const profiles: TaxProfile[] = [
+    { type: "LUCRO_PRESUMIDO", pis: "0.0065", cofins: "0.03" },
+    { type: "LUCRO_REAL", effectivePis: "0.0165", effectiveCofins: "0.076" },
+    { type: "SIMPLES_ANEXO_IV", pis: "0.001", cofins: "0.004" },
+    { type: "DESONERADO_CPRB", cprb: "0.02", reoneration: "0" },
+  ];
+  const parameters = [...baseParameters, parameter("DAS", "0.045"), parameter("CPRB", "0.015")];
+  for (const taxProfile of profiles) {
+    const result = calculate(input({
+      taxProfile,
+      parameters: parameters.map((item) => item.code === "TRIBUTOS_POR_FORA" ? { ...item, value: "0.02" } : item),
+      contract: { ...input().contract, municipalityId: "RJ" },
+    }));
+    assert.notEqual(result.status, "INVALID");
+    assert.equal(rubricOf(result, "M6", "M6_TAX_IN_ISS").rate, "0.05");
+    assert.equal(rubricOf(result, "M6", "M6_TAX_OUT").rate, "0.02");
+    assert.ok(new Decimal(moduleOf(result, "M6").total).gt(rubricOf(result, "M6", "M6_PRICE_BEFORE_TAX").value));
+    if (taxProfile.type === "LUCRO_REAL") {
+      assert.equal(rubricOf(result, "M6", "M6_TAX_IN_PIS").rate, "0.0165");
+      assert.equal(rubricOf(result, "M6", "M6_TAX_IN_COFINS").rate, "0.076");
+    } else if (taxProfile.type === "SIMPLES_ANEXO_IV") {
+      assert.equal(rubricOf(result, "M6", "M6_TAX_IN_DAS").rate, "0.045");
+      assert.equal(rubricOf(result, "M22", "M22_SALARIO_EDUCACAO").value, "0.00");
+      assert.equal(rubricOf(result, "M22", "M22_SISTEMA_S").value, "0.00");
+      assert.equal(rubricOf(result, "M22", "M22_INCRA").value, "0.00");
+    } else if (taxProfile.type === "DESONERADO_CPRB") {
+      assert.equal(rubricOf(result, "M6", "M6_TAX_IN_CPRB").rate, "0.015");
+      assert.equal(rubricOf(result, "M22", "M22_INSS").value, "0.00");
+    } else {
+      assert.equal(rubricOf(result, "M6", "M6_TAX_IN_PIS").rate, "0.0065");
+      assert.equal(rubricOf(result, "M6", "M6_TAX_IN_COFINS").rate, "0.03");
+    }
+  }
+});
+
+test("projeta renovação com aviso reduzido e preserva insumos recorrentes", () => {
+  const baseInput = input({
+    globalInputs: [
+      { id: "equip", category: "EQUIPAMENTOS", quantity: "2", unitValue: "1200", usefulLifeMonths: "20", residualValue: "0", priceSource: "fixture" },
+      { id: "uniforme", category: "UNIFORMES", quantity: "2", unitValue: "120", replacementFrequencyMonths: "12", priceSource: "fixture" },
+      { id: "epi", category: "EPI", quantity: "2", unitValue: "60", replacementFrequencyMonths: "12", priceSource: "fixture" },
+      { id: "material", category: "MATERIAIS", quantity: "3", unitValue: "10", priceSource: "fixture" },
+    ],
+  });
+  const baseResult = calculate(baseInput);
+  const projection = projectRenewal(baseInput, { year: 2 }, baseResult);
+  assert.equal(projection.renewedInput.globalInputs.find((item) => item.id === "equip")?.quantity, "0");
+  assert.equal(projection.renewedInput.globalInputs.find((item) => item.id === "uniforme")?.quantity, "2");
+  assert.equal(projection.renewedInput.globalInputs.find((item) => item.id === "epi")?.quantity, "2");
+  assert.equal(projection.renewedInput.globalInputs.find((item) => item.id === "material")?.quantity, "3");
+  assert.equal(rubricOf(projection.renewedResult, "M3", "M3_AVISO_PREVIO_TRABALHADO").value, "0.00");
+  const baseIndemnified = new Decimal(rubricOf(baseResult, "M3", "M3_AVISO_PREVIO_INDENIZADO").value);
+  const renewedIndemnified = new Decimal(rubricOf(projection.renewedResult, "M3", "M3_AVISO_PREVIO_INDENIZADO").value);
+  assert.equal(renewedIndemnified.toFixed(2), baseIndemnified.times("0.10").toFixed(2));
+  assert.equal(rubricOf(projection.renewedResult, "M5", "M5_uniforme").value, rubricOf(baseResult, "M5", "M5_uniforme").value);
+  assert.equal(rubricOf(projection.renewedResult, "M5", "M5_epi").value, rubricOf(baseResult, "M5", "M5_epi").value);
+  assert.equal(rubricOf(projection.renewedResult, "M5", "M5_material").value, rubricOf(baseResult, "M5", "M5_material").value);
+  assert.ok(new Decimal(projection.monthlyEconomy).gt(0));
+  assert.equal(projection.annualEconomy, decimalString(new Decimal(projection.monthlyEconomy).times(12)));
+  assert.ok(projection.warnings.some((warning) => warning.code === "RENEWAL_WORKED_NOTICE_ZEROED"));
+});
+
+test("calcula Conta-Depósito Vinculada com 13º, férias, multa FGTS e M2.2 efetivo", () => {
+  const result = calculate(input());
+  const linked = calculateLinkedAccount(input(), result);
+  const post = linked.posts[0]!;
+  const module21 = moduleOf(result, "M2.1");
+  const module3 = moduleOf(result, "M3");
+  const expectedBase = new Decimal(module21.rubrics.find((row) => row.code === "M21_THIRTEENTH")!.value)
+    .plus(module21.rubrics.find((row) => row.code === "M21_VACATION_THIRD")!.value)
+    .plus(module3.rubrics.find((row) => row.code === "M3_MULTA_FGTS")!.value);
+  const m22Rate = moduleOf(result, "M2.2").rubrics.reduce((sum, row) => sum.plus(row.rate ?? "0"), new Decimal(0));
+  const expectedMonthly = expectedBase.plus(
+    new Decimal(module21.rubrics.find((row) => row.code === "M21_THIRTEENTH")!.value)
+      .plus(module21.rubrics.find((row) => row.code === "M21_VACATION_THIRD")!.value)
+      .times(m22Rate),
+  );
+  assert.equal(post.module22EffectiveRate, m22Rate.toFixed(2));
+  assert.equal(post.monthlyRetentionPerEmployee, expectedMonthly.toFixed(2));
+  assert.equal(post.annualRetentionContract, decimalString(expectedMonthly.times(12)));
+  assert.equal(linked.annualRetention, decimalString(new Decimal(linked.monthlyRetention).times(12)));
+});
+
+test("repactua salário, benefícios e insumos e calcula retroativo", () => {
+  const currentInput = input({
+    globalInputs: [{ id: "material", category: "MATERIAIS", quantity: "2", unitValue: "10", priceSource: "fixture" }],
+  });
+  const current = calculate(currentInput);
+  const result = calculateRepactuation(currentInput, {
+    newSalaryBaseByPost: { "post-1": "1100" },
+    newBenefitsByPost: { "post-1": { transportFare: "6", foodAllowance: "120", employeeCoparticipation: "20" } },
+    inputIndex: "0.10",
+    retroactiveMonths: 3,
+  }, current);
+  assert.equal(result.revisedInput.posts[0]!.salaryBase, "1100.00");
+  assert.equal(result.revisedInput.posts[0]!.benefits.transportFare, "6.00");
+  assert.equal(result.revisedInput.posts[0]!.benefits.foodAllowance, "120.00");
+  assert.equal(result.revisedInput.globalInputs[0]!.unitValue, "11.00");
+  assert.equal(rubricOf(result.revisedResult, "M2.3", "M23_VT_NET").value, "198.00");
+  assert.equal(rubricOf(result.revisedResult, "M2.3", "M23_FOOD").value, "100.00");
+  assert.ok(new Decimal(result.monthlyDifference).gt(0));
+  assert.equal(result.retroactiveDifference, decimalString(new Decimal(result.monthlyDifference).times(3)));
+  assert.equal(result.posts[0]!.currentMonthly, current.contracts[0]!.posts[0]!.contractCost);
+  assert.equal(result.posts[0]!.retroactiveDifference, decimalString(new Decimal(result.posts[0]!.monthlyDifference).times(3)));
 });

@@ -45,6 +45,9 @@ function numericCell(sheet: ExportSheetModel, rowIndex: number, columnIndex: num
     "Aux. VT e VA": [2, 3, 4, 5, 6, 7],
     "Aux. Insumos": [7, 8, 9, 10, 11],
     Parâmetros: [1],
+    "Renovação Ano 2": [1, 2, 3, 4, 5],
+    "Conta Vinculada": [2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+    Repactuação: [2, 3, 4, 5],
   };
   if (!numericColumns[sheet.name]?.includes(columnIndex)) return false;
   if (typeof value !== "number" && typeof value !== "string") return false;

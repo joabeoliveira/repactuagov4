@@ -186,4 +186,104 @@ export interface PcfpCalculator {
   calculate(input: CalculationInput): CalculationResult;
 }
 
+export interface RenewalOptions {
+  year?: number;
+  zeroWorkedNotice?: boolean;
+  zeroWorkedNoticeReflexes?: boolean;
+  residualIndemnifiedNoticeFactor?: DecimalString | number;
+  zeroAmortizableInputs?: boolean;
+  amortizableInputCategories?: string[];
+}
+
+export interface RenewalRubricDelta {
+  module: string;
+  code: string;
+  label: string;
+  baseValue: DecimalString;
+  renewedValue: DecimalString;
+  difference: DecimalString;
+  economy: DecimalString;
+}
+
+export interface RenewalProjection {
+  year: number;
+  baseMonthlyTotal: DecimalString;
+  renewedMonthlyTotal: DecimalString;
+  monthlyDifference: DecimalString;
+  monthlyEconomy: DecimalString;
+  baseAnnualTotal: DecimalString;
+  renewedAnnualTotal: DecimalString;
+  annualDifference: DecimalString;
+  annualEconomy: DecimalString;
+  rubrics: RenewalRubricDelta[];
+  baseResult: CalculationResult;
+  renewedResult: CalculationResult;
+  renewedInput: CalculationInput;
+  warnings: Warning[];
+}
+
+export interface LinkedAccountOptions {
+  monthsPerYear?: DecimalString | number;
+}
+
+export interface LinkedAccountPostResult {
+  postId: string;
+  code: string;
+  employees: DecimalString;
+  remuneration: DecimalString;
+  thirteenthSalary: DecimalString;
+  vacationPlusThird: DecimalString;
+  fgtsTerminationFine: DecimalString;
+  module22EffectiveRate: DecimalString;
+  module22Incidence: DecimalString;
+  monthlyRetentionPerEmployee: DecimalString;
+  monthlyRetentionContract: DecimalString;
+  annualRetentionContract: DecimalString;
+}
+
+export interface LinkedAccountResult {
+  posts: LinkedAccountPostResult[];
+  monthlyRetention: DecimalString;
+  annualRetention: DecimalString;
+  warnings: Warning[];
+  sourceResult: CalculationResult;
+}
+
+export interface RepactuationBenefitsOverride {
+  transportFare?: DecimalString | number;
+  transportTripsPerDay?: DecimalString | number;
+  foodAllowance?: DecimalString | number;
+  employeeCoparticipation?: DecimalString | number;
+}
+
+export interface RepactuationOptions {
+  newSalaryBaseByPost?: Record<string, DecimalString | number>;
+  newBenefitsByPost?: Record<string, RepactuationBenefitsOverride>;
+  inputIndex?: DecimalString | number;
+  inputIndexByPost?: Record<string, DecimalString | number>;
+  retroactiveMonths: number;
+}
+
+export interface RepactuationPostResult {
+  postId: string;
+  code: string;
+  currentMonthly: DecimalString;
+  revisedMonthly: DecimalString;
+  monthlyDifference: DecimalString;
+  retroactiveDifference: DecimalString;
+}
+
+export interface RepactuationResult {
+  retroactiveMonths: number;
+  currentMonthlyTotal: DecimalString;
+  revisedMonthlyTotal: DecimalString;
+  monthlyDifference: DecimalString;
+  retroactiveDifference: DecimalString;
+  posts: RepactuationPostResult[];
+  currentResult: CalculationResult;
+  revisedResult: CalculationResult;
+  revisedInput: CalculationInput;
+  warnings: Warning[];
+}
+
 export type Money = DecimalInstance;

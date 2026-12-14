@@ -35,8 +35,16 @@ export function calculateModule21(module1: ModuleResult, ctx: Ctx): ModuleResult
 }
 
 export function calculateModule22(module1: ModuleResult, module21: ModuleResult, post: PostInput, ctx: Ctx): ModuleResult {
-  const base = d(module1.total); const codes = [["INSS", "INSS"], ["RAT", "RAT"], ["SALARIO_EDUCACAO", "Salário-educação"], ["SISTEMA_S", "Sistema S"], ["INCRA", "INCRA"], ["FGTS", "FGTS"]] as const;
-  const rows = codes.map(([code, label]) => { const result = param(ctx, code); const actualBase = result.parameter?.base === "SALARY_BASE" ? d(post.salaryBase) : result.parameter?.base === "MODULE1_PLUS_21" ? base.plus(module21.total) : base; const rate = code === "RAT" ? result.value.times(param(ctx, "FAP").value) : result.value; return rubric(`M22_${code}`, label, "M2.2", actualBase, rate, actualBase.times(rate), `${code === "RAT" ? "base RAT × SAT × FAP" : "base configurada × percentual"}`, result.parameter); });
+  const base = d(module1.total); const profile = ctx.resolver.taxProfile(); const codes = [["INSS", "INSS"], ["RAT", "RAT"], ["SALARIO_EDUCACAO", "Salário-educação"], ["SISTEMA_S", "Sistema S"], ["INCRA", "INCRA"], ["FGTS", "FGTS"]] as const;
+  const rows = codes.map(([code, label]) => {
+    const result = param(ctx, code);
+    const actualBase = result.parameter?.base === "SALARY_BASE" ? d(post.salaryBase) : result.parameter?.base === "MODULE1_PLUS_21" ? base.plus(module21.total) : base;
+    const exemptByProfile = profile.type === "SIMPLES_ANEXO_IV" && ["SALARIO_EDUCACAO", "SISTEMA_S", "INCRA"].includes(code);
+    const cprbExemption = profile.type === "DESONERADO_CPRB" && code === "INSS";
+    const rate = exemptByProfile || cprbExemption ? new Decimal(0) : code === "RAT" ? result.value.times(param(ctx, "FAP").value) : result.value;
+    const formula = exemptByProfile ? "zerado pelo Simples Nacional — Anexo IV" : cprbExemption ? "zerado pela desoneração da CPRB" : code === "RAT" ? "base RAT × SAT × FAP" : "base configurada × percentual";
+    return rubric(`M22_${code}`, label, "M2.2", actualBase, rate, actualBase.times(rate), formula, result.parameter);
+  });
   return module("M2.2", "Encargos sociais", rows);
 }
 
@@ -66,8 +74,10 @@ export function calculateModule23(post: PostInput, contractDays: Decimal, ctx: C
   return module("M2.3", "Benefícios", rows, total);
 }
 
-export function calculateModule3(module1: ModuleResult, module22: ModuleResult, ctx: Ctx): ModuleResult {
-  const base = d(module1.total); const rows = ["AVISO_PREVIO_INDENIZADO", "AVISO_PREVIO_TRABALHADO", "MULTA_FGTS"].map((code) => { const p = param(ctx, code); const b = p.parameter?.base === "MODULE1_PLUS_21" ? base.plus(module22.total) : base; return rubric(`M3_${code}`, code, "M3", b, p.value, b.times(p.value), "base configurada × percentual", p.parameter); });
+export function calculateModule3(module1: ModuleResult, module21: ModuleResult, ctx: Ctx): ModuleResult {
+  const base = d(module1.total); const rows = ["AVISO_PREVIO_INDENIZADO", "AVISO_PREVIO_TRABALHADO", "MULTA_FGTS"].map((code) => { const p = param(ctx, code); const b = p.parameter?.base === "MODULE1_PLUS_21" ? base.plus(d(module21.total)) : base; return rubric(`M3_${code}`, code, "M3", b, p.value, b.times(p.value), "base configurada × percentual (remuneração + M2.1 quando aplicável)", p.parameter); });
+  const terminationFineRate = rows.filter((row) => row.code === "M3_MULTA_FGTS").reduce((sum, row) => sum.plus(row.rate ?? "0"), new Decimal(0));
+  if (terminationFineRate.gt("0.04")) ctx.warnings.push({ code: "FGTS_FINE_ABOVE_TECHNICAL_CAP", severity: "WARNING", message: `A multa rescisória do FGTS totaliza ${terminationFineRate.times(100).toFixed(2)}%, acima do teto técnico de 4%.`, entityId: ctx.postId });
   return module("M3", "Provisão para rescisão", rows);
 }
 
@@ -120,7 +130,21 @@ export function calculateModule6(module1to5: ModuleResult[], post: PostInput, ct
 function taxRates(ctx: Ctx): Array<{ code: string; value: Decimal }> {
   const profile = ctx.resolver.taxProfile();
   const iss = ctx.resolver.get("ISS", false).value;
-  const pis = "effectivePis" in profile ? d(profile.effectivePis) : "pis" in profile ? d(profile.pis) : new Decimal(0);
-  const cofins = "effectiveCofins" in profile ? d(profile.effectiveCofins) : "cofins" in profile ? d(profile.cofins) : new Decimal(0);
-  return [{ code: "ISS", value: iss }, { code: "PIS", value: pis }, { code: "COFINS", value: cofins }];
+  const rates: Array<{ code: string; value: Decimal }> = [{ code: "ISS", value: iss }];
+  if (profile.type === "SIMPLES_ANEXO_IV") {
+    const das = ctx.resolver.get("DAS", false);
+    const fallback = d(profile.pis).plus(d(profile.cofins));
+    rates.push({ code: "DAS", value: das.parameter ? das.value : fallback });
+  } else {
+    const pis = "effectivePis" in profile ? d(profile.effectivePis) : "pis" in profile ? d(profile.pis) : new Decimal(0);
+    const cofins = "effectiveCofins" in profile ? d(profile.effectiveCofins) : "cofins" in profile ? d(profile.cofins) : new Decimal(0);
+    rates.push({ code: "PIS", value: pis }, { code: "COFINS", value: cofins });
+    if (profile.type === "DESONERADO_CPRB") {
+      const cprb = ctx.resolver.get("CPRB", false);
+      rates.push({ code: "CPRB", value: cprb.parameter ? cprb.value : d(profile.cprb) });
+    }
+  }
+  const inside = rates.reduce((sum, item) => sum.plus(item.value), new Decimal(0));
+  if (new Decimal(1).minus(inside).lte(0)) throw new Error("TAXES_INSIDE_TOTAL_INVALID");
+  return rates;
 }
