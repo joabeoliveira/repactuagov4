@@ -107,7 +107,8 @@ function worksheetXml(sheet: ExportSheetModel, sheetIndex: number): string {
   const autoFilter = maxRow > 1 && sheet.name !== "Resumo Geral" ? `<autoFilter ref="A1:${maxCell}"/>` : "";
   const mergedTitle = sheet.name === "Resumo Geral" ? "<mergeCells count=\"1\"><mergeCell ref=\"A2:B2\"/></mergeCells>" : "";
   const sheetProperties = `<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>`;
-  const pageSetup = `<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>`;
+  const pageWidth = /^Posto \d+$/.test(sheet.name) ? 2 : 1;
+  const pageSetup = `<pageSetup orientation="landscape" fitToWidth="${pageWidth}" fitToHeight="0"/>`;
   const sheetState = `<sheetView showGridLines="0" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView>`;
 
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${sheetProperties}<dimension ref="A1:${maxCell}"/><sheetViews>${sheetState}</sheetViews><sheetFormatPr defaultRowHeight="21"/><cols>${columns}</cols><sheetData>${rows}</sheetData>${autoFilter}${mergedTitle}<pageMargins left="0.25" right="0.25" top="0.5" bottom="0.5" header="0.2" footer="0.2"/>${pageSetup}</worksheet>`;
@@ -115,7 +116,11 @@ function worksheetXml(sheet: ExportSheetModel, sheetIndex: number): string {
 
 function workbookXml(model: ExportWorkbookModel): string {
   const sheets = model.sheets.map((sheet, index) => `<sheet name="${xmlEscape(sheet.name.slice(0, 31))}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`).join("");
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><fileVersion appName="xl"/><workbookPr defaultThemeVersion="124226"/><bookViews><workbookView xWindow="0" yWindow="0" windowWidth="24000" windowHeight="12000"/></bookViews><sheets>${sheets}</sheets><calcPr calcId="191029"/></workbook>`;
+  const printTitles = model.sheets.map((sheet, index) => /^Posto \d+$/.test(sheet.name)
+    ? `<definedName name="_xlnm.Print_Titles" localSheetId="${index}">'${xmlEscape(sheet.name)}'!$1:$1,'${xmlEscape(sheet.name)}'!$A:$E</definedName>`
+    : "").join("");
+  const definedNames = printTitles ? `<definedNames>${printTitles}</definedNames>` : "";
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><fileVersion appName="xl"/><workbookPr defaultThemeVersion="124226"/><bookViews><workbookView xWindow="0" yWindow="0" windowWidth="24000" windowHeight="12000"/></bookViews><sheets>${sheets}</sheets>${definedNames}<calcPr calcId="191029"/></workbook>`;
 }
 
 function workbookRelationships(sheetCount: number): string {

@@ -250,8 +250,8 @@ export function AccessShell({ children }: { children: React.ReactNode }) {
             </details>
           </nav>
           <div className="sidebar-footer">
-            <span className="sidebar-footer-title">{loading ? "Consultando acesso" : user ? user.name : "Acesso à IA"}</span>
-            <span>{loading ? "Aguarde" : user ? user.role === "admin" ? "Administrador" : user.email : "Login para IA e versões salvas"}</span>
+            <span className="sidebar-footer-title">{loading ? "Consultando acesso" : user ? user.name : "IA disponível"}</span>
+            <span>{loading ? "Aguarde" : user ? user.role === "admin" ? "Administrador" : user.email : "IA liberada · entre para salvar versões"}</span>
             <span className="sidebar-session-note">Rascunho não salvo automaticamente</span>
           </div>
         </aside>
@@ -281,7 +281,7 @@ export function AccessShell({ children }: { children: React.ReactNode }) {
               <details className="topbar-account-menu" ref={accountMenuRef}>
                 <summary className="account-trigger" aria-label={user ? `Menu da conta de ${user.name}` : "Abrir menu de acesso"}>
                   <span className="account-avatar" aria-hidden="true">{user ? user.name.trim().split(/\s+/).length > 1 ? user.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() : user.name.trim().slice(0, 2).toUpperCase() : "AC"}</span>
-                  <span className="account-trigger-copy"><strong>{loading ? "Verificando" : user?.name ?? "Acesso"}</strong><small>{user ? user.role === "admin" ? "Administrador" : "Usuário" : "Entrar para IA e planilhas"}</small></span>
+                  <span className="account-trigger-copy"><strong>{loading ? "Verificando" : user?.name ?? "Acesso"}</strong><small>{user ? user.role === "admin" ? "Administrador" : "Usuário" : "Entrar para salvar versões"}</small></span>
                   <TopbarChevron />
                 </summary>
                 <div className="topbar-account-panel">
@@ -305,14 +305,14 @@ export function AccessShell({ children }: { children: React.ReactNode }) {
             <header className="access-drawer-header">
               <div>
                 <p className="eyebrow">PLANILHAGOV · ACESSO</p>
-                <h2 id="access-title">{panel === "admin" ? "Usuários e limites" : panel === "account" ? "Minha conta" : "Entrar para pesquisar"}</h2>
+                <h2 id="access-title">{panel === "admin" ? "Usuários e limites" : panel === "account" ? "Minha conta" : "Entrar na conta"}</h2>
               </div>
               <button type="button" className="button button-quiet access-close" onClick={() => setPanel(null)} aria-label="Fechar painel">Fechar</button>
             </header>
 
             {panel === "login" && !user && (
               <div className="access-panel-content">
-                <p className="field-note">Entre para pesquisar sugestões com IA e salvar versões da planilha na sua conta. Alterações não são salvas automaticamente; a conta é concedida pelo administrador.</p>
+                <p className="field-note">Entre para salvar e abrir versões da planilha. As sugestões de IA estão disponíveis sem login. Alterações continuam nesta sessão até você salvar uma versão.</p>
                 <form onSubmit={signIn}>
                   <label className="field">E-mail<input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} autoFocus /></label>
                   <label className="field">Senha<input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} /></label>

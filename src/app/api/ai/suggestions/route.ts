@@ -1,10 +1,15 @@
-import { getAuth } from "@/server/auth";
 import { consumeQuota } from "@/server/quota";
-import { research } from "@/server/research";
+import { anonymousAiClientKey, consumeAnonymousAiQuota } from "@/server/anonymous-ai-quota";
+import { getAuth } from "@/server/auth";
+import { searchProcurementPrices } from "@/server/procurement-price-search";
+import { searchDeepSeek } from "@/server/deepseek-search";
+import type { ProcurementPriceRecord } from "@/server/procurement-price-search";
+import type { DeepSeekSearchCandidate } from "@/server/deepseek-search";
+import { estimatePrices, type AiPriceEstimate } from "@/server/price-estimates";
 import { isTrustedOrigin } from "@/server/request-origin";
 
 export const runtime = "nodejs";
-export const maxDuration = 180;
+export const maxDuration = 60;
 
 export async function POST(request: Request) {
   try {
@@ -12,7 +17,6 @@ export async function POST(request: Request) {
       return Response.json({ error: "Origem não autorizada." }, { status: 403 });
     }
     const session = await getAuth().api.getSession({ headers: request.headers });
-    if (!session) return Response.json({ error: "Entre na sua conta para pesquisar." }, { status: 401 });
     const body: unknown = await request.json();
     if (!body || typeof body !== "object" || !("query" in body) || typeof body.query !== "string" ||
       body.query.trim().length < 3 || body.query.length > 200) {
@@ -27,16 +31,50 @@ export async function POST(request: Request) {
       }
       categories = [...new Set(body.categories as Array<(typeof categoryOptions)[number]>)];
     }
-    if (!process.env.OPENAI_API_KEY && !process.env.DEEPSEEK_API_KEY) {
-      return Response.json({ error: "Nenhuma chave de IA foi configurada no servidor." }, { status: 503 });
+    const quotaAvailable = session
+      ? await consumeQuota(session.user.id)
+      : consumeAnonymousAiQuota(anonymousAiClientKey(request));
+    if (!quotaAvailable) {
+      return Response.json({ error: "Limite diário de 30 consultas atingido para esta rede." }, { status: 429 });
     }
-    if (!await consumeQuota(session.user.id)) {
-      return Response.json({ error: "Limite diário atingido. Solicite ao administrador uma alteração." }, { status: 429 });
+    const today = new Date();
+    const dateTo = today.toISOString().slice(0, 10);
+    const dateFrom = new Date(today.getTime() - 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const query = body.query.trim();
+    const category = categories?.length === 1 ? categories[0] : null;
+    let records: ProcurementPriceRecord[] = [];
+    let procurementAvailable = true;
+    try {
+      records = await searchProcurementPrices({ query, dateFrom, dateTo, maxPages: 5 });
+    } catch (error) {
+      procurementAvailable = false;
+      console.warn("Consulta estruturada ao PNCP indisponível:", error instanceof Error ? error.message : "erro desconhecido");
     }
-    const scopedQuery = categories?.length
-      ? `${body.query.trim()} (categoria(s) permitidas: ${categories.join(", ")})`
-      : body.query.trim();
-    return Response.json(await research(scopedQuery, fetch, categories));
+    let references: DeepSeekSearchCandidate[] = [];
+    let estimates: AiPriceEstimate[] = [];
+    let estimationUnavailable = false;
+    if (process.env.DEEPSEEK_API_KEY) {
+      try {
+        if (records.length === 0) {
+          estimates = await estimatePrices(query, categories ?? ["UNIFORMES_EPI", "MATERIAIS", "EQUIPAMENTOS"], fetch);
+        } else {
+          references = await searchDeepSeek(query.slice(0, 128), process.env.DEEPSEEK_API_KEY, fetch, { count: 5 });
+        }
+      } catch (error) {
+        estimationUnavailable = records.length === 0;
+        console.warn("Busca DeepSeek indisponível:", error instanceof Error ? error.message : "erro desconhecido");
+      }
+    } else if (records.length === 0) {
+      estimationUnavailable = true;
+    }
+    return Response.json({
+      records: records.map((record) => ({ ...record, category })),
+      references,
+      estimates: estimates.map((estimate) => ({ ...estimate, category: category ?? estimate.category })),
+      procurementAvailable,
+      estimationUnavailable,
+      providers: ["Compras.gov.br / PNCP", ...(process.env.DEEPSEEK_API_KEY ? [records.length === 0 ? "DeepSeek (estimativa orientativa)" : "DeepSeek Search"] : [])],
+    });
   } catch (error) {
     console.error("Falha na pesquisa de insumos:", error);
     return Response.json({ error: "Pesquisa indisponível. Confira a configuração ou tente novamente." }, { status: 503 });

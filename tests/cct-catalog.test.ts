@@ -6,13 +6,17 @@ import { createTaxProfileDrafts } from "../src/app/tax-profiles";
 import { isPlanSnapshot } from "../src/app/plan-snapshot";
 
 test("oferece candidatas do Mediador como pendentes, com vigência e fonte registradas", () => {
-  assert.deepEqual(CCT_CANDIDATES.map((record) => record.mediatorRegistration), ["BA000020/2025", "TO000012/2026"]);
+  assert.deepEqual(CCT_CANDIDATES.map((record) => record.mediatorRegistration), ["BA000020/2025", "TO000012/2026", "TO000036/2026"]);
   assert.ok(CCT_CANDIDATES.every((record) => record.status === "PENDENTE_CONFERENCIA" && record.documentUrl.startsWith("https://mediador.trabalho.gov.br/")));
   assert.equal(CCT_CANDIDATES.find((record) => record.state === "BA")?.validTo, "2026-12-31");
   assert.equal(CCT_CANDIDATES.find((record) => record.state === "TO")?.validTo, "2027-12-31");
   assert.equal(CCT_CANDIDATES.find((record) => record.state === "TO")?.employerUnion, "SINDICATO DAS EMPRESAS DE ASSEIO, CONSERVAÇÃO, LIMPEZA URBANA E TERCEIRIZAÇÃO DE MÃO-DE-OBRA DO ESTADO DO TOCANTINS - SEAC-TO");
   assert.match(CCT_CANDIDATES.find((record) => record.state === "TO")?.reviewNote ?? "", /exceto limpeza pública e urbana/);
-  assert.match(CCT_CANDIDATES.find((record) => record.state === "BA")?.reviewNote ?? "", /Vigência até 31\/12\/2026/);
+  const urbanCleaning = CCT_CANDIDATES.find((record) => record.mediatorRegistration === "TO000036/2026");
+  assert.equal(urbanCleaning?.validFrom, "2026-01-01");
+  assert.equal(urbanCleaning?.validTo, "2027-12-31");
+  assert.match(urbanCleaning?.reviewNote ?? "", /exceto limpeza ambiental/);
+  assert.match(CCT_CANDIDATES.find((record) => record.state === "BA")?.reviewNote ?? "", /Feira de Santana entre 17 municípios/);
 });
 
 test("preserva escopo e alerta de conferência das CCTs no snapshot", () => {

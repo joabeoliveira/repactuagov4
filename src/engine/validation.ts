@@ -30,12 +30,23 @@ export function validateInput(input: CalculationInput): ValidationError[] {
 }
 
 function validateItem(item: InputItem, path: string, input: CalculationInput, errors: ValidationError[], ownerId?: string) {
-  const labels = { quantity: "quantidade", unitValue: "valor unitário", residualValue: "valor residual", usefulLifeMonths: "vida útil" };
-  for (const field of ["quantity", "unitValue", "residualValue", "usefulLifeMonths"] as const) {
+  const category = item.category?.toLocaleUpperCase("pt-BR");
+  const fields: Array<"quantity" | "unitValue" | "residualValue" | "usefulLifeMonths" | "replacementFrequencyMonths"> = ["quantity", "unitValue"];
+  if (category === "EQUIPAMENTOS" || !category || category === "UNIFORMES_EPI") fields.push("usefulLifeMonths");
+  if (category === "UNIFORMES" || category === "EPI") {
+    if (item.replacementFrequencyMonths !== undefined) fields.push("replacementFrequencyMonths");
+    else fields.push("usefulLifeMonths"); // snapshots antigos usavam vida útil como intervalo
+  }
+  const labels = { quantity: "quantidade", unitValue: "valor unitário", residualValue: "valor residual", usefulLifeMonths: "vida útil", replacementFrequencyMonths: "intervalo de reposição" };
+  for (const field of fields) {
     const value = item[field];
-    if (!isNumeric(value) || new Decimal(value).isNegative() || (field === "usefulLifeMonths" && new Decimal(value).isZero())) {
-      errors.push({ code: "INPUT_VALUE_INVALID", message: `${item.label || "Insumo"}: ${field === "usefulLifeMonths" ? "vida útil deve ser maior que zero" : `${labels[field]} deve ser numérico e não negativo`}.`, path: `${path}.${field}` });
+    if (!isNumeric(value) || new Decimal(value).isNegative() || (["usefulLifeMonths", "replacementFrequencyMonths"].includes(field) && new Decimal(value).isZero())) {
+      const life = field === "usefulLifeMonths" || field === "replacementFrequencyMonths";
+      errors.push({ code: "INPUT_VALUE_INVALID", message: `${item.label || "Insumo"}: ${life ? `${labels[field]} deve ser maior que zero` : `${labels[field]} deve ser numérico e não negativo`}.`, path: `${path}.${field}` });
     }
+  }
+  if (category === "EQUIPAMENTOS" && item.residualValue !== undefined && (!isNumeric(item.residualValue) || new Decimal(item.residualValue).isNegative())) {
+    errors.push({ code: "INPUT_VALUE_INVALID", message: `${item.label || "Insumo"}: valor residual deve ser numérico e não negativo.`, path: `${path}.residualValue` });
   }
   const allocation = item.allocation ?? (ownerId || item.postId ? "EMPLOYEE" : "GLOBAL");
   if (!["EMPLOYEE", "POST", "GLOBAL"].includes(allocation)) {

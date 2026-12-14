@@ -6,9 +6,9 @@ Branch: `main`
 ## Validação desta rodada (13/12/2026)
 
 - ✅ `npm.cmd run typecheck`, `npm.cmd test` (38 testes) e `npm.cmd run build` concluíram com sucesso em Node 26.13.1/npm 11.4.1. A falta de memória descrita anteriormente não se reproduziu; os comandos foram executados separadamente, sem encerrar processos Node alheios.
-- ✅ Os extratos BA000020/2025 e TO000012/2026 foram conferidos no Mediador. A BA lista os 17 municípios cadastrados, não mostra aditivo vinculado e termina em 31/12/2026; é necessário conferir o sucessor para 2027. A TO000012/2026 vai até 31/12/2027 e cobre limpeza ambiental, exceto limpeza pública/urbana; para estas há instrumento distinto TO000036/2026 (MR012418/2026). O nome patronal foi completado com base no CNPJ 08.573.975/0001-10. As referências permanecem pendentes de enquadramento e não importam cláusulas nem valores.
+- ✅ Para limpeza e conservação em Feira de Santana, BA000020/2025 coincide inicialmente em território/categoria, mas só até 31/12/2026; o extrato não lista aditivo. Não foi localizado sucessor registrado em 13/12/2026, e o SEAC-BA anunciou AGE para discutir a CCT 2027. No Tocantins, TO000012/2026 cobre limpeza ambiental; TO000036/2026 foi adicionada separadamente para limpeza pública/urbana, parques e áreas verdes. O nome patronal foi completado com base no CNPJ 08.573.975/0001-10. Todas permanecem pendentes; nenhuma cláusula ou valor alimenta cálculos.
 - ⚠️ A pesquisa real foi tentada sem exibir credenciais. No sandbox, as conexões falharam com `EACCES`. Em uma chamada controlada com acesso ampliado, OpenAI respondeu sem sugestões/citações formais (zero citações) e o fallback DeepSeek expirou em 90 segundos. Nenhum preço foi apresentado; verificar com o provedor/configuração em ambiente de execução autorizado. A documentação atual confirma que o formato da API usado é suportado.
-- ✅ LibreOffice abriu o XLSX em container Docker local (sem pull, rede desativada e arquivo montado como somente leitura) e gerou PDF de 8 páginas para as 8 abas. A inspeção visual confirmou azul institucional, aviso demonstrativo, zeros e conteúdo esperado. Na impressão paisagem, a página de rubricas fica densa e com fonte pequena; Excel não foi validado.
+- ✅ LibreOffice abriu o XLSX em container Docker local (sem pull, rede desativada e arquivo montado como somente leitura) e converteu as 8 abas em PDF. As abas de posto agora imprimem em duas páginas de largura, com linha de título e colunas A:E repetidas; a página de rubricas ficou legível a 100%, embora a impressão detalhada gere mais páginas. Azul institucional, aviso demonstrativo, zeros e conteúdo foram conferidos. Excel não foi validado.
 - ✅ PostgreSQL local acessível. Foi criado o banco isolado `planilhagov_codex_test_20261213`, sem tocar em `planilhagov`; preparação de autenticação e os 2 testes de integração passaram.
 
 ## Resumo
@@ -129,11 +129,11 @@ Os passos 1 a 3 e verificações iniciais no passo 4 estão disponíveis. O usu�
 
 ### Exportações
 
-- 🔄 Exportação XLSX integrada à rota `POST /api/export/xlsx` e ao botão **Baixar Excel**. Inclui resumo, postos, memória, uma aba por posto e abas auxiliares, com rubricas, subtotais, bases, taxas, referências e fórmulas descritivas; usa as cores institucionais, aviso demonstrativo destacado, cabeçalhos, totais, congelamento da primeira linha e configuração de impressão. É estática, ainda sem fórmulas Excel e parcial frente ao RF09. O XML do pacote foi validado; validar abertura visual em Excel/LibreOffice.
+- 🔄 Exportação XLSX integrada à rota `POST /api/export/xlsx` e ao botão **Baixar Excel**. Inclui resumo, postos, memória, uma aba por posto e abas auxiliares, com rubricas, subtotais, bases, taxas e referências. É estática, ainda sem fórmulas Excel e parcial frente ao RF09. Validada visualmente no LibreOffice; abas de posto imprimem em duas páginas de largura e repetem título/identificadores. Excel e PDF/A seguem pendentes.
 - ✅ Criar abas individuais por posto com dados do motor.
 - ✅ Incluir planilhas auxiliares de rubricas, benefícios, insumos, parâmetros e alertas, além de abas individuais por posto.
 - ⏳ Implementar memória PDF/A.
-- ✅ Abrir e inspecionar no LibreOffice em container; conversão em PDF confirma 8 abas/páginas e conteúdo esperado. ⏳ Validar abertura no Excel. A impressão paisagem da página de rubricas tem fonte pequena e pede ajuste posterior de layout.
+- ✅ Abrir e inspecionar no LibreOffice em container; abas de posto em duas páginas de largura e cabeçalhos/identificadores repetidos. ⏳ Validar abertura no Excel. A impressão detalhada ocupa mais páginas, com rubricas legíveis.
 
 ### Implantação
 
@@ -152,11 +152,11 @@ Os passos 1 a 3 e verificações iniciais no passo 4 estão disponíveis. O usu�
 ## Próximos passos para acompanhamento
 
 - [x] **1. Revisar o fluxo e a navegação no navegador:** conferir etapas, formulários de insumos, resumo, auditoria e menu em seus estados aberto/fechado, incluindo contador, chevron e hover.
-- [ ] **2. Validar IA somente com OpenAI e DeepSeek:** autenticação, origem, limite e sequência automática/fallback passaram nos testes locais; as rotas autenticadas de ajuda contextual retornaram HTTP 200 com ambos os provedores. A pesquisa real foi chamada, mas os resultados não foram aceitos de modo consistente com citação formal e filtro de categoria. Conferir manualmente fontes/datas antes de usar. Gemini está deliberadamente desabilitado.
+- [ ] **2. Validar IA somente com OpenAI e DeepSeek:** autenticação, origem, limite e fallback passaram nos testes locais; ajuda contextual autenticada retornou HTTP 200 com ambos. Na pesquisa real desta rodada, OpenAI não retornou citações formais e DeepSeek expirou em 90 s. Gemini permanece desabilitado; nenhum preço foi aceito.
 - [ ] **3. Completar a auditoria orientativa da Fase 3:** ampliadas conferências não bloqueantes para unidade/fundamento, fontes/datas de insumos e benefícios e metadados/vigência cadastrada de CCTs; seguem pendentes as demais verificações do PRD e a homologação de regras legais.
 - [x] **4. Exercitar persistência das planilhas no banco local descartável:** criação, nova versão, leitura, isolamento por proprietário e arquivamento passaram. Isolamento por organização e auditoria de eventos permanecem pendentes.
-- [ ] **5. Implementar modelos/kit de insumos e biblioteca de CCTs:** foram localizadas referências oficiais e CCTs candidatas, registradas abaixo; importar dados e cláusulas continua pendente de conferência de escopo, vigência e responsável. Não foram criados registros normativos fictícios; a tela atual mantém apenas metadados de CCT por planilha.
-- [ ] **6. Validar Excel/PDF:** estilos e estrutura OOXML foram testados; abrir em Excel/LibreOffice depende de ferramenta disponível. Completar fórmulas/memória do RF09 e implementar PDF/A.
+- [ ] **5. Implementar modelos/kit de insumos e biblioteca de CCTs:** três referências oficiais estão listadas como candidatas pendentes nos metadados da planilha; catálogo compartilhado homologado, kits e importação de cláusulas continuam pendentes. Nenhum parâmetro legal foi incorporado.
+- [ ] **6. Validar Excel/PDF:** abertura e impressão foram conferidas no LibreOffice em container; abertura no Excel, fórmulas/memória do RF09 e PDF/A continuam pendentes.
 - [ ] **7. Implantar no EasyPanel:** configurar banco de produção, HTTPS, limites de tráfego/custos e validar logs e recuperação.
 
 Os modelos pré-configurados e a biblioteca de CCTs continuam pendentes, conforme a seção de aplicação. Até a homologação, os resultados permanecem demonstrativos.
@@ -229,3 +229,32 @@ docker build -t planilhagov .
 - ✅ A sequência OpenAI → DeepSeek e o bloqueio do Gemini foram validados em testes automatizados com respostas controladas; o DeepSeek foi tentado após falha/resposta sem citação da OpenAI.
 - 🔄 Referências para modelos e CCT: o [Anexo VII-D da IN SEGES nº 5/2017](https://www.gov.br/compras/pt-br/acesso-a-informacao/legislacao/instrucoes-normativas/instrucao-normativa-no-5-de-26-de-maio-de-2017-atualizada) permanece como estrutura oficial de referência, adaptável ao serviço; não se devem reutilizar valores antigos como atuais. Foram localizadas no Mediador as CCTs candidatas **BA000020/2025 (MR001396/2025)**, para a categoria de limpeza em Feira de Santana e região, e **TO000012/2026 (MR002367/2026)**, para asseio/conservação no Tocantins. O extrato da Bahia está [no Mediador](https://mediador.trabalho.gov.br/sistemas/mediador/Resumo/ResumoVisualizar?NrSolicitacao=MR001396%2F2025); o extrato do Tocantins está [no Mediador](https://mediador.trabalho.gov.br/sistemas/mediador/Resumo/ResumoVisualizar?nrSolicitacao=MR002367%2F2026). A pesquisa do portal exibiu resultados, mas a visualização integral em algumas tentativas foi bloqueada pela validação de segurança do próprio site. Estas são candidatas, não referências aplicadas: confirmar sindicatos, abrangência municipal, vigência, cláusulas e eventuais aditivos antes de importar. Nenhuma cláusula ou parâmetro foi incorporado ao cálculo.
 - ⏳ A galeria de modelos/kit de insumos e a biblioteca de CCTs ainda não foram implementadas. Implantação EasyPanel pode aguardar, conforme orientação do usuário.
+# Implementação da busca de preços estruturada (13/12/2026)
+
+- ✅ A rota de pesquisa consulta registros públicos do Compras.gov.br/PNCP e exibe preço homologado ou estimado, unidade, quantidade, data, município e link derivado do identificador oficial da contratação.
+- 🕘 Implementação inicial (substituída pelo ajuste descrito ao final deste arquivo): o fallback tentava localizar preços literais em páginas; os testes reais mostraram baixa adequação para o uso pretendido.
+- 🕘 Histórico da abordagem inicial, já substituída: valores de páginas eram tratados como referências e dependiam de unidade explícita.
+- 🔎 Teste real controlado da DeepSeek: a busca retornou páginas públicas; no relatório da ANAC foram encontrados valores monetários literais, mas sem unidade explícita e sem contexto suficiente para vincular os valores ao termo pesquisado. Nenhum candidato foi habilitado para adição. Páginas com HTTP 404 ou timeout são descartadas e as demais continuam sendo processadas.
+- ⚠️ A busca PNCP consulta até cinco páginas de 100 itens distribuídas pela janela de 365 dias e filtra termos localmente, pois o endpoint não oferece filtro textual livre. Assim, pode não encontrar todo registro compatível. O endpoint nem sempre fornece o município do órgão.
+- 🔄 Validar manualmente a qualidade das correspondências e a disponibilidade do endpoint externo em ambiente de execução. Testes automatizados usam mocks; nenhum preço foi homologado.
+
+# AI price estimate fallback update (2026-12-13)
+
+- [x] Per user direction, when PNCP returns no records, the fallback asks the model for an approximate price based on general knowledge. A URL, citation, or verifiable price is not required to show a suggestion.
+- [x] The interface labels the suggested value and range as potentially outdated or incorrect. Adding it to the draft leaves source and date blank to signal the required follow-up research; it is not shown as a quote or verified current price.
+- [x] The server validates structured JSON, category, unit, amounts, and range. The provider key remains server-side, with response-size and timeout limits.
+- [ ] A live generation request has not been exercised in this round. Automated tests use mocked provider responses; a live call may incur provider charges.
+# AI access without sign-in (2026-12-13)
+
+- [x] AI price search/estimates and contextual field assistance can be used without an account. Sign-in remains for saving and opening plan versions.
+- [x] Anonymous use has a lightweight 30-request daily cap per network address; authenticated users keep their configurable account quota.
+- [x] The AI screens no longer show login buttons or hide their forms behind an access check.
+- [ ] The anonymous limiter is in-process and resets on server restart; move it to shared storage if deployment needs a persistent cross-instance cap.
+
+# Simplificação do cadastro de insumos (2026-12-13)
+
+- [x] Materiais de consumo calculam quantidade mensal × preço; equipamentos usam vida útil; uniformes e EPIs usam intervalo de reposição.
+- [x] Valor residual removido do formulário e da assistência de IA. Snapshots antigos continuam aceitos; o valor antigo só afeta equipamentos e categorias legadas que não identificam o tipo.
+- [x] Quantidade e campos de mensalização variam por categoria; README e PRD atualizados.
+- [x] `npm run typecheck` e `npm test` passaram (13 testes do motor e 46 testes da suíte complementar).
+- [ ] Build de produção pendente nesta rodada.

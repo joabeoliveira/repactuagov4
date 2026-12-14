@@ -4,6 +4,23 @@
 
 Ao trabalhar na interface, mantenha uma identidade visual institucional, serena e precisa, tomando o CoteGov como referência de acabamento e experiência. Adapte os padrões ao trabalho de elaborar planilhas de custos, analisar valores e acompanhar repactuações. Não replique telas ou navegação do CoteGov sem necessidade do produto.
 
+## Princípio de produto: agregar, não criar entraves
+
+O RepactuaGov existe para otimizar o trabalho de servidores públicos e reduzir tempo e esforço nos processos. Priorize entregar um fluxo útil, direto e flexível que reúna informações e ajude o servidor a avançar. Não transforme o produto em um sistema engessado que reproduz ou amplia a burocracia existente.
+
+- Trate incertezas de IA, dados incompletos e referências ainda não conferidas com transparência e contexto, sem bloquear sugestões ou o fluxo principal quando o usuário puder aprofundar e decidir depois.
+- Não invente exigências legais, aprovações, comprovações, campos obrigatórios ou etapas de validação que não sejam necessárias ao objetivo concreto da tarefa ou ao funcionamento correto do produto.
+- Prefira avisos claros, dados editáveis e revisão posterior a bloqueios preventivos. Uma estimativa orientativa pode ser útil mesmo sem fonte verificável, desde que seja identificada como estimativa e não se atribua uma origem inexistente.
+- Requisitos de homologação, auditoria e aprovação por órgãos de controle não são a meta inicial do produto. Registre-os como evolução futura quando pertinentes; não atrase a construção da ferramenta útil para servidores tentando antecipar todo cenário de aprovação.
+- Ao decidir entre adicionar uma barreira e manter o usuário avançando com informação contextualizada, preserve o fluxo e a autonomia do usuário, salvo quando houver uma necessidade concreta de segurança, integridade dos dados ou regra já definida pelo produto.
+
+## Regra obrigatória de uso de subagentes
+
+- Em toda tarefa substancial de desenvolvimento, diagnóstico ou revisão, use subagentes nativos do VS Code/Codex sempre que houver uma frente independente que possa avançar em paralelo. Considere a delegação parte obrigatória do fluxo de trabalho do projeto.
+- Prefira delegar inspeção de domínio, mapeamento de testes, revisão independente e verificações paralelas. O agente principal integra os resultados e mantém a responsabilidade pelas decisões e alterações finais.
+- Não delegue tarefas triviais ou estritamente sequenciais, nem permita que agentes alterem simultaneamente os mesmos arquivos. Se a ferramenta de subagentes não estiver disponível ou não houver trabalho independente útil, prossiga diretamente e registre brevemente a exceção no resumo da tarefa.
+- Use os subagentes disponíveis no próprio VS Code/Codex; não dependa de orquestradores externos.
+
 ## Fonte visual de referência
 
 A referência é o sistema visual do CoteGov, especialmente sua paleta clara, tipografia Geist, hierarquia visual, uso comedido de azul, superfícies limpas, espaçamento consistente, acessibilidade e estados completos. Este arquivo é autossuficiente: aplique os valores abaixo sem depender de acesso ao repositório do CoteGov.

@@ -1,6 +1,7 @@
 import { assistFields, isAssistanceCategory, isAssistanceField } from "@/server/field-assistance";
 import { getAuth } from "@/server/auth";
 import { consumeQuota } from "@/server/quota";
+import { anonymousAiClientKey, consumeAnonymousAiQuota } from "@/server/anonymous-ai-quota";
 import { isTrustedOrigin } from "@/server/request-origin";
 
 export const runtime = "nodejs";
@@ -20,7 +21,6 @@ export async function POST(request: Request) {
       return Response.json({ error: "Origem não autorizada." }, { status: 403 });
     }
     const session = await getAuth().api.getSession({ headers: request.headers });
-    if (!session) return Response.json({ error: "Entre na sua conta para usar a ajuda com IA." }, { status: 401 });
 
     const body: unknown = await request.json();
     if (!isRecord(body) || !isAssistanceCategory(body.category) || !Array.isArray(body.fields) || body.fields.length === 0 || body.fields.length > 10) {
@@ -44,8 +44,11 @@ export async function POST(request: Request) {
     if (!process.env.OPENAI_API_KEY && !process.env.DEEPSEEK_API_KEY) {
       return Response.json({ error: "Nenhuma chave de IA foi configurada no servidor." }, { status: 503 });
     }
-    if (!await consumeQuota(session.user.id)) {
-      return Response.json({ error: "Limite diário de uso da IA atingido. Solicite ao administrador uma alteração." }, { status: 429 });
+    const quotaAvailable = session
+      ? await consumeQuota(session.user.id)
+      : consumeAnonymousAiQuota(anonymousAiClientKey(request));
+    if (!quotaAvailable) {
+      return Response.json({ error: "Limite diário de 30 consultas atingido para esta rede." }, { status: 429 });
     }
     const result = await assistFields(body.category, fields, { postRole, municipality, referenceDate });
     return Response.json(result);

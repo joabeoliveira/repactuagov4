@@ -45,7 +45,7 @@ function isIsoDate(value: unknown): value is string {
 
 function isItem(value: unknown): boolean {
   return isRecord(value) && isNumber(value.quantity) && isNumber(value.unitValue) &&
-    isNumber(value.residualValue) && isNumber(value.usefulLifeMonths) &&
+    optional(value.residualValue, isNumber) && optional(value.usefulLifeMonths, isNumber) &&
     optional(value.id, (v) => isText(v, 100)) && optional(value.code, (v) => isText(v, 100)) &&
     optional(value.label, (v) => isText(v, 300)) && optional(value.category, (v) => isText(v, 100)) &&
     optional(value.postId, (v) => isText(v, 100)) &&

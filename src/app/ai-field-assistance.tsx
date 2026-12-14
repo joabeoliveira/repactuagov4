@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useAccess } from "./access-shell";
 import type { AiFieldCategory, AiFieldCandidate } from "@/server/field-assistance";
 
 export type { AiFieldCategory, AiFieldCandidate } from "@/server/field-assistance";
@@ -30,7 +29,6 @@ async function requestAssistance(category: AiFieldCategory, fields: AiFieldDescr
 }
 
 export function AiFieldAssistance({ category, fields, context, onAccept }: Props) {
-  const { user, loading, openAccount } = useAccess();
   const [suggestions, setSuggestions] = useState<AiFieldCandidate[]>([]);
   const [provider, setProvider] = useState("");
   const [busy, setBusy] = useState(false);
@@ -67,15 +65,12 @@ export function AiFieldAssistance({ category, fields, context, onAccept }: Props
       <div className="ai-field-assistance-heading">
         <div>
           <strong>Ajuda para preencher</strong>
-          <p className="field-note">As sugestões são demonstrativas e consomem uma consulta do seu limite diário. Não envie dados pessoais ou sigilosos.</p>
+          <p className="field-note">Disponível sem login. Sugestões demonstrativas; limite diário de 30 consultas por rede. Não envie dados pessoais ou sigilosos.</p>
         </div>
-        {loading ? <span className="field-note" role="status">Verificando acesso…</span> : user ? (
-          <button className="button button-secondary" type="button" onClick={() => void generate()} disabled={busy || fields.length === 0}>
-            {busy ? "Gerando…" : suggestions.length ? "Gerar novas sugestões" : "Sugerir preenchimento com IA"}
-          </button>
-        ) : <button className="button button-secondary" type="button" onClick={openAccount}>Entrar para usar a IA</button>}
+        <button className="button button-secondary" type="button" onClick={() => void generate()} disabled={busy || fields.length === 0}>
+          {busy ? "Gerando…" : suggestions.length ? "Gerar novas sugestões" : "Sugerir preenchimento com IA"}
+        </button>
       </div>
-      {!user && !loading && <p className="field-note">A planilha continua disponível sem login. Entre para acessar sugestões com IA.</p>}
       {provider && <p className="field-note">Resposta de {provider}. Confira os documentos e parâmetros aplicáveis antes de usar.</p>}
       {suggestions.map((candidate) => {
         const current = fields.find((field) => field.key === candidate.fieldKey)?.value;

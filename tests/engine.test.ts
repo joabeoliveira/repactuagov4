@@ -110,6 +110,32 @@ test("mensaliza item do Módulo 5 com valor residual", () => {
   assert.equal(rubric.value, "100.00");
 });
 
+test("material de consumo usa quantidade mensal e dispensa vida útil e valor residual", () => {
+  const result = calculate(input({
+    globalInputs: [{ id: "saneante", category: "MATERIAIS", quantity: "3", unitValue: "10.00" }],
+  }));
+  const rubric = result.contracts[0]!.posts[0]!.modules.find((module) => module.code === "M5")!.rubrics[0]!;
+  assert.equal(result.status, "VALID_WITH_WARNINGS");
+  assert.equal(rubric.value, "30.00");
+  assert.ok(rubric.formula.startsWith("quantidade mensal × preço unitário"));
+});
+
+test("uniformes e EPIs são mensalizados pelo intervalo de reposição", () => {
+  const result = calculate(input({
+    globalInputs: [{ id: "uniforme", category: "UNIFORMES", quantity: "2", unitValue: "120.00", replacementFrequencyMonths: "12" }],
+  }));
+  const rubric = result.contracts[0]!.posts[0]!.modules.find((module) => module.code === "M5")!.rubrics[0]!;
+  assert.equal(rubric.value, "20.00");
+});
+
+test("equipamentos sem residual informado usam valor residual zero", () => {
+  const result = calculate(input({
+    globalInputs: [{ id: "equip", category: "EQUIPAMENTOS", quantity: "2", unitValue: "1200.00", usefulLifeMonths: "20" }],
+  }));
+  const rubric = result.contracts[0]!.posts[0]!.modules.find((module) => module.code === "M5")!.rubrics[0]!;
+  assert.equal(rubric.value, "120.00");
+});
+
 test("rateia insumo global entre postos elegíveis sem duplicação, inclusive centavos", () => {
   const first = input().posts[0]!;
   const result = calculate(input({

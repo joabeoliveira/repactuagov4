@@ -104,7 +104,7 @@ A criação de planilhas ocorre em 4 etapas lineares, acompanhadas por um **pain
 
 #### Passo 3 — Insumos, Uniformes, EPIs e Equipamentos (Módulo 5)
 * Abas organizadas: `Uniformes e EPIs`, `Materiais de Consumo` e `Equipamentos e Depreciação`.
-* Fórmula de mensalização: $\text{Custo Mensal} = \frac{\text{Quantidade} \times (\text{Valor Unitário} - \text{Valor Residual})}{\text{Vida Útil (meses)}}$.
+* Fórmulas de mensalização por tipo: materiais de consumo = quantidade mensal × preço unitário; equipamentos = quantidade × max(preço unitário − valor residual, 0) ÷ vida útil em meses; uniformes e EPIs = quantidade × preço unitário ÷ intervalo de reposição em meses. Na interface, equipamentos começam com valor residual zero e esse campo não é solicitado.
 * Vinculação **por posto** (multiplicada pela quantidade de postos) ou **rateio global** no contrato, com atalho **"Importar Kit Padrão"** e registro da fonte/data da pesquisa de preços (IN nº 65/2021).
 
 #### Passo 4 — Auditoria Orientativa, Visualização Analítica e Exportação

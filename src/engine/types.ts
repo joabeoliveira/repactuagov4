@@ -72,8 +72,9 @@ export interface InputItem {
   allocationReason?: string;
   quantity: DecimalString;
   unitValue: DecimalString;
-  residualValue: DecimalString;
-  usefulLifeMonths: DecimalString;
+  /** Mantido para compatibilidade com planilhas e snapshots antigos; só equipamentos usam este valor. */
+  residualValue?: DecimalString;
+  usefulLifeMonths?: DecimalString;
   priceSource?: string;
   /** Date stated by a source; it is distinct from the user's research/verification date. */
   sourceDate?: string;

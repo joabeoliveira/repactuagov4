@@ -79,7 +79,32 @@ export function calculateModule4(module1: ModuleResult, post: PostInput, ctx: Ct
 }
 
 export function calculateModule5(items: InputItem[], ctx: Ctx): ModuleResult {
-  const rows = items.map((item, index) => { const life = d(item.usefulLifeMonths); if (life.lte(0)) throw new Error(`USEFUL_LIFE_INVALID:${item.id ?? index}`); const residual = d(item.residualValue); if (residual.gt(item.unitValue)) ctx.warnings.push({ code: "RESIDUAL_VALUE_EXCEEDS_UNIT_VALUE", severity: "WARNING", message: `Valor residual excede valor unitário no item ${item.label ?? item.id ?? index}.` }); const cost = d(item.quantity).times(nonNegative(d(item.unitValue).minus(residual))).div(life); if (!item.priceSource) ctx.warnings.push({ code: "INSUMO_WITHOUT_PRICE_SOURCE", severity: "WARNING", message: `Insumo ${item.label ?? item.id ?? index} sem fonte de preço.` }); return rubric(`M5_${item.code ?? item.id ?? index}`, item.label ?? "Insumo", "M5", d(item.quantity), undefined, cost, "quantidade × max(0, valor unitário − residual) ÷ vida útil"); });
+  const rows = items.map((item, index) => {
+    const category = item.category?.toLocaleUpperCase("pt-BR");
+    const quantity = d(item.quantity);
+    const unitValue = d(item.unitValue);
+    let cost: Decimal;
+    let calculation: string;
+    if (category === "MATERIAIS") {
+      cost = quantity.times(unitValue);
+      calculation = "quantidade mensal × preço unitário";
+    } else if (category === "UNIFORMES" || category === "EPI") {
+      const interval = d(item.replacementFrequencyMonths ?? item.usefulLifeMonths ?? "0");
+      if (interval.lte(0)) throw new Error(`REPLACEMENT_FREQUENCY_INVALID:${item.id ?? index}`);
+      cost = quantity.times(unitValue).div(interval);
+      calculation = "quantidade × preço unitário ÷ intervalo de reposição";
+    } else {
+      // Sem categoria explícita e a categoria combinada são legadas: preservam a fórmula anterior.
+      const life = d(item.usefulLifeMonths ?? "0");
+      if (life.lte(0)) throw new Error(`USEFUL_LIFE_INVALID:${item.id ?? index}`);
+      const residual = d(item.residualValue ?? "0");
+      if ((category === "EQUIPAMENTOS" || !category) && residual.gt(unitValue)) ctx.warnings.push({ code: "RESIDUAL_VALUE_EXCEEDS_UNIT_VALUE", severity: "WARNING", message: `Valor residual excede valor unitário no item ${item.label ?? item.id ?? index}.` });
+      cost = quantity.times(nonNegative(unitValue.minus(residual))).div(life);
+      calculation = "quantidade × max(0, valor unitário − residual) ÷ vida útil";
+    }
+    if (!item.priceSource) ctx.warnings.push({ code: "INSUMO_WITHOUT_PRICE_SOURCE", severity: "WARNING", message: `Insumo ${item.label ?? item.id ?? index} sem fonte de preço.` });
+    return rubric(`M5_${item.code ?? item.id ?? index}`, item.label ?? "Insumo", "M5", quantity, undefined, cost, calculation);
+  });
   return module("M5", "Insumos", rows);
 }
 

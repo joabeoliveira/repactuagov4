@@ -72,7 +72,8 @@ export function InputsEditor({ input, contractResult, benefitReferences = EMPTY_
     onChange([...items, {
       id: `insumo-${number}`, label: "", category, allocation: "EMPLOYEE",
       postId: input.posts[0]?.id, eligiblePostIds: [], quantity: "1", unitValue: "0",
-      residualValue: "0", usefulLifeMonths: "12", priceSource: "", researchedAt: "", allocationReason: "",
+      residualValue: "0", usefulLifeMonths: "12", replacementFrequencyMonths: activeTab === "uniforms" || activeTab === "epis" ? "12" : undefined,
+      priceSource: "", researchedAt: "", allocationReason: "",
     }]);
   }
 
@@ -112,15 +113,15 @@ export function InputsEditor({ input, contractResult, benefitReferences = EMPTY_
       ) : (
         <>
           {tab.id === "materials" && <>
-            <p className="field-note">Materiais de consumo e equipamentos são calculados no Módulo 5 pela quantidade e vida útil informadas. Confira descrição, unidade, fonte, data e critérios do edital.</p>
+            <p className="field-note">Para materiais de consumo, informe a quantidade usada por mês. Para equipamentos, informe a vida útil estimada. O resumo mensal considera preço e alocação; revise descrição, unidade e fonte.</p>
             <AiSuggestions posts={input.posts} formatCurrency={formatCurrency} categories={["MATERIAIS", "EQUIPAMENTOS"]} categoryLabel="materiais e equipamentos" onAdd={(item) => onChange([...items, item])} />
           </>}
           {tab.id === "uniforms" && <>
-            <p className="field-note">Informe o conjunto previsto para cada empregado ou posto, sua frequência de reposição, vida útil e a fonte de preço. Os parâmetros são demonstrativos.</p>
+            <p className="field-note">Informe quantidade, preço e intervalo de reposição do uniforme. O custo mensal é calculado automaticamente; os parâmetros são editáveis e demonstrativos.</p>
             <AiSuggestions posts={input.posts} formatCurrency={formatCurrency} categories={["UNIFORMES_EPI"]} itemCategoryOverride="UNIFORMES" categoryLabel="uniformes" onAdd={(item) => onChange([...items, item])} />
           </>}
           {tab.id === "epis" && <>
-            <p className="field-note">Registre o EPI, a unidade, a quantidade, a vida útil e a fonte. Confira exigências e periodicidade com a especificação da contratação.</p>
+            <p className="field-note">Registre unidade, quantidade, preço e intervalo de reposição do EPI. Especificação, CA e validade são complementos opcionais para ajudar na conferência.</p>
             <AiSuggestions posts={input.posts} formatCurrency={formatCurrency} categories={["UNIFORMES_EPI"]} itemCategoryOverride="EPI" categoryLabel="equipamentos de proteção individual" onAdd={(item) => onChange([...items, item])} />
           </>}
           {visibleItems.some(({ item }) => item.category === "UNIFORMES_EPI") && <p className="field-note">Há itens da categoria antiga “Uniformes e EPIs”. Eles permanecem visíveis para revisão; selecione um tipo específico para classificá-los nesta aba.</p>}
@@ -141,16 +142,20 @@ export function InputsEditor({ input, contractResult, benefitReferences = EMPTY_
               return row ? [{ post, row }] : [];
             }) ?? [];
             const fieldPrefix = linkedPost ? `Posto ${linkedPost.code} · ` : "";
+            const itemCategory = (item.category ?? "").toLocaleUpperCase("pt-BR");
+            const isConsumable = itemCategory === "MATERIAIS";
+            const isEquipment = itemCategory === "EQUIPAMENTOS";
+            const usesReplacementInterval = itemCategory === "UNIFORMES" || itemCategory === "EPI";
             const assistanceFields: AiFieldDescriptor[] = [
               { key: "label", label: `${fieldPrefix}Descrição do item`, value: item.label ?? "", kind: "text" },
-              { key: "quantity", label: `${fieldPrefix}Quantidade`, value: item.quantity, kind: "decimal" },
+              { key: "quantity", label: `${fieldPrefix}${isConsumable ? "Quantidade mensal" : "Quantidade"}`, value: item.quantity, kind: "decimal" },
               { key: "unit", label: `${fieldPrefix}Unidade`, value: item.unit ?? "", kind: "text" },
               { key: "technicalSpecification", label: `${fieldPrefix}Especificação técnica`, value: item.technicalSpecification ?? "", kind: "text" },
               { key: "unitValue", label: `${fieldPrefix}Preço unitário (fonte obrigatória)`, value: item.unitValue, kind: "decimal" },
-              { key: "residualValue", label: `${fieldPrefix}Valor residual (fonte necessária)`, value: item.residualValue, kind: "decimal" },
-              { key: "usefulLifeMonths", label: `${fieldPrefix}Vida útil em meses`, value: item.usefulLifeMonths, kind: "decimal" },
               { key: "allocationReason", label: `${fieldPrefix}Fundamento da alocação`, value: item.allocationReason ?? "", kind: "text" },
             ];
+            if (isEquipment) assistanceFields.push({ key: "usefulLifeMonths", label: `${fieldPrefix}Vida útil em meses`, value: item.usefulLifeMonths ?? "", kind: "decimal" });
+            if (usesReplacementInterval) assistanceFields.push({ key: "replacementFrequencyMonths", label: `${fieldPrefix}Intervalo de reposição em meses`, value: item.replacementFrequencyMonths ?? "", kind: "decimal" });
             if (tab.id === "uniforms") {
               assistanceFields.push(
                 { key: "sizeReference", label: `${fieldPrefix}Tamanho ou grade`, value: item.sizeReference ?? "", kind: "text" },
@@ -204,10 +209,6 @@ export function InputsEditor({ input, contractResult, benefitReferences = EMPTY_
                       <InputField id={`${id}-size`} label="Tamanho ou grade">
                         <input id={`${id}-size`} value={item.sizeReference ?? ""} placeholder="Ex.: grade a definir por equipe" onChange={(event) => update(index, { sizeReference: event.target.value })} />
                       </InputField>
-                      <InputField id={`${id}-replacement-frequency`} label="Reposição prevista (meses)">
-                        <input id={`${id}-replacement-frequency`} type="number" min="0.01" step="0.1" value={item.replacementFrequencyMonths ?? ""} onChange={(event) => update(index, { replacementFrequencyMonths: event.target.value })} />
-                        <small className="field-hint">Informe o intervalo previsto no edital ou documento de referência; não altera a vida útil usada no cálculo.</small>
-                      </InputField>
                     </>}
                     {tab.id === "epis" && <>
                       <InputField id={`${id}-unit`} label="Unidade do EPI">
@@ -228,10 +229,6 @@ export function InputsEditor({ input, contractResult, benefitReferences = EMPTY_
                       <InputField id={`${id}-ca-expiry`} label="Validade informada do CA">
                         <input id={`${id}-ca-expiry`} type="date" value={item.certificateExpiresAt ?? ""} onChange={(event) => update(index, { certificateExpiresAt: event.target.value })} />
                         <small className="field-hint">Confira a situação e validade em fonte oficial antes de usar.</small>
-                      </InputField>
-                      <InputField id={`${id}-replacement-frequency`} label="Reposição prevista (meses)">
-                        <input id={`${id}-replacement-frequency`} type="number" min="0.01" step="0.1" value={item.replacementFrequencyMonths ?? ""} onChange={(event) => update(index, { replacementFrequencyMonths: event.target.value })} />
-                        <small className="field-hint">Informe conforme o edital e a avaliação de risco; não altera a vida útil usada no cálculo.</small>
                       </InputField>
                     </>}
                     <InputField id={`${id}-allocation`} label="Modalidade de alocação">
@@ -256,20 +253,23 @@ export function InputsEditor({ input, contractResult, benefitReferences = EMPTY_
                         {noPost && <small id={`${id}-post-error`} className="field-error">Selecione um posto válido.</small>}
                       </InputField>
                     )}
-                    <InputField id={`${id}-quantity`} label="Quantidade">
+                    <InputField id={`${id}-quantity`} label={isConsumable ? `Consumo mensal ${allocation === "GLOBAL" ? "total do contrato" : allocation === "POST" ? "por posto" : "por empregado"}` : "Quantidade por empregado ou posto"}>
                       <input id={`${id}-quantity`} type="number" min="0" step="0.01" value={item.quantity} aria-invalid={invalid(item.quantity)} aria-describedby={invalid(item.quantity) ? `${id}-quantity-error` : undefined} onChange={(event) => update(index, { quantity: event.target.value })} />
                       {invalid(item.quantity) && <small id={`${id}-quantity-error`} className="field-error">Informe uma quantidade não negativa.</small>}
+                {isConsumable && <small className="field-hint">Consumo mensal estimado. O custo é quantidade × preço unitário.</small>}
                     </InputField>
                     <InputField id={`${id}-unit`} label="Valor unitário (R$)">
                       <CurrencyInput id={`${id}-unit`} value={item.unitValue} onChange={(value) => update(index, { unitValue: value })} />
                     </InputField>
-                    <InputField id={`${id}-residual`} label="Valor residual por unidade (R$)">
-                      <CurrencyInput id={`${id}-residual`} value={item.residualValue} onChange={(value) => update(index, { residualValue: value })} />
-                    </InputField>
-                    <InputField id={`${id}-life`} label="Vida útil (meses)">
-                      <input id={`${id}-life`} type="number" min="0.01" step="0.01" value={item.usefulLifeMonths} aria-invalid={invalid(item.usefulLifeMonths, true)} aria-describedby={invalid(item.usefulLifeMonths, true) ? `${id}-life-error` : undefined} onChange={(event) => update(index, { usefulLifeMonths: event.target.value })} />
-                      {invalid(item.usefulLifeMonths, true) && <small id={`${id}-life-error`} className="field-error">Informe uma vida útil maior que zero.</small>}
-                    </InputField>
+                    {isEquipment && <InputField id={`${id}-life`} label="Vida útil estimada (meses)">
+                      <input id={`${id}-life`} type="number" min="0.01" step="0.01" value={item.usefulLifeMonths ?? "12"} aria-invalid={invalid(item.usefulLifeMonths ?? "12", true)} aria-describedby={invalid(item.usefulLifeMonths ?? "12", true) ? `${id}-life-error` : undefined} onChange={(event) => update(index, { usefulLifeMonths: event.target.value })} />
+                      {invalid(item.usefulLifeMonths ?? "12", true) && <small id={`${id}-life-error`} className="field-error">Informe uma vida útil maior que zero.</small>}
+                      <small className="field-hint">O custo mensal é quantidade × preço ÷ vida útil. O valor residual fica zerado.</small>
+                    </InputField>}
+                    {usesReplacementInterval && <InputField id={`${id}-replacement-frequency`} label="Intervalo de reposição (meses)">
+                      <input id={`${id}-replacement-frequency`} type="number" min="0.01" step="0.1" value={item.replacementFrequencyMonths ?? "12"} onChange={(event) => update(index, { replacementFrequencyMonths: event.target.value })} />
+                      <small className="field-hint">O custo mensal é quantidade × preço ÷ intervalo de reposição.</small>
+                    </InputField>}
                     <InputField id={`${id}-source`} label="Fonte do preço (não verificada)">
                       <input id={`${id}-source`} value={item.priceSource ?? ""} onChange={(event) => update(index, { priceSource: event.target.value })} />
                     </InputField>

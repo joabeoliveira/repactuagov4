@@ -823,6 +823,7 @@ button.sidebar-link-disabled:disabled { opacity: 1; }
 .ai-panel .button { margin-top: var(--space-3); }
 .ai-suggestion { padding: var(--space-3) 0; border-top: 1px solid var(--line); }
 .ai-suggestion .button { display: block; }
+.ai-result-actions { display: flex; justify-content: flex-start; margin-top: var(--space-3); }
 .ai-field-assistance { display: grid; gap: var(--space-3); margin-top: var(--space-4); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--blue-soft); }
 .ai-field-assistance-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
 .ai-field-assistance-heading > div { min-width: 0; }

@@ -47,7 +47,7 @@ export const CCT_CANDIDATES: CctLibraryRecord[] = [
     validTo: "2026-12-31",
     documentUrl: "https://mediador.trabalho.gov.br/sistemas/mediador/Resumo/ResumoVisualizar?NrSolicitacao=MR001396%2F2025",
     territorialScope: "Amélia Rodrigues, Anguera, Conceição da Feira, Conceição do Jacuípe, Coração de Maria, Feira de Santana, Ipecaetá, Ipirá, Irará, Riachão do Jacuípe, Santa Bárbara, Santanópolis, Santo Estêvão, São Gonçalo dos Campos, Serra Preta, Serrinha e Tanquinho (BA).",
-    reviewNote: "O extrato consultado não lista termo aditivo vinculado. Vigência até 31/12/2026; confira eventual instrumento sucessor para contratos em 2027 e confirme município, atividade e enquadramento sindical antes de usar.",
+    reviewNote: "O extrato inclui Feira de Santana entre 17 municípios e a categoria de empresas de asseio e conservação e trabalhadores em limpeza pública e particular; vigência de 01/01/2025 a 31/12/2026. É uma correspondência inicial de território e categoria, não homologação. O extrato não lista aditivo. Em 13/12/2026 não foi identificado sucessor registrado no Mediador; o SEAC-BA publicou AGE para discutir a CCT 2027. Confirme o registro e o enquadramento antes de usar em 2027.",
     status: "PENDENTE_CONFERENCIA",
   },
   {
@@ -61,6 +61,19 @@ export const CCT_CANDIDATES: CctLibraryRecord[] = [
     documentUrl: "https://mediador.trabalho.gov.br/sistemas/mediador/Resumo/ResumoVisualizar?nrSolicitacao=MR002367%2F2026",
     territorialScope: "Abrangência territorial indicada no extrato: Tocantins (TO). A categoria e o enquadramento para o contrato devem ser conferidos.",
     reviewNote: "Vigência até 31/12/2027 no extrato. Esta candidata abrange limpeza ambiental, exceto limpeza pública e urbana; para limpeza pública/urbana há instrumento distinto TO000036/2026 (MR012418/2026). Confirme atividade e enquadramento sindical do contrato antes de usar.",
+    status: "PENDENTE_CONFERENCIA",
+  },
+  {
+    id: "mte-to000036-2026",
+    mediatorRegistration: "TO000036/2026",
+    laborUnionCategory: "SINTECAP/TO — Sindicato dos Trabalhadores em Empresas de Asseio, Conservação Ambiental e Pública do Estado do Tocantins",
+    employerUnion: "SINDICATO DAS EMPRESAS DE ASSEIO, CONSERVAÇÃO, LIMPEZA URBANA E TERCEIRIZAÇÃO DE MÃO-DE-OBRA DO ESTADO DO TOCANTINS - SEAC-TO",
+    state: "TO",
+    validFrom: "2026-01-01",
+    validTo: "2027-12-31",
+    documentUrl: "https://mediador.trabalho.gov.br/sistemas/mediador/Resumo/ResumoVisualizar?NrSolicitacao=MR012418%2F2026",
+    territorialScope: "Tocantins (TO); limpeza pública e urbana, parques, jardins e áreas verdes, exceto limpeza ambiental.",
+    reviewNote: "Referência distinta da TO000012/2026: abrange limpeza pública e urbana, parques, jardins e áreas verdes, exceto limpeza ambiental. Vigência de 01/01/2026 a 31/12/2027; confirme atividade e enquadramento sindical do contrato antes de usar.",
     status: "PENDENTE_CONFERENCIA",
   },
 ];
