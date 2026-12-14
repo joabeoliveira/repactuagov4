@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculate, calculateLinkedAccount, calculateRepactuation, decimalString, projectRenewal, Decimal } from "../src/engine/index.js";
+import { calculate, calculateLinkedAccount, calculateRepactuation, decimalString, projectRenewal, simulateTaxTransition, Decimal } from "../src/engine/index.js";
 import type { CalculationInput, LegalParameter, TaxProfile } from "../src/engine/types.js";
 
 const parameter = (code: string, value: string, base?: LegalParameter["base"]): LegalParameter => ({
@@ -335,4 +335,67 @@ test("aplica índice por posto a insumos em globalInputs associados ao posto", (
     retroactiveMonths: 0,
   });
   assert.equal(result.revisedInput.globalInputs[0]!.unitValue, "110.00");
+});
+
+test("simula transição CBS/IBS com diferenças mensais, anuais e pesos por posto", () => {
+  const scenario = input({ globalInputs: [
+    { id: "material", category: "MATERIAIS", quantity: "2", unitValue: "100", priceSource: "fixture" },
+  ] });
+  const base = calculate(scenario);
+  const projection = simulateTaxTransition(scenario, {}, base);
+  const post = projection.posts[0]!;
+  assert.equal(projection.targetRate, "0.063");
+  assert.equal(projection.currentMonthlyTotal, base.contracts[0]!.totalMonthly);
+  assert.equal(projection.annualDifference, decimalString(new Decimal(projection.monthlyDifference).times(12)));
+  assert.equal(post.annualDifference, decimalString(new Decimal(post.monthlyDifference).times(12)));
+  assert.equal(new Decimal(post.laborSharePercent).plus(post.inputsSharePercent).toFixed(2), "100.00");
+  assert.equal(projection.posts.length, scenario.posts.length);
+});
+
+test("considera CBS/IBS na base do ISS e limita créditos ao tributo estimado", () => {
+  const scenario = input({ globalInputs: [
+    { id: "material", category: "MATERIAIS", quantity: "2", unitValue: "100", priceSource: "fixture" },
+  ] });
+  const base = calculate(scenario);
+  const withoutIssBase = simulateTaxTransition(scenario, {}, base);
+  const withIssBase = simulateTaxTransition(scenario, { includeInIssBase: true }, base);
+  const withCredit = simulateTaxTransition(scenario, { creditableInputShare: 1, effectiveCreditRate: 1 }, base);
+  assert.ok(new Decimal(withIssBase.simulatedMonthlyTotal).gt(withoutIssBase.simulatedMonthlyTotal));
+  assert.ok(new Decimal(withCredit.effectiveCreditMonthly).lte(new Decimal(withCredit.targetRate).times(withCredit.posts[0]!.currentMonthly)));
+  assert.ok(new Decimal(withCredit.simulatedMonthlyTotal).lt(withoutIssBase.simulatedMonthlyTotal));
+});
+
+test("mantém a carga do Simples sem híbrido e alerta para opção híbrida voluntária", () => {
+  const scenario = input({ taxProfile: { type: "SIMPLES_ANEXO_IV", pis: "0.01", cofins: "0.02" } });
+  const base = calculate(scenario);
+  const unchanged = simulateTaxTransition(scenario, {}, base);
+  const hybrid = simulateTaxTransition(scenario, { hybridRegime: true, hybridRetainedTaxRate: "0.02" }, base);
+  assert.equal(unchanged.simulatedMonthlyTotal, unchanged.currentMonthlyTotal);
+  assert.ok(unchanged.warnings.some((warning) => warning.code === "TAX_TRANSITION_SIMPLES_NO_LOAD_CHANGE"));
+  assert.ok(hybrid.warnings.some((warning) => warning.code === "TAX_TRANSITION_HYBRID_VOLUNTARY_OPTION"));
+  assert.ok(hybrid.warnings.some((warning) => warning.code === "TAX_TRANSITION_EFFECTIVE_LOAD_REQUIRES_EVIDENCE"));
+  assert.ok(new Decimal(hybrid.simulatedMonthlyTotal).gt(hybrid.currentMonthlyTotal));
+});
+
+test("rejeita alíquota alvo de transição fora da faixa", () => {
+  assert.throws(() => simulateTaxTransition(input(), { targetRate: "1.01" }), /TAX_TRANSITION_TARGET_RATE_INVALID/);
+});
+
+test("simula perfis Lucro Presumido, Lucro Real, Simples híbrido e CPRB", () => {
+  const profiles: TaxProfile[] = [
+    { type: "LUCRO_PRESUMIDO", pis: "0.0065", cofins: "0.03" },
+    { type: "LUCRO_REAL", effectivePis: "0.0165", effectiveCofins: "0.076" },
+    { type: "SIMPLES_ANEXO_IV", pis: "0.01", cofins: "0.02" },
+    { type: "DESONERADO_CPRB", cprb: "0.02", reoneration: "0" },
+  ];
+  for (const taxProfile of profiles) {
+    const scenario = input({ taxProfile });
+    const base = calculate(scenario);
+    const projection = simulateTaxTransition(scenario, {
+      hybridRegime: taxProfile.type === "SIMPLES_ANEXO_IV",
+      hybridRetainedTaxRate: "0.02",
+    }, base);
+    assert.equal(projection.currentRegime, taxProfile.type);
+    assert.ok(new Decimal(projection.simulatedMonthlyTotal).gt(0));
+  }
 });

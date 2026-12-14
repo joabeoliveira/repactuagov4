@@ -286,4 +286,64 @@ export interface RepactuationResult {
   warnings: Warning[];
 }
 
+export interface TaxTransitionOptions {
+  enabled?: boolean;
+  targetRate?: DecimalString | number;
+  includeInIssBase?: boolean;
+  currentRegime?: TaxProfile["type"];
+  hybridRegime?: boolean;
+  /** Estimated share of Module 5 input costs eligible for credits (0–1). */
+  creditableInputShare?: DecimalString | number;
+  /** User supplied effective credit as a share of eligible input value (0–1). */
+  effectiveCreditRate?: DecimalString | number;
+  /** Remaining effective Simples load retained in the hybrid scenario (0–1). */
+  hybridRetainedTaxRate?: DecimalString | number;
+}
+
+export interface TaxTransitionPostResult {
+  postId: string;
+  code: string;
+  employees: DecimalString;
+  laborMonthly: DecimalString;
+  inputsMonthly: DecimalString;
+  laborSharePercent: DecimalString;
+  inputsSharePercent: DecimalString;
+  currentMonthly: DecimalString;
+  simulatedMonthly: DecimalString;
+  monthlyDifference: DecimalString;
+  monthlyChangePercent: DecimalString | null;
+  currentAnnual: DecimalString;
+  simulatedAnnual: DecimalString;
+  annualDifference: DecimalString;
+  annualChangePercent: DecimalString | null;
+  creditableInputsMonthly: DecimalString;
+  effectiveCreditMonthly: DecimalString;
+}
+
+export interface TaxTransitionProjection {
+  targetRate: DecimalString;
+  includeInIssBase: boolean;
+  currentRegime: TaxProfile["type"];
+  hybridRegime: boolean;
+  creditableInputShare: DecimalString;
+  effectiveCreditRate: DecimalString;
+  hybridRetainedTaxRate: DecimalString;
+  currentMonthlyTotal: DecimalString;
+  simulatedMonthlyTotal: DecimalString;
+  monthlyDifference: DecimalString;
+  monthlyChangePercent: DecimalString | null;
+  currentAnnualTotal: DecimalString;
+  simulatedAnnualTotal: DecimalString;
+  annualDifference: DecimalString;
+  annualChangePercent: DecimalString | null;
+  laborMonthlyTotal: DecimalString;
+  inputsMonthlyTotal: DecimalString;
+  laborSharePercent: DecimalString;
+  inputsSharePercent: DecimalString;
+  creditableInputsMonthly: DecimalString;
+  effectiveCreditMonthly: DecimalString;
+  posts: TaxTransitionPostResult[];
+  warnings: Warning[];
+}
+
 export type Money = DecimalInstance;

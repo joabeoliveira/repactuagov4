@@ -3,7 +3,9 @@ import test from "node:test";
 import { inflateRawSync } from "node:zlib";
 import { buildExportWorkbookModel } from "../src/server/export-model";
 import { createDemoInput } from "../src/app/demo-input";
-import { calculate, calculateLinkedAccount, calculateRepactuation, projectRenewal } from "../src/engine/index";
+import { createTaxProfileDrafts } from "../src/app/tax-profiles";
+import { POST as exportXlsx } from "../src/app/api/export/xlsx/route";
+import { calculate, calculateLinkedAccount, calculateRepactuation, projectRenewal, simulateTaxTransition } from "../src/engine/index";
 import { serializeXlsx } from "../src/server/ooxml-xlsx";
 
 function unzipLocalEntries(archive: Uint8Array): Map<string, string> {
@@ -58,14 +60,58 @@ test("preserva abas e valores das memórias auxiliares no OOXML", () => {
     renewal: projectRenewal(input, { year: 2 }, result),
     linkedAccount: calculateLinkedAccount(input, result),
     repactuation: calculateRepactuation(input, { newSalaryBaseByPost: { [input.posts[0]!.id]: "1100" }, retroactiveMonths: 2 }, result),
+    taxTransition: simulateTaxTransition(input, { creditableInputShare: "0.4", effectiveCreditRate: "0.25" }, result),
   });
   const files = unzipLocalEntries(serializeXlsx(model));
   const workbook = files.get("xl/workbook.xml")!;
   assert.match(workbook, /Renovação Ano 2/);
   assert.match(workbook, /Conta Vinculada/);
   assert.match(workbook, /Repactuação/);
+  assert.match(workbook, /Revisão Tributária/);
   const renewalSheetIndex = model.sheets.findIndex((sheet) => sheet.name === "Renovação Ano 2") + 1;
   const renewalXml = files.get(`xl/worksheets/sheet${renewalSheetIndex}.xml`)!;
   assert.match(renewalXml, /Economia mensal/);
   assert.match(renewalXml, /t="n"/);
+  const transitionSheetIndex = model.sheets.findIndex((sheet) => sheet.name === "Revisão Tributária") + 1;
+  assert.match(files.get(`xl/worksheets/sheet${transitionSheetIndex}.xml`)!, /Variação\/ano/);
+});
+
+test("rota XLSX recalcula e inclui Revisão Tributária quando as opções vêm do cliente", async () => {
+  const previousUrl = process.env.BETTER_AUTH_URL;
+  process.env.BETTER_AUTH_URL = "https://repactuagov.test";
+  try {
+    const input = createDemoInput();
+    const result = calculate(input);
+    const snapshot = {
+      schemaVersion: 1 as const,
+      engineVersion: result.engineVersion,
+      input,
+      taxProfileDrafts: createTaxProfileDrafts(),
+      manuallyAdjustedCoverage: [],
+      activeStep: 3 as const,
+      expandedModules: [],
+      auditNotes: {},
+      benefitReferences: {},
+      cctRecords: [],
+    };
+    const request = new Request("https://repactuagov.test/api/export/xlsx", {
+      method: "POST",
+      headers: { origin: "https://repactuagov.test", "content-type": "application/json" },
+      body: JSON.stringify({ snapshot, adjustments: { taxTransition: {
+        enabled: true,
+        targetRate: "0.063",
+        currentRegime: input.taxProfile.type,
+        creditableInputShare: "0.5",
+        effectiveCreditRate: "0.2",
+      } } }),
+    });
+    const response = await exportXlsx(request);
+    assert.equal(response.status, 200);
+    const files = unzipLocalEntries(new Uint8Array(await response.arrayBuffer()));
+    assert.match(files.get("xl/workbook.xml") ?? "", /Revisão Tributária/);
+    assert.ok([...files.entries()].some(([name, xml]) => name.startsWith("xl/worksheets/sheet") && xml.includes("TAX_TRANSITION_EFFECTIVE_LOAD_REQUIRES_EVIDENCE")));
+  } finally {
+    if (previousUrl === undefined) delete process.env.BETTER_AUTH_URL;
+    else process.env.BETTER_AUTH_URL = previousUrl;
+  }
 });
