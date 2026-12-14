@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 export type AccessUser = { id: string; email: string; name: string; role?: string | null };
 
 type Panel = "login" | "account" | "admin";
+export type AppArea = "pcfp" | "repactuation" | "tax-transition" | "renewal" | "linked-account";
 type AccessContextValue = {
   user: AccessUser | null;
   loading: boolean;
@@ -33,6 +34,16 @@ function NavigationIcon({ name }: { name: NavigationIconName }) {
 
 function SidebarChevron() {
   return <svg className="sidebar-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>;
+}
+
+function areaLabel(area: AppArea): string {
+  switch (area) {
+    case "pcfp": return "Forma\u00e7\u00e3o de pre\u00e7os";
+    case "repactuation": return "Repactua\u00e7\u00e3o";
+    case "tax-transition": return "Revis\u00e3o Tribut\u00e1ria CBS/IBS";
+    case "renewal": return "Renova\u00e7\u00e3o";
+    case "linked-account": return "Conta-Dep\u00f3sito Vinculada";
+  }
 }
 
 function TopbarChevron({ direction = "down" }: { direction?: "down" | "right" }) {
@@ -64,7 +75,7 @@ async function api(url: string, body?: unknown) {
   return data;
 }
 
-export function AccessShell({ children }: { children: React.ReactNode }) {
+export function AccessShell({ children, activeArea, onNavigate }: { children: React.ReactNode; activeArea: AppArea; onNavigate: (area: AppArea) => void }) {
   const [user, setUser] = useState<AccessUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -217,9 +228,9 @@ export function AccessShell({ children }: { children: React.ReactNode }) {
             <details className="sidebar-menu-group" open>
               <summary className="sidebar-section-trigger"><span>PCFP</span><span className="sidebar-count">3</span><SidebarChevron /></summary>
               <div className="sidebar-subnav">
-                <span className="sidebar-link sidebar-link-active" aria-current="page">
-                  <NavigationIcon name="tender" /><span>Licitação</span>
-                </span>
+                <button className={`sidebar-link ${activeArea === "pcfp" ? "sidebar-link-active" : ""}`} type="button" aria-current={activeArea === "pcfp" ? "page" : undefined} onClick={() => { setMobileNavOpen(false); onNavigate("pcfp"); }}>
+                  <NavigationIcon name="tender" /><span>{"Licita\u00e7\u00e3o"}</span>
+                </button>
                 <span className="sidebar-link sidebar-link-disabled" aria-disabled="true">
                   <NavigationIcon name="direct" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Dispensa de licitação</span><small className="sidebar-item-status">Em breve</small></span>
                 </span>
@@ -231,9 +242,17 @@ export function AccessShell({ children }: { children: React.ReactNode }) {
             <details className="sidebar-menu-group">
               <summary className="sidebar-section-trigger"><span>Recomposição de custos</span><span className="sidebar-count">3</span><SidebarChevron /></summary>
               <div className="sidebar-subnav">
-                <span className="sidebar-link sidebar-link-disabled" aria-disabled="true"><NavigationIcon name="repactuation" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Repactuação</span><small className="sidebar-item-status">Em breve</small></span></span>
-                <span className="sidebar-link sidebar-link-disabled" aria-disabled="true"><NavigationIcon name="adjustment" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Reajuste</span><small className="sidebar-item-status">Em breve</small></span></span>
-                <span className="sidebar-link sidebar-link-disabled" aria-disabled="true"><NavigationIcon name="balance" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Reequilíbrio/Revisão</span><small className="sidebar-item-status">Em breve</small></span></span>
+                <button className={`sidebar-link ${activeArea === "repactuation" ? "sidebar-link-active" : ""}`} type="button" aria-current={activeArea === "repactuation" ? "page" : undefined} onClick={() => { setMobileNavOpen(false); onNavigate("repactuation"); }}><NavigationIcon name="repactuation" /><span className="sidebar-link-copy"><span className="sidebar-link-label">{"Repactua\u00e7\u00e3o"}</span><small className="sidebar-item-status">Simula\u00e7\u00e3o dispon\u00edvel</small></span></button>
+                <span className="sidebar-link sidebar-link-disabled" aria-disabled="true"><NavigationIcon name="adjustment" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Reajuste</span><small className="sidebar-item-status">{"Em breve \u00b7 motor pr\u00f3prio pendente"}</small></span></span>
+                <span className="sidebar-link sidebar-link-disabled" aria-disabled="true"><NavigationIcon name="balance" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Reequilíbrio/Revisão</span><small className="sidebar-item-status">{"Em breve \u00b7 fluxo e crit\u00e9rios pendentes"}</small></span></span>
+              </div>
+            </details>
+            <details className="sidebar-menu-group">
+              <summary className="sidebar-section-trigger"><span>Apoio contratual</span><span className="sidebar-count">3</span><SidebarChevron /></summary>
+              <div className="sidebar-subnav">
+                <button className={`sidebar-link ${activeArea === "tax-transition" ? "sidebar-link-active" : ""}`} type="button" aria-current={activeArea === "tax-transition" ? "page" : undefined} onClick={() => { setMobileNavOpen(false); onNavigate("tax-transition"); }}><NavigationIcon name="adjustment" /><span>{"Revis\u00e3o Tribut\u00e1ria CBS/IBS"}</span></button>
+                <button className={`sidebar-link ${activeArea === "renewal" ? "sidebar-link-active" : ""}`} type="button" aria-current={activeArea === "renewal" ? "page" : undefined} onClick={() => { setMobileNavOpen(false); onNavigate("renewal"); }}><NavigationIcon name="balance" /><span>{"Renova\u00e7\u00e3o (Ano 2+)"}</span></button>
+                <button className={`sidebar-link ${activeArea === "linked-account" ? "sidebar-link-active" : ""}`} type="button" aria-current={activeArea === "linked-account" ? "page" : undefined} onClick={() => { setMobileNavOpen(false); onNavigate("linked-account"); }}><NavigationIcon name="general" /><span>{"Conta-Dep\u00f3sito Vinculada"}</span></button>
               </div>
             </details>
             <details className="sidebar-menu-group">
@@ -273,9 +292,7 @@ export function AccessShell({ children }: { children: React.ReactNode }) {
                 </div>
               </details>
               <svg className="topbar-breadcrumb-separator" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 3.5 5 4.5-5 4.5" /></svg>
-              <nav className="shell-breadcrumb" aria-label="Localização atual">
-                <span>Licitação</span><svg className="topbar-breadcrumb-separator" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 3.5 5 4.5-5 4.5" /></svg><strong>Formação de preços</strong>
-              </nav>
+              <nav className="shell-breadcrumb" aria-label="Localiza\u00e7\u00e3o atual"><span>{activeArea === "pcfp" ? "Licita\u00e7\u00e3o" : "Apoio contratual"}</span><svg className="topbar-breadcrumb-separator" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 3.5 5 4.5-5 4.5" /></svg><strong>{areaLabel(activeArea)}</strong></nav>
             </div>
             <div className="shell-topbar-actions">
               <details className="topbar-account-menu" ref={accountMenuRef}>
