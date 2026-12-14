@@ -1,6 +1,6 @@
 "use client";
 
-import type { CalculationInput, ContractResult, InputItem, TaxTransitionOptions, TaxTransitionProjection } from "@/engine/types";
+import type { CalculationInput, ContractResult, InputItem } from "@/engine/types";
 import { useState, type ReactNode } from "react";
 import { CurrencyInput } from "./currency-input";
 import { AiSuggestions } from "./ai-suggestions";
@@ -17,10 +17,6 @@ type Props = {
   onBack: () => void;
   onNext: () => void;
   formatCurrency: (value: string) => string;
-  taxTransitionOptions: TaxTransitionOptions;
-  taxTransitionProjection?: TaxTransitionProjection;
-  taxTransitionError?: string;
-  onTaxTransitionOptionsChange: (patch: Partial<TaxTransitionOptions>) => void;
 };
 
 type BenefitField = "transportFare" | "transportTripsPerDay" | "foodAllowance" | "employeeCoparticipation" | "transportRoute" | "agreementReference";
@@ -58,7 +54,7 @@ function isValidDecimalCandidate(value: string | null, positive: boolean): value
   return positive ? Number(value) > 0 : Number(value) >= 0;
 }
 
-export function InputsEditor({ input, contractResult, benefitReferences = EMPTY_BENEFIT_REFERENCES, onBenefitReferenceChange, onChange, onBenefitsChange, renderAiHelp, onBack, onNext, formatCurrency, taxTransitionOptions, taxTransitionProjection, taxTransitionError, onTaxTransitionOptionsChange }: Props) {
+export function InputsEditor({ input, contractResult, benefitReferences = EMPTY_BENEFIT_REFERENCES, onBenefitReferenceChange, onChange, onBenefitsChange, renderAiHelp, onBack, onNext, formatCurrency }: Props) {
   const [activeTab, setActiveTab] = useState<InputTab>("materials");
   const items = input.globalInputs;
   function itemsForTab(tab: InputTab) {
@@ -339,62 +335,6 @@ export function InputsEditor({ input, contractResult, benefitReferences = EMPTY_
       )}
         </div>;
       })}
-      <details className="parameter-editor tax-transition-editor">
-        <summary>Simulação opcional · Revisão Tributária CBS/IBS</summary>
-        <div className="input-card-content">
-          <p className="field-note">Simulação orientativa separada do cálculo base. A alíquota alvo e os créditos são premissas editáveis; não são parâmetros legais homologados nem determinam direito a reequilíbrio.</p>
-          <label className="toggle-field">
-            <input
-              type="checkbox"
-              checked={taxTransitionOptions.enabled === true}
-              onChange={(event) => onTaxTransitionOptionsChange({ enabled: event.target.checked })}
-            />
-            <span>Incluir simulação de transição CBS/IBS</span>
-          </label>
-          {taxTransitionOptions.enabled && (
-            <>
-              <p className="field-note">Regime tributário atual considerado: <strong>{taxRegimeLabel(input.taxProfile.type)}</strong>. Os ajustes ficam somente nesta sessão.</p>
-              <div className="form-grid tax-fields">
-                <InputField id="transition-target-rate" label="Alíquota alvo CBS/IBS (%)">
-                  <input type="number" min="0" max="100" step="0.1" value={asPercent(taxTransitionOptions.targetRate ?? "0.063")} onChange={(event) => onTaxTransitionOptionsChange({ targetRate: fromPercent(event.target.value) })} />
-                </InputField>
-                <InputField id="transition-creditable-share" label="Insumos estimados como elegíveis (%)">
-                  <input type="number" min="0" max="100" step="0.1" value={asPercent(taxTransitionOptions.creditableInputShare ?? "0")} onChange={(event) => onTaxTransitionOptionsChange({ creditableInputShare: fromPercent(event.target.value) })} />
-                </InputField>
-                <InputField id="transition-credit-rate" label="Crédito efetivo sobre insumos elegíveis (%)">
-                  <input type="number" min="0" max="100" step="0.1" value={asPercent(taxTransitionOptions.effectiveCreditRate ?? "0")} onChange={(event) => onTaxTransitionOptionsChange({ effectiveCreditRate: fromPercent(event.target.value) })} />
-                </InputField>
-              </div>
-              <label className="toggle-field">
-                <input type="checkbox" checked={taxTransitionOptions.includeInIssBase === true} onChange={(event) => onTaxTransitionOptionsChange({ includeInIssBase: event.target.checked })} />
-                <span>Incluir CBS/IBS estimado na base de cálculo do ISS</span>
-              </label>
-              {input.taxProfile.type === "SIMPLES_ANEXO_IV" && (
-                <>
-                  <label className="toggle-field">
-                    <input type="checkbox" checked={taxTransitionOptions.hybridRegime === true} onChange={(event) => onTaxTransitionOptionsChange({ hybridRegime: event.target.checked })} />
-                    <span>Simular opção voluntária pelo Simples híbrido</span>
-                  </label>
-                  {taxTransitionOptions.hybridRegime && (
-                    <InputField id="transition-hybrid-retained-rate" label="Outros tributos efetivos mantidos no Simples híbrido (%)">
-                      <input type="number" min="0" max="100" step="0.1" value={asPercent(taxTransitionOptions.hybridRetainedTaxRate ?? "0")} onChange={(event) => onTaxTransitionOptionsChange({ hybridRetainedTaxRate: fromPercent(event.target.value) })} />
-                    </InputField>
-                  )}
-                </>
-              )}
-              <p className="field-note">O percentual elegível e o crédito efetivo são estimativas agregadas sobre o Módulo 5. Confirme itens, carga tributária e documentos fiscais do contratado.</p>
-              {taxTransitionProjection && (
-                <div className="allocation-result" aria-live="polite">
-                  <p>Atual: <strong>{formatCurrency(taxTransitionProjection.currentMonthlyTotal)}</strong> · simulado: <strong>{formatCurrency(taxTransitionProjection.simulatedMonthlyTotal)}</strong></p>
-                  <p>Variação mensal: <strong>{formatCurrency(taxTransitionProjection.monthlyDifference)}</strong>{taxTransitionProjection.monthlyChangePercent === null ? " · percentual indisponível" : ` · ${taxTransitionProjection.monthlyChangePercent}%`}</p>
-                  <p>Variação anual: <strong>{formatCurrency(taxTransitionProjection.annualDifference)}</strong></p>
-                </div>
-              )}
-              {taxTransitionError && <p className="field-error" role="alert">{taxTransitionError}</p>}
-            </>
-          )}
-        </div>
-      </details>
       <div className="panel-actions">
         <button className="button button-secondary" type="button" onClick={onBack}>← Voltar aos postos</button>
         <button className="button button-secondary" type="button" onClick={onNext}>Continuar para auditoria →</button>
@@ -403,24 +343,6 @@ export function InputsEditor({ input, contractResult, benefitReferences = EMPTY_
   );
 }
 
-function asPercent(value: string | number): string {
-  const percentage = Number(value) * 100;
-  return Number.isFinite(percentage) ? String(percentage) : "0";
-}
-
-function fromPercent(value: string): string {
-  const percentage = Number(value);
-  return Number.isFinite(percentage) && percentage >= 0 ? String(percentage / 100) : "0";
-}
-
-function taxRegimeLabel(regime: CalculationInput["taxProfile"]["type"]): string {
-  switch (regime) {
-    case "LUCRO_PRESUMIDO": return "Lucro Presumido";
-    case "LUCRO_REAL": return "Lucro Real";
-    case "SIMPLES_ANEXO_IV": return "Simples Nacional · Anexo IV";
-    case "DESONERADO_CPRB": return "Desoneração · CPRB";
-  }
-}
 
 function InputField({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
   return <div className="field"><label htmlFor={id}>{label}</label>{children}</div>;

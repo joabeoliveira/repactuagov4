@@ -10,6 +10,7 @@ test("exportação detalha módulos e rubricas em uma aba para cada posto", () =
   assert.notEqual(result.status, "INVALID");
 
   const model = buildExportWorkbookModel(input, result);
+  assert.ok(!model.sheets.some((candidate) => candidate.name === "Repactuação" || candidate.name === "Revisão Tributária" || candidate.name === "Repactua\u00e7\u00e3o" || candidate.name === "Revis\u00e3o Tribut\u00e1ria"));
   const postIndex = model.sheets.findIndex((sheet) => sheet.name === "Posto 1");
   assert.notEqual(postIndex, -1);
 

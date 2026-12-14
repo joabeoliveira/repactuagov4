@@ -1,10 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { calculate, Decimal, projectRenewal, simulateTaxTransition } from "../../dist/src/engine/index.js";
+import { calculate, calculateLinkedAccount, calculateRepactuation, Decimal, projectRenewal, simulateTaxTransition } from "../../dist/src/engine/index.js";
 import type {
   CalculationInput,
+  LinkedAccountResult,
   PostInput,
+  RepactuationOptions,
+  RepactuationResult,
+  RenewalOptions,
+  RenewalProjection,
   ReplacementInput,
   TaxProfile,
   TaxTransitionOptions,
@@ -20,6 +25,9 @@ import type { AvailableTaxProfileType } from "./tax-profiles";
 import { describeCoverage, updatePostSchedule } from "./coverage";
 import { CurrencyInput, formatCurrency } from "./currency-input";
 import { AccessShell } from "./access-shell";
+import type { AppArea } from "./access-shell";
+import { ContractTools } from "./contract-tools";
+import type { RepactuationDraft } from "./contract-tools";
 import { PlanManager } from "./plan-manager";
 import type { PlanSnapshot } from "./plan-snapshot";
 import { CctLibraryPanel } from "./cct-library-panel";
@@ -116,6 +124,7 @@ export default function Home() {
   const [taxFieldsVersion, setTaxFieldsVersion] = useState(0);
   const [manuallyAdjustedCoverage, setManuallyAdjustedCoverage] = useState<Set<string>>(new Set());
   const [activeStep, setActiveStep] = useState<ActiveStep>(1);
+  const [activeArea, setActiveArea] = useState<AppArea>("pcfp");
   const [expandedModules, setExpandedModules] = useState<Set<string>>(new Set(["M1"]));
   const [auditNotes, setAuditNotes] = useState<AuditNotes>({});
   const [benefitReferences, setBenefitReferences] = useState<Record<string, BenefitReference>>({});
@@ -132,11 +141,53 @@ export default function Home() {
     hybridRegime: false,
     hybridRetainedTaxRate: "0",
   });
+  const [renewalOptions, setRenewalOptions] = useState<RenewalOptions>({
+    year: 2,
+    zeroWorkedNotice: true,
+    zeroWorkedNoticeReflexes: true,
+    residualIndemnifiedNoticeFactor: "0.1",
+    zeroAmortizableInputs: true,
+  });
+  const [repactuationDraft, setRepactuationDraft] = useState<RepactuationDraft>({
+    enabled: false,
+    retroactiveMonths: 0,
+    inputIndex: "0",
+    inputIndexByPost: {},
+    newSalaryBaseByPost: {},
+    newBenefitsByPost: {},
+  });
   const result = useMemo(() => calculate(input), [input]);
-  const renewalProjection = useMemo(
-    () => result.status === "INVALID" ? undefined : projectRenewal(input, { year: 2 }, result),
+  const renewalState = useMemo(() => {
+    if (result.status === "INVALID") return { projection: undefined, error: undefined };
+    try { return { projection: projectRenewal(input, renewalOptions, result), error: undefined }; }
+    catch { return { projection: undefined, error: "Confira o ano projetado e o fator residual do aviso indenizado." }; }
+  }, [input, result, renewalOptions]);
+  const renewalProjection = renewalState.projection;
+  const linkedAccountProjection: LinkedAccountResult | undefined = useMemo(
+    () => result.status === "INVALID" ? undefined : calculateLinkedAccount(input, result),
     [input, result],
   );
+  const repactuationState = useMemo(() => {
+    if (!repactuationDraft.enabled || result.status === "INVALID") return { projection: undefined, options: undefined, error: undefined };
+    try {
+      const rate = (value: string | undefined) => new Decimal(value?.trim() || "0").div(100).toString();
+      const nonEmptyRecord = (record: Record<string, string>) => Object.fromEntries(Object.entries(record).filter(([, value]) => value.trim() !== ""));
+      const newBenefitsByPost = Object.fromEntries(Object.entries(repactuationDraft.newBenefitsByPost).flatMap(([postId, values]) => {
+        const clean = Object.fromEntries(Object.entries(values).filter(([, value]) => value?.trim() !== ""));
+        return Object.keys(clean).length ? [[postId, clean]] : [];
+      }));
+      const options: RepactuationOptions = {
+        retroactiveMonths: repactuationDraft.retroactiveMonths,
+        inputIndex: rate(repactuationDraft.inputIndex),
+        inputIndexByPost: Object.fromEntries(Object.entries(nonEmptyRecord(repactuationDraft.inputIndexByPost)).map(([postId, value]) => [postId, rate(value)])),
+        newSalaryBaseByPost: nonEmptyRecord(repactuationDraft.newSalaryBaseByPost),
+        newBenefitsByPost,
+      };
+      return { projection: calculateRepactuation(input, options, result), options, error: undefined };
+    } catch {
+      return { projection: undefined, options: undefined, error: "Confira os valores de salário, benefícios, índices e meses retroativos." };
+    }
+  }, [input, result, repactuationDraft]);
   const taxTransitionState = useMemo(() => {
     if (taxTransitionOptions.enabled !== true || result.status === "INVALID") return { projection: undefined, error: undefined };
     try {
@@ -339,7 +390,11 @@ export default function Home() {
     setCctRecords([]);
     setSelectedPlanId(null);
     setActiveStep(1);
+    setActiveArea("pcfp");
     setExpandedModules(new Set(["M1"]));
+    setTaxTransitionOptions({ enabled: false, targetRate: "0.063", includeInIssBase: false, creditableInputShare: "0", effectiveCreditRate: "0", hybridRegime: false, hybridRetainedTaxRate: "0" });
+    setRepactuationDraft({ enabled: false, retroactiveMonths: 0, inputIndex: "0", inputIndexByPost: {}, newSalaryBaseByPost: {}, newBenefitsByPost: {} });
+    setRenewalOptions({ year: 2, zeroWorkedNotice: true, zeroWorkedNoticeReflexes: true, residualIndemnifiedNoticeFactor: "0.1", zeroAmortizableInputs: true });
   }
 
   function loadPlan(snapshot: PlanSnapshot) {
@@ -351,6 +406,10 @@ export default function Home() {
     setAuditNotes(snapshot.auditNotes);
     setBenefitReferences(snapshot.benefitReferences);
     setCctRecords(snapshot.cctRecords);
+    setTaxTransitionOptions({ enabled: false, targetRate: "0.063", includeInIssBase: false, creditableInputShare: "0", effectiveCreditRate: "0", hybridRegime: false, hybridRetainedTaxRate: "0" });
+    setRepactuationDraft({ enabled: false, retroactiveMonths: 0, inputIndex: "0", inputIndexByPost: {}, newSalaryBaseByPost: {}, newBenefitsByPost: {} });
+    setRenewalOptions({ year: 2, zeroWorkedNotice: true, zeroWorkedNoticeReflexes: true, residualIndemnifiedNoticeFactor: "0.1", zeroAmortizableInputs: true });
+    setActiveArea("pcfp");
     setTaxFieldsVersion((current) => current + 1);
   }
 
@@ -372,9 +431,13 @@ export default function Home() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           snapshot: planSnapshot,
-          ...(taxTransitionOptions.enabled && taxTransitionProjection ? {
-            adjustments: { taxTransition: { ...taxTransitionOptions, currentRegime: input.taxProfile.type } },
-          } : {}),
+          adjustments: {
+            ...(renewalProjection ? { renewal: renewalOptions } : {}),
+            ...(repactuationState.options ? { repactuation: repactuationState.options } : {}),
+            ...(taxTransitionOptions.enabled && taxTransitionProjection ? {
+              taxTransition: { ...taxTransitionOptions, currentRegime: input.taxProfile.type },
+            } : {}),
+          },
         }),
       });
       if (!response.ok) {
@@ -405,7 +468,28 @@ export default function Home() {
   }
 
   return (
-    <AccessShell>
+    <AccessShell activeArea={activeArea} onNavigate={setActiveArea}>
+      {activeArea !== "pcfp" ? (
+        <ContractTools
+          area={activeArea}
+          input={input}
+          result={result}
+          taxOptions={taxTransitionOptions}
+          taxProjection={taxTransitionProjection}
+          taxError={taxTransitionState.error}
+          onTaxOptionsChange={(patch) => setTaxTransitionOptions((current) => ({ ...current, ...patch }))}
+          renewalOptions={renewalOptions}
+          renewalProjection={renewalProjection}
+          renewalError={renewalState.error}
+          onRenewalOptionsChange={(patch) => setRenewalOptions((current) => ({ ...current, ...patch }))}
+          linkedAccount={linkedAccountProjection}
+          repactuationDraft={repactuationDraft}
+          repactuationProjection={repactuationState.projection}
+          repactuationError={repactuationState.error}
+          onRepactuationChange={(patch) => setRepactuationDraft((current) => ({ ...current, ...patch }))}
+          formatCurrency={formatCurrency}
+        />
+      ) : (
       <main className="app-shell">
 
       <section className="intro">
@@ -727,10 +811,6 @@ export default function Home() {
               onBack={() => setActiveStep(2)}
               onNext={() => setActiveStep(4)}
               formatCurrency={formatCurrency}
-              taxTransitionOptions={taxTransitionOptions}
-              taxTransitionProjection={taxTransitionProjection}
-              taxTransitionError={taxTransitionState.error}
-              onTaxTransitionOptionsChange={(patch) => setTaxTransitionOptions((current) => ({ ...current, ...patch }))}
             />
           ) : (
             <AuditPanel
@@ -748,6 +828,8 @@ export default function Home() {
               cctRecords={cctRecords}
               renewalProjection={renewalProjection}
               taxTransitionProjection={taxTransitionProjection}
+              repactuationProjection={repactuationState.projection}
+              linkedAccountProjection={linkedAccountProjection}
             />
           )}
 
@@ -786,7 +868,7 @@ export default function Home() {
               <button className="button button-primary" type="button" onClick={() => void exportXlsx()} disabled={exportingXlsx || result.status === "INVALID"}>
                 {exportingXlsx ? "Gerando Excel…" : "Baixar Excel"}
               </button>
-              <small>7 abas · valores estáticos · sem fórmulas</small>
+              <small>{7 + input.posts.length + 2 + (repactuationState.projection ? 1 : 0) + (taxTransitionProjection ? 1 : 0)} abas · valores estáticos · sem fórmulas</small>
               {exportError && <p className="field-error" role="alert">{exportError}</p>}
             </div>
 
@@ -856,6 +938,7 @@ export default function Home() {
         <span>Salvamento de versões é explícito · acesso à planilha continua disponível sem login</span>
       </footer>
       </main>
+      )}
     </AccessShell>
   );
 }

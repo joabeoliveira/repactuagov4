@@ -97,18 +97,25 @@ test("rota XLSX recalcula e inclui Revisão Tributária quando as opções vêm 
     const request = new Request("https://repactuagov.test/api/export/xlsx", {
       method: "POST",
       headers: { origin: "https://repactuagov.test", "content-type": "application/json" },
-      body: JSON.stringify({ snapshot, adjustments: { taxTransition: {
-        enabled: true,
-        targetRate: "0.063",
-        currentRegime: input.taxProfile.type,
-        creditableInputShare: "0.5",
-        effectiveCreditRate: "0.2",
-      } } }),
+      body: JSON.stringify({ snapshot, adjustments: {
+        renewal: { year: 3, zeroWorkedNotice: true, residualIndemnifiedNoticeFactor: "0.1", zeroAmortizableInputs: true },
+        repactuation: { retroactiveMonths: 2, inputIndex: "0.05", newSalaryBaseByPost: { [input.posts[0]!.id]: "1200" } },
+        taxTransition: {
+          enabled: true, targetRate: "0.063", currentRegime: input.taxProfile.type, creditableInputShare: "0.5", effectiveCreditRate: "0.2",
+        },
+      } }),
     });
     const response = await exportXlsx(request);
     assert.equal(response.status, 200);
     const files = unzipLocalEntries(new Uint8Array(await response.arrayBuffer()));
-    assert.match(files.get("xl/workbook.xml") ?? "", /Revisão Tributária/);
+    const workbook = files.get("xl/workbook.xml") ?? "";
+    assert.match(workbook, /Revis\u00e3o Tribut\u00e1ria/);
+    assert.match(workbook, /Repactua\u00e7\u00e3o/);
+    assert.match(workbook, /Renova\u00e7\u00e3o Ano 3/);
+    assert.match(workbook, /Conta Vinculada/);
+    const sheetNames = [...workbook.matchAll(/<sheet name="([^"]+)"/g)].map((match) => match[1]);
+    const transitionXml = files.get(`xl/worksheets/sheet${sheetNames.indexOf("Revis\u00e3o Tribut\u00e1ria") + 1}.xml`) ?? "";
+    assert.match(transitionXml, /t="n"/);
     assert.ok([...files.entries()].some(([name, xml]) => name.startsWith("xl/worksheets/sheet") && xml.includes("TAX_TRANSITION_EFFECTIVE_LOAD_REQUIRES_EVIDENCE")));
   } finally {
     if (previousUrl === undefined) delete process.env.BETTER_AUTH_URL;

@@ -30,7 +30,7 @@ O projeto está na **Fase 2 — Interface inicial em andamento**, com entregas p
 | Fase 1 | Motor TypeScript, Decimal.js, validações e testes | ✅ Base concluída |
 | Fase 2 | Interface Next.js, assistente DEMO e PCFP em acordeão | 🔄 Em andamento |
 | Fase 3 | Auditoria orientativa, Excel e PDF/A | 🔄 Inicial |
-| Fase 4 | Repactuação, reajuste, medições, IMR, conta vinculada e aditivos | ⏳ Pendente |
+| Fase 4 | Repactuação, reajuste, medições, IMR, conta vinculada e aditivos | 🔄 Parcial |
 | Fase 5 | Análise de propostas e exequibilidade | ⏳ Pendente |
 
 ## Concluído
@@ -258,3 +258,12 @@ docker build -t planilhagov .
 - [x] Quantidade e campos de mensalização variam por categoria; README e PRD atualizados.
 - [x] `npm run typecheck` e `npm test` passaram (13 testes do motor e 46 testes da suíte complementar).
 - [ ] Build de produção pendente nesta rodada.
+
+
+## Integração das ferramentas contratuais (14/12/2026)
+
+- A área Apoio contratual concentra Revisão Tributária CBS/IBS, Renovação (Ano 2+) e Conta-Depósito Vinculada; a planilha mantém seus quatro passos e os ajustes não são gravados no PlanSnapshot.
+- Repactuação tem formulário de sessão, projeção por posto/global, alertas na Auditoria e aba condicional XLSX.
+- Renovação e Conta Vinculada têm resumos orientativos na tela e na Auditoria e continuam nas abas XLSX.
+- Reajuste em sentido estrito e Reequilíbrio/Revisão seguem indisponíveis: não há motor e fluxo próprios para esses instrumentos.
+- Foram executadas as verificações desta rodada: testes, typecheck, build e diff check.

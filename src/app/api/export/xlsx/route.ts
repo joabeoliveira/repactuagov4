@@ -1,5 +1,5 @@
 import { calculate, calculateLinkedAccount, calculateRepactuation, projectRenewal, simulateTaxTransition } from "../../../../../dist/src/engine/index.js";
-import type { RepactuationOptions, TaxTransitionOptions } from "@/engine/types";
+import type { RepactuationOptions, RenewalOptions, TaxTransitionOptions } from "@/engine/types";
 import { isPlanSnapshot } from "@/app/plan-snapshot";
 import { buildExportWorkbookModel } from "@/server/export-model";
 import { serializeXlsx } from "@/server/ooxml-xlsx";
@@ -53,6 +53,18 @@ function readRepactuationOptions(value: unknown): RepactuationOptions | undefine
     }
   }
   return value as unknown as RepactuationOptions;
+}
+
+function readRenewalOptions(value: unknown): RenewalOptions | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)
+    || (value.year !== undefined && (!Number.isSafeInteger(value.year) || Number(value.year) < 2))
+    || (value.residualIndemnifiedNoticeFactor !== undefined && (!isNonNegativeDecimal(value.residualIndemnifiedNoticeFactor) || Number(value.residualIndemnifiedNoticeFactor) > 1))
+    || ["zeroWorkedNotice", "zeroWorkedNoticeReflexes", "zeroAmortizableInputs"].some((key) => value[key] !== undefined && typeof value[key] !== "boolean")
+    || (value.amortizableInputCategories !== undefined && (!Array.isArray(value.amortizableInputCategories) || !value.amortizableInputCategories.every((item) => typeof item === "string" && item.length <= 80)))) {
+    throw new RequestProblem("As opções de renovação são inválidas.", 400);
+  }
+  return value as unknown as RenewalOptions;
 }
 
 function readTaxTransitionOptions(value: unknown): TaxTransitionOptions | undefined {
@@ -123,7 +135,8 @@ export async function POST(request: Request) {
     }
     const bodyRecord = body as Record<string, unknown>;
     const adjustments = isRecord(bodyRecord.adjustments) ? bodyRecord.adjustments : {};
-    const renewal = projectRenewal(snapshot.input, { year: 2 }, result);
+    const renewalOptions = readRenewalOptions(adjustments.renewal);
+    const renewal = projectRenewal(snapshot.input, renewalOptions ?? { year: 2 }, result);
     const linkedAccount = calculateLinkedAccount(snapshot.input, result);
     const repactuationOptions = readRepactuationOptions(adjustments.repactuation);
     const taxTransitionOptions = readTaxTransitionOptions(adjustments.taxTransition);

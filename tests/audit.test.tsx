@@ -2,9 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AuditPanel } from "../src/app/audit-panel";
+import { AccessShell } from "../src/app/access-shell";
 import { createDemoInput } from "../src/app/demo-input";
 import { rubricRateNotes } from "../src/app/module-rates";
-import { calculate, projectRenewal, simulateTaxTransition } from "../src/engine/index";
+import { calculate, calculateLinkedAccount, calculateRepactuation, projectRenewal, simulateTaxTransition } from "../src/engine/index";
 import { createTaxProfileDrafts, updateProfileRate } from "../src/app/tax-profiles";
 import Home from "../src/app/page";
 import { describeCoverage, updatePostSchedule } from "../src/app/coverage";
@@ -134,6 +135,15 @@ test("identifica perfis tributários que ainda não podem ser calculados", () =>
   assert.match(html, /value="DESONERADO_CPRB" disabled|disabled="" value="DESONERADO_CPRB"/);
 });
 
+test("mantem a area selecionada no menu e a planilha montada no conteudo de apoio", () => {
+  const html = renderToStaticMarkup(<AccessShell activeArea="renewal" onNavigate={() => {}}><div id="planilha-em-sessao">conteudo do cenario</div></AccessShell>);
+  assert.match(html, /Renova\u00e7\u00e3o \(Ano 2\+\)/);
+  assert.match(html, /aria-current="page"/);
+  assert.match(html, /id="planilha-em-sessao">conteudo do cenario/);
+  assert.match(html, /Reajuste/);
+  assert.match(html, /Em breve \u00b7 motor pr\u00f3prio pendente/);
+});
+
 test("sugere cobertura por escala e preserva ajustes manuais e escala personalizada", () => {
   const post = createDemoInput().posts[0]!;
   const daily = updatePostSchedule(post, "12X36_DIURNO", false);
@@ -221,4 +231,17 @@ test("exibe o resumo e os alertas da Revisão Tributária CBS/IBS", () => {
   assert.match(html, /Variação por posto/);
   assert.match(html, /Revisão tributária CBS\/IBS/);
   assert.match(html, /Créditos de insumos foram estimados/);
+});
+
+
+test("audita as simulacoes de repactuacao e Conta-Deposito Vinculada", () => {
+  const scenario = createDemoInput();
+  const calculation = calculate(scenario);
+  const repactuationProjection = calculateRepactuation(scenario, { newSalaryBaseByPost: { [scenario.posts[0]!.id]: "1200" }, retroactiveMonths: 2 }, calculation);
+  const linkedAccountProjection = calculateLinkedAccount(scenario, calculation);
+  const html = render({ input: scenario, result: calculation, repactuationProjection, linkedAccountProjection });
+  assert.match(html, /Simula\u00e7\u00e3o de repactua\u00e7\u00e3o/);
+  assert.match(html, /retroativo estimado/);
+  assert.match(html, /Conta-Dep\u00f3sito Vinculada/);
+  assert.match(html, /Composi\u00e7\u00e3o por posto/);
 });

@@ -1628,3 +1628,22 @@ button.sidebar-link-disabled:disabled { opacity: 1; }
     animation-iteration-count: 1 !important;
   }
 }
+
+.contract-tools-page { max-width: 1600px; }
+.contract-tool-panel { display: grid; gap: 18px; }
+.contract-tool-panel .panel-heading { margin-bottom: 0; }
+.tool-result-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--line); }
+.tool-result-grid > div { display: grid; gap: 7px; min-width: 0; padding: 16px; background: var(--surface); }
+.tool-result-grid span { color: var(--muted); font-size: 12px; }
+.tool-result-grid strong { color: var(--ink); font-family: var(--font-mono); font-size: 17px; font-variant-numeric: tabular-nums; }
+.contract-tool-panel .form-section { margin: 0; }
+.contract-tool-panel table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.contract-tool-panel th, .contract-tool-panel td { padding: 10px 12px; border-bottom: 1px solid var(--line-subtle); text-align: right; white-space: nowrap; }
+.contract-tool-panel th:first-child, .contract-tool-panel td:first-child { text-align: left; }
+.contract-tool-panel thead th { color: var(--muted); font-weight: 600; }
+.table-scroll { overflow-x: auto; }
+.contract-tools-page > .autosave-note { padding: 4px 2px 16px; }
+@media (max-width: 680px) {
+  .tool-result-grid { grid-template-columns: 1fr; }
+  .contract-tool-panel .panel-heading { align-items: flex-start; }
+}

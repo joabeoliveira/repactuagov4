@@ -1,6 +1,6 @@
 "use client";
 
-import type { CalculationInput, CalculationResult, RenewalProjection, TaxTransitionProjection, Warning } from "@/engine/types";
+import type { CalculationInput, CalculationResult, LinkedAccountResult, RepactuationResult, RenewalProjection, TaxTransitionProjection, Warning } from "@/engine/types";
 import { Decimal } from "@/engine/decimal";
 import type { CctLibraryRecord } from "./cct-library-panel";
 
@@ -17,6 +17,8 @@ type Props = {
   cctRecords?: CctLibraryRecord[];
   renewalProjection?: RenewalProjection;
   taxTransitionProjection?: TaxTransitionProjection;
+  repactuationProjection?: RepactuationResult;
+  linkedAccountProjection?: LinkedAccountResult;
 };
 
 type FillingCheck = { id: string; title: string; detail: string; step: 1 | 2 | 3 };
@@ -211,8 +213,8 @@ function percent(value: string | null): string {
   return value === null ? "—" : `${value}%`;
 }
 
-export function AuditPanel({ input, result, notes, onNoteChange, onGoToStep, benefitReferences = {}, cctRecords = [], renewalProjection, taxTransitionProjection }: Props) {
-  const allWarnings = [...result.warnings, ...(renewalProjection?.warnings ?? []), ...(taxTransitionProjection?.warnings ?? [])];
+export function AuditPanel({ input, result, notes, onNoteChange, onGoToStep, benefitReferences = {}, cctRecords = [], renewalProjection, taxTransitionProjection, repactuationProjection, linkedAccountProjection }: Props) {
+  const allWarnings = [...result.warnings, ...(renewalProjection?.warnings ?? []), ...(taxTransitionProjection?.warnings ?? []), ...(repactuationProjection?.warnings ?? []), ...(linkedAccountProjection?.warnings ?? [])];
   const grouped = new Map<string, { warning: Warning; count: number }>();
   for (const warning of allWarnings) {
     const key = warningKey(warning);
@@ -322,6 +324,21 @@ export function AuditPanel({ input, result, notes, onNoteChange, onGoToStep, ben
               ))}
             </ul>
           )}
+        </section>
+      )}
+
+      {repactuationProjection && (
+        <section className="audit-section">
+          <h3>{"Simula\u00e7\u00e3o de repactua\u00e7\u00e3o"}</h3>
+          <p>Comparativo orientativo: mensal vigente <strong>{brl(repactuationProjection.currentMonthlyTotal)}</strong>, revisado <strong>{brl(repactuationProjection.revisedMonthlyTotal)}</strong>, variação mensal <strong>{brl(repactuationProjection.monthlyDifference)}</strong> e retroativo estimado <strong>{brl(repactuationProjection.retroactiveDifference)}</strong>.</p>
+        </section>
+      )}
+
+      {linkedAccountProjection && (
+        <section className="audit-section">
+          <h3>{"Conta-Dep\u00f3sito Vinculada"}</h3>
+          <p>Provisão estimada: <strong>{brl(linkedAccountProjection.monthlyRetention)}</strong> por mês e <strong>{brl(linkedAccountProjection.annualRetention)}</strong> por ano, conforme M2.1, multa FGTS e taxa efetiva M2.2.</p>
+          <details><summary>Composição por posto</summary><ul>{linkedAccountProjection.posts.map((post) => <li key={post.postId}>{post.code}: 13º {brl(post.thirteenthSalary)}, férias + 1/3 {brl(post.vacationPlusThird)}, multa FGTS {brl(post.fgtsTerminationFine)}, M2.2 {percent(String(new Decimal(post.module22EffectiveRate).times(100)))}.</li>)}</ul></details>
         </section>
       )}
 
