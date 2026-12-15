@@ -87,11 +87,12 @@ export function ServicePlanPlanner({ initialTemplateId }: { initialTemplateId?: 
     }
   };
 
-  async function exportXlsx() {
+  async function exportPlan(format: "xlsx" | "pdf") {
+    const formatLabel = format === "pdf" ? "PDF" : "Excel";
     setExporting(true);
     setExportError("");
     try {
-      const response = await fetch("/api/export/xlsx", {
+      const response = await fetch(`/api/export/${format}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -123,20 +124,20 @@ export function ServicePlanPlanner({ initialTemplateId }: { initialTemplateId?: 
         const payload: unknown = await response.json().catch(() => null);
         const message = payload && typeof payload === "object" && "error" in payload && typeof (payload as { error?: unknown }).error === "string"
           ? (payload as { error: string }).error
-          : "Não foi possível gerar o Excel.";
+          : `Não foi possível gerar o ${formatLabel}.`;
         throw new Error(message);
       }
       const file = await response.blob();
       const url = URL.createObjectURL(file);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `planilhagov-sem-demo-${base.referenceDate}.xlsx`;
+      link.download = `planilhagov-sem-demo-${base.referenceDate}.${format === "pdf" ? "pdf" : "xlsx"}`;
       document.body.appendChild(link);
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
-      setExportError(error instanceof Error ? error.message : "Não foi possível gerar o Excel.");
+      setExportError(error instanceof Error ? error.message : `Não foi possível gerar o ${formatLabel}.`);
     } finally {
       setExporting(false);
     }
@@ -287,8 +288,11 @@ export function ServicePlanPlanner({ initialTemplateId }: { initialTemplateId?: 
         <span className={`calculation-status ${plan.status === "INVALID" ? "status-invalid" : plan.status === "VALID_WITH_WARNINGS" ? "status-warning" : "status-valid"}`}>
           {plan.status === "INVALID" ? "Verifique dados" : plan.status === "VALID_WITH_WARNINGS" ? "Orientativo" : "Motor válido"}
         </span>
-        <button className="button button-primary" type="button" onClick={() => void exportXlsx()} disabled={exporting || plan.status === "INVALID"}>
-          {exporting ? "Gerando Excel…" : "Baixar Excel"}
+        <button className="button button-primary" type="button" onClick={() => void exportPlan("xlsx")} disabled={exporting || plan.status === "INVALID"}>
+          {exporting ? "Gerando…" : "Baixar Excel"}
+        </button>
+        <button className="button" type="button" onClick={() => void exportPlan("pdf")} disabled={exporting || plan.status === "INVALID"}>
+          Baixar PDF
         </button>
       </div>
       {exportError && <p className="field-error" role="alert">{exportError}</p>}

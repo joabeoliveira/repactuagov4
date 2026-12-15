@@ -511,11 +511,12 @@ export default function Home() {
     });
   }
 
-  async function exportXlsx() {
+  async function exportXlsx(format: "xlsx" | "pdf" = "xlsx") {
+    const formatLabel = format === "pdf" ? "PDF" : "Excel";
     setExportingXlsx(true);
     setExportError("");
     try {
-      const response = await fetch("/api/export/xlsx", {
+      const response = await fetch(`/api/export/${format}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -533,20 +534,20 @@ export default function Home() {
         const payload: unknown = await response.json().catch(() => null);
         const message = payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string"
           ? payload.error
-          : "Não foi possível gerar o Excel.";
+          : `Não foi possível gerar o ${formatLabel}.`;
         throw new Error(message);
       }
       const file = await response.blob();
       const url = URL.createObjectURL(file);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `planilhagov-demo-${input.referenceDate}.xlsx`;
+      link.download = `planilhagov-demo-${input.referenceDate}.${format === "pdf" ? "pdf" : "xlsx"}`;
       document.body.appendChild(link);
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
-      setExportError(error instanceof Error ? error.message : "Não foi possível gerar o Excel.");
+      setExportError(error instanceof Error ? error.message : `Não foi possível gerar o ${formatLabel}.`);
     } finally {
       setExportingXlsx(false);
     }
@@ -954,7 +955,7 @@ export default function Home() {
             <div>
               <p className="eyebrow">PRÓXIMAS ETAPAS</p>
               <h2>Etapas ainda não disponíveis</h2>
-              <p>A planilha pode ser salva por versão na sua conta. A exportação Excel contém valores estáticos de uma fotografia do cenário e não inclui fórmulas editáveis.</p>
+              <p>A planilha pode ser salva por versão na sua conta. A exportação Excel traz os totais com fórmulas (e o valor em cache da fotografia do cenário) e a exportação PDF gera o relatório do mesmo cálculo.</p>
             </div>
             <div className="next-step-chips"><span>Visão analítica</span><span>PDF/A pendente</span></div>
           </section>
@@ -983,9 +984,12 @@ export default function Home() {
 
             <div className="summary-export">
               <button className="button button-primary" type="button" onClick={() => void exportXlsx()} disabled={exportingXlsx || result.status === "INVALID"}>
-                {exportingXlsx ? "Gerando Excel…" : "Baixar Excel"}
+                {exportingXlsx ? "Gerando…" : "Baixar Excel"}
               </button>
-              <small>{7 + input.posts.length + 2 + (repactuationState.projection ? 1 : 0) + (taxTransitionProjection ? 1 : 0)} abas · valores estáticos · sem fórmulas</small>
+              <button className="button" type="button" onClick={() => void exportXlsx("pdf")} disabled={exportingXlsx || result.status === "INVALID"}>
+                Baixar PDF
+              </button>
+              <small>{7 + input.posts.length + 2 + (repactuationState.projection ? 1 : 0) + (taxTransitionProjection ? 1 : 0)} abas · fórmulas com valor em cache</small>
               {exportError && <p className="field-error" role="alert">{exportError}</p>}
             </div>
 

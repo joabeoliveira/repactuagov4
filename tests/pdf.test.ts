@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildReportPdf, formatCell, formatPtBrNumeric, toWinAnsiText } from "../src/server/pdf-report";
 import type { ExportWorkbookModel } from "../src/server/export-model";
+import { POST as exportPlan } from "../src/app/api/export/xlsx/route";
+import { createDemoInput } from "../src/app/demo-input";
 
 const WINANSI_REVERSE: Record<number, string> = {
   0x80: "€", 0x82: "‚", 0x83: "ƒ", 0x84: "„", 0x85: "…", 0x86: "†", 0x87: "‡",
@@ -208,4 +210,34 @@ test("bytes WinAnsi são decodificáveis de volta pelos helpers", () => {
   const decoded = decodeWinAnsi(pdf);
   assert.ok(decoded.includes("Ação çãé"));
   assert.ok(decoded.includes("Aviso — atenção"));
+});
+
+test("rota /api/export/pdf devolve o relatório PDF do mesmo cálculo da planilha", async () => {
+  const previousUrl = process.env.BETTER_AUTH_URL;
+  process.env.BETTER_AUTH_URL = "https://repactuagov.test";
+  try {
+    const base = createDemoInput();
+    const request = new Request("https://repactuagov.test/api/export/pdf", {
+      method: "POST",
+      headers: { origin: "https://repactuagov.test", "content-type": "application/json" },
+      body: JSON.stringify({
+        servicePlan: {
+          referenceDate: "2026-01-01", taxProfile: base.taxProfile, contract: base.contract, parameters: base.parameters,
+          items: [{ id: "sd-1", code: "HT-01", description: "Hora técnica de eletricista", unit: "HORA_TECNICA", monthlyQuantity: "40", directUnitCost: "120.00" }],
+        },
+      }),
+    });
+    const response = await exportPlan(request);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), "application/pdf");
+    assert.match(response.headers.get("content-disposition") ?? "", /\.pdf"$/);
+    const text = Buffer.from(new Uint8Array(await response.arrayBuffer())).toString("latin1");
+    assert.ok(text.startsWith("%PDF-1."));
+    assert.ok(text.trimEnd().endsWith("%%EOF"));
+    assert.match(text, /Itens de Serviço/);
+    assert.match(text, /Página 1 de/);
+  } finally {
+    if (previousUrl === undefined) delete process.env.BETTER_AUTH_URL;
+    else process.env.BETTER_AUTH_URL = previousUrl;
+  }
 });

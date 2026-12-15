@@ -5,6 +5,7 @@ import { buildExportWorkbookModel } from "@/server/export-model";
 import type { ExportWorkbookModel } from "@/server/export-model";
 import { buildServiceExportWorkbookModel } from "@/server/service-export-model";
 import { serializeXlsx } from "@/server/ooxml-xlsx";
+import { buildReportPdf } from "@/server/pdf-report";
 import { hasTrustedOrigin } from "@/server/plan-store";
 
 export const runtime = "nodejs";
@@ -218,7 +219,24 @@ class RequestProblem extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
 
-function xlsxResponse(model: ExportWorkbookModel): Response {
+type ExportFormat = "xlsx" | "pdf";
+
+function exportResponse(model: ExportWorkbookModel, format: ExportFormat): Response {
+  if (format === "pdf") {
+    const pdfBytes = buildReportPdf(model);
+    const pdfBody = new ArrayBuffer(pdfBytes.byteLength);
+    new Uint8Array(pdfBody).set(pdfBytes);
+    return new Response(pdfBody, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename="${model.filename.replace(/\.xlsx$/, ".pdf")}"`,
+        "Content-Length": String(pdfBytes.byteLength),
+        "Cache-Control": "private, no-store, max-age=0",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
   const bytes = serializeXlsx(model);
   const bodyBytes = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(bodyBytes).set(bytes);
@@ -242,6 +260,7 @@ export async function POST(request: Request) {
       throw new RequestProblem("Envie um snapshot de planilha válido.", 400);
     }
     const bodyRecord = body as Record<string, unknown>;
+    const format: ExportFormat = new URL(request.url).pathname.endsWith("/pdf") ? "pdf" : "xlsx";
     if ("servicePlan" in bodyRecord) {
       const planInput = readServicePlan(bodyRecord.servicePlan);
       const planResult = calculateServicePlan(planInput);
@@ -262,11 +281,11 @@ export async function POST(request: Request) {
       } catch (error) {
         throw new RequestProblem(serviceAdjustmentProblem(error instanceof Error ? error.message : ""), 400);
       }
-      return xlsxResponse(buildServiceExportWorkbookModel(planInput, planResult, {
+      return exportResponse(buildServiceExportWorkbookModel(planInput, planResult, {
         ...(readjustment ? { readjustment } : {}),
         ...(reequilibrium ? { reequilibrium } : {}),
         ...(renewal ? { renewal } : {}),
-      }));
+      }), format);
     }
     if (!("snapshot" in body)) {
       throw new RequestProblem("Envie um snapshot de planilha válido.", 400);
@@ -300,7 +319,7 @@ export async function POST(request: Request) {
       ...(repactuation ? { repactuation } : {}),
       ...(taxTransition ? { taxTransition } : {}),
     });
-    return xlsxResponse(model);
+    return exportResponse(model, format);
   } catch (error) {
     if (error instanceof RequestProblem) return Response.json({ error: error.message }, { status: error.status });
     console.error("Falha ao gerar exportação XLSX:", error instanceof Error ? error.name : "erro desconhecido");
