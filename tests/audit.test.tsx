@@ -236,6 +236,37 @@ test("exibe o resumo e os alertas da Revisão Tributária CBS/IBS", () => {
   assert.match(html, /Créditos de insumos foram estimados/);
 });
 
+test("exibe o cronograma oficial CBS/IBS por ano-calendário na Revisão Tributária", () => {
+  const scenario = createDemoInput();
+  const calculation = calculate(scenario);
+  const html = renderToStaticMarkup(
+    <ContractTools
+      area="tax-transition"
+      input={scenario}
+      result={calculation}
+      taxOptions={{}}
+      onTaxOptionsChange={() => {}}
+      renewalOptions={{}}
+      onRenewalOptionsChange={() => {}}
+      repactuationDraft={{ enabled: false, retroactiveMonths: 0, inputIndex: "0", inputIndexByPost: {}, newSalaryBaseByPost: {}, newBenefitsByPost: {} }}
+      onRepactuationChange={() => {}}
+      readjustmentDraft={{ enabled: false, indexName: "IPCA", indexRate: "0", applicationDate: "", applyToLabor: false, retroactiveMonths: 0 }}
+      onReadjustmentChange={() => {}}
+      reequilibriumDraft={{ enabled: false, laborVariation: "0", benefitsVariation: "0", inputsVariation: "0", retroactiveMonths: 0, cause: "FATO_IMPREVISIVEL", justification: "" }}
+      onReequilibriumChange={() => {}}
+      formatCurrency={formatCurrency}
+    />,
+  );
+  assert.match(html, /Cronograma oficial CBS\/IBS por ano-calendário/);
+  assert.match(html, /Base legal/);
+  assert.match(html, /Pendente \(resolução do Senado\)/);
+  assert.match(html, /Referência do ano × 10%/);
+  assert.match(html, /Referência do ano \(100%\)/);
+  assert.match(html, /valores pendentes \(2028 em diante\) dependem de resolução do Senado Federal/);
+  assert.match(html, /não homologa alíquotas nem substitui a resolução/);
+  assert.match(html, /LC 214\/2025, arts\. 343, 346 e 348/);
+});
+
 
 test("audita as simulacoes de repactuacao e Conta-Deposito Vinculada", () => {
   const scenario = createDemoInput();

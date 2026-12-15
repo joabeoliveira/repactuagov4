@@ -12,8 +12,10 @@ import type {
   RenewalProjection,
   TaxTransitionOptions,
   TaxTransitionProjection,
+  TaxTransitionYearRule,
   Warning,
 } from "@/engine/types";
+import { listTaxTransitionSchedule } from "@/engine/tax-calendar";
 import type { AppArea } from "./access-shell";
 
 export type RepactuationDraft = {
@@ -92,6 +94,46 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   return <label className="field"><span>{label}</span>{children}{hint && <small className="field-hint">{hint}</small>}</label>;
 }
 
+function schedulePercent(rate: string): string {
+  return `${(Number(rate) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 3 })}%`;
+}
+
+function scheduleIbsLabel(rule: TaxTransitionYearRule): string {
+  if (rule.ibsRate !== null) {
+    const value = schedulePercent(rule.ibsRate);
+    if (rule.year === 2026) return `${value} (parcela estadual)`;
+    if (rule.year === 2027 || rule.year === 2028) return `${value} (0,05% estadual + 0,05% municipal)`;
+    return value;
+  }
+  const coefficient = rule.ibsReferenceCoefficient === null ? "" : schedulePercent(rule.ibsReferenceCoefficient);
+  return coefficient === "100%" ? "Referência do ano (100%)" : `Referência do ano × ${coefficient}`;
+}
+
+function scheduleIssLabel(rule: TaxTransitionYearRule): string {
+  if (rule.issRemainingFactor === "1") return "Integral";
+  if (rule.issRemainingFactor === "0") return "Extinto";
+  return `${schedulePercent(rule.issRemainingFactor)} da alíquota de 31/12/2028`;
+}
+
+function TaxTransitionScheduleTable() {
+  const schedule = listTaxTransitionSchedule();
+  return <details className="parameter-editor" open>
+    <summary>Cronograma oficial CBS/IBS por ano-calendário</summary>
+    <p className="field-note">LC 214/2025 (texto compilado), ADCT arts. 125–130 e Resolução do Senado nº 61/2026. Os valores pendentes (2028 em diante) dependem de resolução do Senado Federal e não são fixados pelo motor; a tabela é orientativa e não homologa alíquotas nem substitui a resolução.</p>
+    <div className="table-scroll"><table>
+      <thead><tr><th>Ano</th><th>CBS</th><th>IBS / coeficiente</th><th>PIS/COFINS</th><th>ISS</th><th>Base legal</th></tr></thead>
+      <tbody>{schedule.map((rule) => <tr key={rule.year}>
+        <th>{rule.year}</th>
+        <td>{rule.cbsRate === null ? "Pendente (resolução do Senado)" : schedulePercent(rule.cbsRate)}</td>
+        <td>{scheduleIbsLabel(rule)}</td>
+        <td>{rule.pisCofinsExtinto ? "Extintos" : "Integral (compensável)"}</td>
+        <td>{scheduleIssLabel(rule)}</td>
+        <td>{rule.legalBasis}</td>
+      </tr>)}</tbody>
+    </table></div>
+  </details>;
+}
+
 export function ContractTools({ area, input, result, taxOptions, taxProjection, taxError, onTaxOptionsChange, renewalOptions, renewalProjection, renewalError, onRenewalOptionsChange, linkedAccount, repactuationDraft, repactuationProjection, repactuationError, onRepactuationChange, readjustmentDraft, readjustmentProjection, readjustmentError, onReadjustmentChange, reequilibriumDraft, reequilibriumProjection, reequilibriumError, onReequilibriumChange, competenceProjection, competenceError, formatCurrency }: Props) {
   const heading = labels[area];
   return <main className="app-shell contract-tools-page">
@@ -101,6 +143,7 @@ export function ContractTools({ area, input, result, taxOptions, taxProjection, 
     {area === "tax-transition" && <section className="panel contract-tool-panel" aria-labelledby="tax-transition-heading">
       <div className="panel-heading"><div><p className="eyebrow">SIMULACAO OPCIONAL</p><h2 id="tax-transition-heading">Revisão Tributária · Transição CBS/IBS</h2></div><span className="draft-tag">Orientativa · não homologada</span></div>
       <p className="field-note">A variacao calculada não reconhece automaticamente direito a reequilibrio. Confira carga efetiva, elegibilidade e créditos com a documentação do contratado.</p>
+      <TaxTransitionScheduleTable />
       <label className="toggle-field"><input type="checkbox" checked={taxOptions.enabled === true} onChange={(event) => onTaxOptionsChange({ enabled: event.target.checked })} /><span>Incluir simulação CBS/IBS</span></label>
       {taxOptions.enabled && <>
         <p className="field-note">Perfil considerado: <strong>{input.taxProfile.type.replaceAll("_", " ")}</strong>. As opcoes permanecem nesta sessão.</p>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculate, calculateByCompetence, calculateLinkedAccount, calculateReadjustment, calculateReequilibrium, calculateRepactuation, calculateServicePlan, calculateServiceReadjustment, calculateServiceReequilibrium, decimalString, projectRenewal, projectServiceRenewal, simulateTaxTransition, Decimal } from "../src/engine/index.js";
+import { calculate, calculateByCompetence, calculateLinkedAccount, calculateReadjustment, calculateReequilibrium, calculateRepactuation, calculateServicePlan, calculateServiceReadjustment, calculateServiceReequilibrium, decimalString, getTaxTransitionYearRule, listTaxTransitionSchedule, projectRenewal, projectServiceRenewal, simulateTaxTransition, Decimal } from "../src/engine/index.js";
 import type { CalculationInput, LegalParameter, ServicePlanInput, TaxProfile } from "../src/engine/types.js";
 
 const parameter = (code: string, value: string, base?: LegalParameter["base"]): LegalParameter => ({
@@ -552,4 +552,93 @@ test("renovação dos itens Sem DEMO projeta anos com índice anual e sem provis
   const semIndice = projectServiceRenewal(scenario, { extensionMonths: 12 });
   assert.ok(semIndice.warnings.some((warning) => warning.code === "RENEWAL_SERVICE_WITHOUT_INDEX"));
   assert.throws(() => projectServiceRenewal(scenario, { extensionMonths: 200 }), /RENEWAL_EXTENSION_INVALID/);
+});
+
+test("cronograma oficial CBS/IBS fixa 2026 e 2027 e lista oito anos com base legal", () => {
+  const schedule = listTaxTransitionSchedule();
+  assert.equal(schedule.length, 8);
+  assert.deepEqual(schedule.map((rule) => rule.year), [2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033]);
+  assert.ok(schedule.every((rule) => rule.legalBasis.trim().length > 0));
+  assert.ok(schedule.every((rule) => rule.note.trim().length > 0));
+  const [y2026, y2027, y2028] = schedule;
+  assert.equal(y2026!.cbsRate, "0.009");
+  assert.equal(y2026!.ibsRate, "0.001");
+  assert.equal(y2026!.confirmed, true);
+  assert.equal(y2026!.pisCofinsExtinto, false);
+  assert.equal(y2027!.cbsRate, "0.104");
+  assert.equal(y2027!.ibsRate, "0.001");
+  assert.equal(y2027!.confirmed, true);
+  assert.equal(y2027!.pisCofinsExtinto, true);
+  assert.equal(y2028!.cbsRate, null);
+  assert.equal(y2028!.ibsRate, "0.001");
+  assert.equal(y2028!.confirmed, false);
+  assert.deepEqual(schedule.slice(3, 7).map((rule) => rule.ibsReferenceCoefficient), ["0.10", "0.20", "0.30", "0.40"]);
+  assert.deepEqual(schedule.slice(3, 7).map((rule) => rule.issRemainingFactor), ["0.90", "0.80", "0.70", "0.60"]);
+  assert.equal(schedule[7]!.ibsReferenceCoefficient, "1");
+  assert.equal(schedule[7]!.issRemainingFactor, "0");
+});
+
+test("resolve 2026 e 2027 sem referência e alerta que são os únicos anos fixados", () => {
+  const fixed2026 = getTaxTransitionYearRule(2026);
+  assert.equal(fixed2026.resolvable, true);
+  assert.equal(fixed2026.cbsRate, "0.009");
+  assert.equal(fixed2026.ibsRate, "0.001");
+  const fixed2027 = getTaxTransitionYearRule(2027);
+  assert.equal(fixed2027.resolvable, true);
+  assert.equal(fixed2027.cbsRate, "0.104");
+  assert.equal(fixed2027.ibsRate, "0.001");
+  assert.ok(fixed2027.warnings.some((warning) => warning.code === "TAX_TRANSITION_CALENDAR_FIXED_YEAR_ONLY"));
+  assert.ok(fixed2027.warnings.some((warning) => warning.code === "TAX_TRANSITION_CALENDAR_NOT_HOMOLOGATED"));
+  const edited2027 = getTaxTransitionYearRule(2027, { cbsReferenceRate: "0.105" });
+  assert.equal(edited2027.cbsRate, "0.104");
+  const adi2027 = getTaxTransitionYearRule(2027, { cbsReferenceRate: "0.10" });
+  assert.equal(adi2027.cbsRate, "0.099");
+  assert.ok(adi2027.warnings.some((warning) => warning.code === "TAX_TRANSITION_CALENDAR_2027_REFERENCE_OVERRIDE"));
+});
+
+test("resolve 2028 pendente sem referência com resolvable false e com referência aplica -0,1 p.p.", () => {
+  const pending = getTaxTransitionYearRule(2028);
+  assert.equal(pending.resolvable, false);
+  assert.equal(pending.cbsRate, null);
+  assert.equal(pending.ibsRate, "0.001");
+  assert.ok(pending.warnings.some((warning) => warning.code === "TAX_TRANSITION_CALENDAR_REFERENCE_PENDING"));
+  assert.ok(pending.warnings.some((warning) => warning.code === "TAX_TRANSITION_CALENDAR_PENDING_SINCE_2028"));
+  const resolved = getTaxTransitionYearRule(2028, { cbsReferenceRate: "0.11" });
+  assert.equal(resolved.resolvable, true);
+  assert.equal(resolved.cbsRate, "0.109");
+  assert.equal(resolved.ibsRate, "0.001");
+});
+
+test("aplica coeficiente do IBS em 2029..2032 e 100% em 2033 com referências informadas", () => {
+  const y2029 = getTaxTransitionYearRule(2029, { cbsReferenceRate: "0.12", ibsReferenceRate: "0.187" });
+  assert.equal(y2029.resolvable, true);
+  assert.equal(y2029.cbsRate, "0.12");
+  assert.equal(new Decimal(y2029.ibsRate!).toString(), new Decimal("0.187").times("0.10").toString());
+  assert.equal(y2029.ibsReferenceCoefficient, "0.10");
+  assert.equal(y2029.issRemainingFactor, "0.90");
+  const y2032 = getTaxTransitionYearRule(2032, { cbsReferenceRate: "0.12", ibsReferenceRate: "0.20" });
+  assert.equal(new Decimal(y2032.ibsRate!).toString(), new Decimal("0.20").times("0.40").toString());
+  const y2033 = getTaxTransitionYearRule(2033, { cbsReferenceRate: "0.15", ibsReferenceRate: "0.187" });
+  assert.equal(y2033.resolvable, true);
+  assert.equal(y2033.ibsRate, "0.187");
+  assert.equal(y2033.cbsRate, "0.15");
+  assert.equal(y2033.issRemainingFactor, "0");
+});
+
+test("ano pendente sem referência não lança e year fora da faixa ou referência inválida lançam", () => {
+  const pending = getTaxTransitionYearRule(2030);
+  assert.equal(pending.resolvable, false);
+  assert.equal(pending.cbsRate, null);
+  assert.equal(pending.ibsRate, null);
+  assert.equal(pending.cbsPending, true);
+  assert.equal(pending.ibsPending, true);
+  assert.ok(pending.warnings.some((warning) => warning.code === "TAX_TRANSITION_CALENDAR_PENDING_SINCE_2028"));
+  const onlyCbs = getTaxTransitionYearRule(2031, { cbsReferenceRate: "0.12" });
+  assert.equal(onlyCbs.resolvable, false);
+  assert.equal(onlyCbs.cbsRate, "0.12");
+  assert.equal(onlyCbs.ibsRate, null);
+  assert.throws(() => getTaxTransitionYearRule(2025), /TAX_CALENDAR_YEAR_OUT_OF_RANGE/);
+  assert.throws(() => getTaxTransitionYearRule(2034), /TAX_CALENDAR_YEAR_OUT_OF_RANGE/);
+  assert.throws(() => getTaxTransitionYearRule(2029, { ibsReferenceRate: "1.5" }), /TAX_CALENDAR_IBS_REFERENCE_INVALID/);
+  assert.throws(() => getTaxTransitionYearRule(2029, { cbsReferenceRate: "-0.1" }), /TAX_CALENDAR_CBS_REFERENCE_INVALID/);
 });
