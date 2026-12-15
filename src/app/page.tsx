@@ -29,6 +29,7 @@ import { CurrencyInput, formatCurrency } from "./currency-input";
 import { AccessShell } from "./access-shell";
 import type { AppArea } from "./access-shell";
 import { ContractTools } from "./contract-tools";
+import { ServicePlanPlanner } from "./service-plan-planner";
 import type { ReadjustmentDraft, ReequilibriumDraft, RepactuationDraft } from "./contract-tools";
 import { PlanManager } from "./plan-manager";
 import type { PlanSnapshot } from "./plan-snapshot";
@@ -556,7 +557,9 @@ export default function Home() {
 
   return (
     <AccessShell activeArea={activeArea} onNavigate={setActiveArea}>
-      {activeArea !== "pcfp" ? (
+      {activeArea === "service-plan" ? (
+        <ServicePlanPlanner />
+      ) : activeArea !== "pcfp" ? (
         <ContractTools
           area={activeArea}
           input={input}
@@ -689,9 +692,9 @@ export default function Home() {
                     <input type="radio" name="regime" value="DEMO" checked readOnly />
                     <span><strong>Com DEMO</strong><small>Motor implementado para este cenário.</small></span>
                   </label>
-                  <label className="choice-card disabled-choice">
-                    <input type="radio" name="regime" disabled />
-                    <span><strong>Sem DEMO</strong><small>Regime ainda não implementado.</small></span>
+                  <label className="choice-card">
+                    <input type="radio" name="regime" value="SEM_DEMO" checked={false} onChange={() => setActiveArea("service-plan")} />
+                    <span><strong>Sem DEMO</strong><small>Itens de serviço com BDI — abre a planilha Sem DEMO.</small></span>
                   </label>
                 </div>
                 <div className="form-grid tax-fields">

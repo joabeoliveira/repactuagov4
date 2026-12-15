@@ -15,7 +15,7 @@ test("disponibiliza estruturas DEMO sem inventar salário, preço ou fonte", () 
   }
 });
 
-test("mantém manutenção predial indisponível enquanto o regime Sem DEMO não existir", () => {
+test("mantém o modelo de manutenção predial fora do carregamento automático (regime Sem DEMO tem planilha própria por itens)", () => {
   const maintenance = PCFP_TEMPLATES.find((template) => template.id === "manutencao-predial");
   assert.equal(maintenance?.status, "EM_DESENVOLVIMENTO");
   assert.throws(() => buildTemplateInput("manutencao-predial"), /ainda não está disponível/);

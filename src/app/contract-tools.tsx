@@ -45,7 +45,7 @@ export type ReequilibriumDraft = {
 };
 
 type Props = {
-  area: Exclude<AppArea, "pcfp">;
+  area: Exclude<AppArea, "pcfp" | "service-plan">;
   input: CalculationInput;
   result: CalculationResult;
   taxOptions: TaxTransitionOptions;
@@ -74,7 +74,7 @@ type Props = {
   formatCurrency: (value: string) => string;
 };
 
-const labels: Record<Exclude<AppArea, "pcfp">, { title: string; description: string }> = {
+const labels: Record<Exclude<AppArea, "pcfp" | "service-plan">, { title: string; description: string }> = {
   "tax-transition": { title: "Revisão Tributária CBS/IBS", description: "Compare o cenário atual com premissas editáveis de transição, sem alterar o cálculo base." },
   repactuation: { title: "Simulação de Repactuação", description: "Atualize salários, benefícios e insumos por índices informados e examine diferenças mensais e retroativas." },
   readjustment: { title: "Reajuste em sentido estrito", description: "Aplique índice de preços após o interregno de 12 meses contado da data-base (art. 25, § 7º, da Lei nº 14.133/2021)." },

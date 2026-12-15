@@ -114,7 +114,7 @@ export const PCFP_TEMPLATES: PcfpTemplate[] = [
   {
     id: "manutencao-predial",
     title: "Manutenção predial sob demanda",
-    description: "Modelo sem dedicação exclusiva depende da implementação do regime Sem DEMO.",
+    description: "Regime sem dedicação exclusiva: usar a planilha Sem DEMO (itens de serviço). Carga automática de modelo ainda não integrada.",
     regime: "SEM_DEMO",
     roles: [],
     kit: [],

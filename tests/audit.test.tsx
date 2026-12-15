@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { AuditPanel } from "../src/app/audit-panel";
 import { AccessShell } from "../src/app/access-shell";
 import { ContractTools } from "../src/app/contract-tools";
+import { ServicePlanPlanner } from "../src/app/service-plan-planner";
 import { createDemoInput } from "../src/app/demo-input";
 import { rubricRateNotes } from "../src/app/module-rates";
 import { calculate, calculateLinkedAccount, calculateReadjustment, calculateReequilibrium, calculateRepactuation, projectRenewal, simulateTaxTransition } from "../src/engine/index";
@@ -290,4 +291,14 @@ test("exibe simulacao de reajuste e de reequilibrio com memoria e alertas", () =
   assert.match(reequilibriumHtml, /Reequilíbrio econômico-financeiro/);
   assert.match(reequilibriumHtml, /Variação da mão de obra/);
   assert.match(reequilibriumHtml, /exige demonstração do fato imprevisível/);
+});
+
+test("planilha Sem DEMO lista itens de serviço e aplica o BDI do Módulo 6", () => {
+  const html = renderToStaticMarkup(<ServicePlanPlanner />);
+  assert.match(html, /Planilha por itens de serviço/);
+  assert.match(html, /Composição do custo direto/);
+  assert.match(html, /R\$\s?4\.800,00/);
+  assert.match(html, /Detalhar BDI \(Módulo 6\)/);
+  assert.match(html, /Subtotal dos custos diretos/);
+  assert.match(html, /Valor mensal estimado/);
 });
