@@ -86,6 +86,6 @@ test("Cenário 9 — modelo pré-configurado carrega estrutura DEMO com cálculo
   assert.ok(built.posts.every((post) => (post.inputs ?? []).length === template.kit.length));
 });
 
-test.todo("Cenário 1 — reprodução dos Cadernos Técnicos SEGES (limpeza 44h e vigilância 12x36): aguarda parâmetros oficiais homologados");
-test.todo("Cenário 5 — transição plurianual CBS/IBS: mecanismo mensal por competência implementado (calculateByCompetence); falta a tabela oficial de alíquotas por ano-calendário");
+test.todo("Cenário 1 — fixtures demonstrativos criados (fixtures/06-limpeza-44h-demonstrativo.json e 07-vigilancia-12x36-demonstrativo.json) e validados no motor (tests/cenario1-fixtures.test.ts); falta a reprodução com parâmetros oficiais homologados dos Cadernos Técnicos (série 2019, por UF)");
+test.todo("Cenário 5 — cronograma oficial CBS/IBS 2026–2033 no motor (src/engine/tax-calendar.ts: 2026/2027 fixados na LC 214/2025 e Res. Senado 61/2026; 2028+ parametrizados pela referência do Senado) e mecanismo por competência (calculateByCompetence); falta ligar o cronograma ao preço mensal do contrato plurianual");
 test.todo("Cenário 6 — fórmulas dinâmicas gravadas no XLSX (célula com <f> e valor em cache, fullCalcOnLoad); falta validar o recálculo efetivo no Excel/LibreOffice (o LibreOffice headless deste servidor não abre nem CSV trivial)");

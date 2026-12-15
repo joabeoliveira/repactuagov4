@@ -15,7 +15,7 @@ import type {
   TaxTransitionYearRule,
   Warning,
 } from "@/engine/types";
-import { listTaxTransitionSchedule } from "@/engine/tax-calendar";
+import { listTaxTransitionSchedule } from "../../dist/src/engine/index.js";
 import type { AppArea } from "./access-shell";
 
 export type RepactuationDraft = {
