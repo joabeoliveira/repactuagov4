@@ -347,6 +347,64 @@ export interface TaxTransitionProjection {
 }
 
 /**
+ * Linha do cronograma oficial de transição CBS/IBS (LC nº 214/2025, texto
+ * compilado com a LC nº 227/2026; EC nº 132/2023 — ADCT arts. 125–130; e
+ * Resolução do Senado nº 61/2026). Consulta das fontes: 15/12/2026.
+ *
+ * Nenhum percentual de 2028 em diante é embutido como constante: campos `null`
+ * dependem de resolução do Senado ainda não publicada (ou de referência
+ * informada pelo usuário na resolução do ano).
+ */
+export interface TaxTransitionYearRule {
+  /** Ano-calendário (2026 a 2033). */
+  year: number;
+  /** Alíquota da CBS como fração (0.009 = 0,9%) ou `null` enquanto pendente. */
+  cbsRate: DecimalString | null;
+  /** Alíquota total do IBS como fração (estadual + municipal) ou `null` enquanto pendente. */
+  ibsRate: DecimalString | null;
+  /** Fração da alíquota de referência do IBS aplicável no ano (2029–2033); `null` quando o IBS é literal (2026–2028). */
+  ibsReferenceCoefficient: DecimalString | null;
+  /** Fração da alíquota de ISS vigente em 31/12/2028 ainda devida no ano (1 = integral; 0 = extinto). */
+  issRemainingFactor: DecimalString;
+  /** `true` quando PIS/COFINS estão extintos (ADCT art. 126, II — a partir de 2027). */
+  pisCofinsExtinto: boolean;
+  /** `true` somente quando todas as alíquotas do ano estão fixadas em ato normativo publicado (2026 e 2027). */
+  confirmed: boolean;
+  /** Base legal curta e rastreável. */
+  legalBasis: string;
+  /** Observação de transição do ano (compensação, redutor, extinção etc.). */
+  note: string;
+}
+
+/** Referências de alíquota informadas para resolver anos pendentes do cronograma. */
+export interface TaxTransitionYearOptions {
+  /** Alíquota de referência da CBS do ano, como fração (ex.: 0.105 = 10,5%). Em 2027 substitui a da Res. Senado 61/2026. */
+  cbsReferenceRate?: DecimalString | number;
+  /** Alíquota de referência (total) do IBS do ano, como fração (ex.: 0.187 = 18,7% — estimativa CGIBS, não vinculante). */
+  ibsReferenceRate?: DecimalString | number;
+}
+
+/**
+ * Regra do ano resolvida. Quando o ano depende de resolução do Senado ainda
+ * não publicada e a referência não foi informada, o retorno traz
+ * `resolvable: false` (não lança erro) e a alíquota correspondente fica `null`.
+ */
+export interface TaxTransitionYearResolution extends TaxTransitionYearRule {
+  /** `false` quando ao menos uma alíquota do ano segue pendente sem referência informada. */
+  resolvable: boolean;
+  /** Referência de CBS efetivamente aplicada (fração) ou `null`. */
+  cbsReferenceRate: DecimalString | null;
+  /** Referência de IBS efetivamente aplicada (fração) ou `null`. */
+  ibsReferenceRate: DecimalString | null;
+  /** `true` quando a CBS do ano depende de referência (pendente na tabela). */
+  cbsPending: boolean;
+  /** `true` quando o IBS do ano depende de referência (2029 em diante). */
+  ibsPending: boolean;
+  /** Alertas sobre pendências, anos fixos e limites da tabela (não homologa nem substitui resolução do Senado). */
+  warnings: Warning[];
+}
+
+/**
  * Reajuste em sentido estrito (art. 25, § 7º, da Lei nº 14.133/2021): índice
  * aplicado após o interregno mínimo de 12 meses contado da data-base.
  */
