@@ -1,5 +1,6 @@
 import { deflateRawSync } from "node:zlib";
-import type { ExportCell, ExportSheetModel, ExportWorkbookModel } from "./export-model.js";
+import type { ExportCell, ExportSheetModel, ExportWorkbookModel } from "./export-model";
+import { isFormulaCell } from "./export-model";
 
 const BRAND_TEXT = "0D1526";
 const BRAND_BLUE = "2459E8";
@@ -75,7 +76,21 @@ function numberStyle(sheet: ExportSheetModel, columnIndex: number, row: ExportCe
   return 2;
 }
 
+function formulaCacheXml(cell: { formula: string; value: string | number }): { formula: string; value: string } {
+  const formula = cell.formula.trim().replace(/^=/, "");
+  if (!formula) throw new Error("Célula XLSX com fórmula vazia.");
+  const value = typeof cell.value === "number" ? String(cell.value) : cell.value.trim();
+  if (!/^-?(?:\d+\.?\d*|\.\d+)$/.test(value) || !Number.isFinite(Number(value))) {
+    throw new Error(`Célula XLSX com valor em cache de fórmula inválido: ${String(cell.value)}`);
+  }
+  return { formula, value };
+}
+
 function cellXml(address: string, value: ExportCell, style: number, asNumber = false): string {
+  if (isFormulaCell(value)) {
+    const cached = formulaCacheXml(value);
+    return `<c r="${address}" s="${style}"><f>${xmlEscape(cached.formula)}</f><v>${cached.value}</v></c>`;
+  }
   if (value === null || value === undefined || value === "") return `<c r="${address}" s="${style}"/>`;
   if (typeof value === "number") {
     return Number.isFinite(value) ? `<c r="${address}" s="${style}" t="n"><v>${value}</v></c>` : `<c r="${address}" s="${style}"/>`;
@@ -101,7 +116,7 @@ function worksheetXml(sheet: ExportSheetModel, sheetIndex: number): string {
       if (sheet.name === "Resumo Geral" && rowIndex === 1) style = 5;
       else if (sheet.name === "Resumo Geral" && rowIndex === 2) style = 6;
       else if (isModuleTotal) style = columnIndex === 7 ? 8 : 7;
-      const asNumber = numericCell(sheet, rowIndex - 1, columnIndex, value);
+      const asNumber = isFormulaCell(value) || numericCell(sheet, rowIndex - 1, columnIndex, value);
       if (asNumber && rowIndex !== 0 && !(sheet.name === "Resumo Geral" && rowIndex <= 2) && !isModuleTotal) style = numberStyle(sheet, columnIndex, row);
       return cellXml(`${columnName(columnIndex)}${excelRow}`, value, style, asNumber);
     }).join("");
@@ -124,7 +139,7 @@ function workbookXml(model: ExportWorkbookModel): string {
     ? `<definedName name="_xlnm.Print_Titles" localSheetId="${index}">'${xmlEscape(sheet.name)}'!$1:$1,'${xmlEscape(sheet.name)}'!$A:$E</definedName>`
     : "").join("");
   const definedNames = printTitles ? `<definedNames>${printTitles}</definedNames>` : "";
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><fileVersion appName="xl"/><workbookPr defaultThemeVersion="124226"/><bookViews><workbookView xWindow="0" yWindow="0" windowWidth="24000" windowHeight="12000"/></bookViews><sheets>${sheets}</sheets>${definedNames}<calcPr calcId="191029"/></workbook>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><fileVersion appName="xl"/><workbookPr defaultThemeVersion="124226"/><bookViews><workbookView xWindow="0" yWindow="0" windowWidth="24000" windowHeight="12000"/></bookViews><sheets>${sheets}</sheets>${definedNames}<calcPr calcId="0" fullCalcOnLoad="1"/></workbook>`;
 }
 
 function workbookRelationships(sheetCount: number): string {
@@ -216,7 +231,10 @@ function textFile(name: string, content: string): ZipEntry {
 }
 
 /**
- * Serialize a static, non-homologated workbook snapshot without formulas.
+ * Serialize a non-homologated workbook snapshot. Totals and derived rows can
+ * carry dynamic formulas (`{ formula, value }`) with the engine value cached
+ * in `<v>` and `fullCalcOnLoad` in workbook.xml so Excel/LibreOffice can
+ * recalculate them; static cells keep the same typing rules as before.
  * Monetary/percentage values are typed as numbers only when Excel's 15-digit
  * precision limit can preserve them; longer decimal strings remain text.
  */
@@ -227,7 +245,9 @@ export function serializeXlsx(model: ExportWorkbookModel): Uint8Array {
     throw new Error("O arquivo contém nome de aba inválido ou duplicado.");
   }
   if (model.sheets.some((sheet) => sheet.columns.length > 16_384 || sheet.rows.length + 1 > 1_048_576 ||
-    [sheet.name, ...sheet.columns, ...sheet.rows.flat()].some((value) => typeof value === "string" && value.length > 32_767))) {
+    [sheet.name, ...sheet.columns, ...sheet.rows.flat()].some((value) => typeof value === "string"
+      ? value.length > 32_767
+      : isFormulaCell(value) && (value.formula.length > 32_767 || String(value.value).length > 32_767)))) {
     throw new Error("O arquivo excede os limites de texto, linhas ou colunas do formato XLSX.");
   }
 

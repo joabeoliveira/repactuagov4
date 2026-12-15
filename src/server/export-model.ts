@@ -1,7 +1,110 @@
-import { Decimal } from "../../dist/src/engine/decimal.js";
+import { Decimal, decimalString } from "../../dist/src/engine/decimal.js";
 import type { CalculationInput, CalculationResult, InputItem, LinkedAccountResult, RepactuationResult, RenewalProjection, TaxProfile, TaxTransitionProjection } from "@/engine/types";
 
-export type ExportCell = string | number | boolean | null;
+/**
+ * Célula com fórmula A1 e valor em cache (o snapshot exato produzido pelo
+ * motor). O Excel/LibreOffice recalcula a fórmula ao abrir, mas mantém o
+ * valor em cache até o primeiro recálculo.
+ */
+export type ExportFormulaCell = { formula: string; value: string | number };
+
+export type ExportCell = string | number | boolean | null | ExportFormulaCell;
+
+const NUMERIC_TEXT = /^-?(?:\d+\.?\d*|\.\d+)$/;
+
+export function isFormulaCell(value: ExportCell | undefined): value is ExportFormulaCell {
+  return typeof value === "object" && value !== null && "formula" in value;
+}
+
+/**
+ * Usa sumFormula quando o bloco numérico confere com o valor do motor; caso
+ * contrário preserva o valor estático, mantendo a paridade do arquivo.
+ */
+export function sumFormulaOrValue(column: string, firstRow: number, values: ExportCell[], expected: string | number): ExportCell {
+  try {
+    return sumFormula(column, firstRow, values, expected);
+  } catch {
+    return typeof expected === "number" ? String(expected) : expected;
+  }
+}
+
+function numericCacheText(value: string | number): string {
+  const text = typeof value === "number" ? String(value) : value.trim();
+  if (!NUMERIC_TEXT.test(text) || !Number.isFinite(Number(text))) {
+    throw new Error(`Valor em cache de fórmula inválido: ${String(value)}`);
+  }
+  return text;
+}
+
+/** Nome de coluna A1 a partir do índice base 0 (0 = A, 1 = B, ...). */
+export function columnLetter(columnIndex: number): string {
+  let n = columnIndex + 1;
+  let name = "";
+  while (n > 0) {
+    const remainder = (n - 1) % 26;
+    name = String.fromCharCode(65 + remainder) + name;
+    n = Math.floor((n - 1) / 26);
+  }
+  return name;
+}
+
+/** Referência A1 (ex.: 0, 1 -> "B1") a partir de índices base 0 de linha e coluna. */
+export function cellReference(rowIndex: number, columnIndex: number): string {
+  return `${columnLetter(columnIndex)}${rowIndex + 1}`;
+}
+
+/** Monta uma célula de fórmula validando a sintaxe do valor em cache numérico. */
+export function formulaCell(formula: string, value: string | number): ExportFormulaCell {
+  const normalized = formula.trim().replace(/^=/, "");
+  if (!normalized) throw new Error("Fórmula XLSX vazia.");
+  return { formula: normalized, value: numericCacheText(value) };
+}
+
+/**
+ * Emite uma fórmula derivada somente quando o cálculo reproduz exatamente o
+ * valor do motor (arredondamento monetário de 2 casas, ROUND_HALF_UP). Se não
+ * reproduzir, preserva o valor estático para não quebrar a paridade do XLSX.
+ */
+export function derivedFormula(formula: string, computed: Decimal | string | number, expected: string | number): ExportCell {
+  const expectedText = numericCacheText(expected);
+  const computedText = decimalString(computed);
+  return computedText === decimalString(expectedText) ? formulaCell(formula, expectedText) : expectedText;
+}
+
+/**
+ * Gera SUM(COLUNA<primeira>:COLUNA<última>) cobrindo apenas o bloco de
+ * números informado. Células vazias/None são ignoradas pelo SUM e pelo valor
+ * em cache; células textuais são rejeitadas para não contaminar o total. O
+ * total em cache precisa conferir com o valor produzido pelo motor.
+ */
+export function sumFormula(column: string, firstRow: number, values: ExportCell[], expected: string | number): ExportFormulaCell {
+  if (!/^[A-Z]+$/.test(column)) throw new Error(`Coluna de fórmula inválida: ${column}`);
+  if (!Number.isInteger(firstRow) || firstRow < 1) throw new Error("Linha inicial de fórmula inválida.");
+  if (!values.length) throw new Error("Intervalo de soma vazio.");
+  let total = new Decimal(0);
+  let numericCount = 0;
+  for (const value of values) {
+    if (value === null || value === undefined || value === "") continue;
+    const numeric = isFormulaCell(value) ? value.value : value;
+    if (typeof numeric === "string") {
+      if (!NUMERIC_TEXT.test(numeric.trim())) throw new Error(`SUM não pode somar célula textual: ${numeric}`);
+      total = total.plus(numeric.trim());
+      numericCount++;
+    } else if (typeof numeric === "number" && Number.isFinite(numeric)) {
+      total = total.plus(numeric);
+      numericCount++;
+    } else if (typeof numeric !== "boolean") {
+      throw new Error("SUM recebeu célula inválida.");
+    }
+  }
+  if (!numericCount) throw new Error("Intervalo de soma sem valores numéricos.");
+  const expectedText = numericCacheText(expected);
+  if (decimalString(total) !== decimalString(expectedText)) {
+    throw new Error(`Soma ${column}${firstRow} não confere com o valor do motor: ${decimalString(total)} != ${expectedText}`);
+  }
+  const lastRow = firstRow + values.length - 1;
+  return formulaCell(`SUM(${column}${firstRow}:${column}${lastRow})`, expectedText);
+}
 
 export type ExportSheetModel = {
   name: string;
@@ -100,7 +203,8 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
       ["Versão do motor", result.engineVersion],
       ["Identificador do snapshot de parâmetros", result.parameterSnapshotId],
       ["Valor mensal total (R$)", monthly],
-      [`Valor global estimado · ${input.contract.durationMonths} meses (R$)`, global],
+      // B15 = B14 (valor mensal, aba linha 14) × B9 (prazo em meses, linha 9)
+      [`Valor global estimado · ${input.contract.durationMonths} meses (R$)`, derivedFormula("B14*B9", new Decimal(monthly).times(input.contract.durationMonths), global)],
       ["", ""],
       ["CONSOLIDAÇÃO POR MÓDULO", ""],
       ...((contract?.modules ?? []).map((module) => [`${module.code} · ${module.label}`, module.total])),
@@ -111,7 +215,17 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
     name: "Postos",
     columns: ["Código", "Função", "Quantidade", "Fator de cobertura", "Custo unitário do resultado (R$)", "Custo por posto (R$)", "Custo contratual (R$)"],
     columnWidths: [18, 38, 14, 20, 28, 24, 24],
-    rows: (contract?.posts ?? []).map((post) => [post.code, post.role, post.quantity, post.coverageFactor, post.employeeCost, post.costPerPost, post.contractCost]),
+    rows: (contract?.posts ?? []).map((post, index) => {
+      const row = index + 2;
+      const quantity = new Decimal(post.quantity);
+      const costPerPost = quantity.isZero()
+        ? derivedFormula(`ROUND(E${row}*D${row},2)`, new Decimal(post.employeeCost).times(post.coverageFactor), post.costPerPost)
+        : derivedFormula(`ROUND(G${row}/C${row},2)`, new Decimal(post.contractCost).div(post.quantity), post.costPerPost);
+      const contractCost = quantity.isZero()
+        ? post.contractCost
+        : derivedFormula(`ROUND(F${row}*C${row},2)`, new Decimal(post.costPerPost).times(post.quantity), post.contractCost);
+      return [post.code, post.role, post.quantity, post.coverageFactor, post.employeeCost, costPerPost, contractCost];
+    }),
   };
 
   const memory: ExportSheetModel = {
@@ -134,27 +248,48 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
     ]))),
   };
 
-  const postSheets: ExportSheetModel[] = (contract?.posts ?? []).map((post, index) => ({
-    name: `Posto ${index + 1}`,
-    columns: ["Tipo de linha", "Código do módulo", "Módulo", "Código da rubrica", "Rubrica", "Base", "Taxa", "Valor (R$)", "Fórmula descritiva", "Referências informadas", "IDs de parâmetros"],
-    columnWidths: [22, 18, 34, 24, 42, 24, 16, 20, 72, 46, 34],
-    rows: post.modules.flatMap((module) => [
-      ...module.rubrics.map((rubric) => [
-        "Rubrica",
-        module.code,
-        module.label,
-        rubric.code,
-        rubric.label,
-        rubric.base,
-        rubric.rate ?? "",
-        rubric.value,
-        rubric.formula,
-        rubric.legalReferences.join("; "),
-        rubric.parameterIds.join("; "),
-      ]),
-      ["Total do módulo", module.code, module.label, "", "Subtotal do módulo", "", "", module.total, "", "", ""],
-    ]),
-  }));
+  const postSheets: ExportSheetModel[] = (contract?.posts ?? []).map((post, index) => {
+    const rows: ExportCell[][] = [];
+    for (const module of post.modules) {
+      const blockStart = rows.length;
+      for (const rubric of module.rubrics) {
+        rows.push([
+          "Rubrica",
+          module.code,
+          module.label,
+          rubric.code,
+          rubric.label,
+          rubric.base,
+          rubric.rate ?? "",
+          rubric.value,
+          rubric.formula,
+          rubric.legalReferences.join("; "),
+          rubric.parameterIds.join("; "),
+        ]);
+      }
+      // M2.3 tem linhas informativas (bruto/desconto de VT) fora do total; o
+      // M6 tem total igual ao preço final (última rubrica), não à soma das linhas.
+      const selected = module.rubrics
+        .map((rubric, rubricIndex) => ({ rubric, rubricIndex }))
+        .filter(({ rubric }) => module.code === "M2.3"
+          ? rubric.code !== "M23_VT_GROSS" && rubric.code !== "M23_VT_DISCOUNT"
+          : module.code === "M6"
+            ? rubric.code === "M6_FINAL_PRICE"
+            : true);
+      const firstIndex = selected.at(0)?.rubricIndex ?? -1;
+      const lastIndex = selected.at(-1)?.rubricIndex ?? -1;
+      const contiguous = selected.length > 0 && lastIndex - firstIndex + 1 === selected.length;
+      const values = contiguous ? rows.slice(blockStart + firstIndex, blockStart + lastIndex + 1).map((row) => row[7] ?? "") : [];
+      const total: ExportCell = contiguous ? sumFormulaOrValue("H", blockStart + firstIndex + 2, values, module.total) : module.total;
+      rows.push(["Total do módulo", module.code, module.label, "", "Subtotal do módulo", "", "", total, "", "", ""]);
+    }
+    return {
+      name: `Posto ${index + 1}`,
+      columns: ["Tipo de linha", "Código do módulo", "Módulo", "Código da rubrica", "Rubrica", "Base", "Taxa", "Valor (R$)", "Fórmula descritiva", "Referências informadas", "IDs de parâmetros"],
+      columnWidths: [22, 18, 34, 24, 42, 24, 16, 20, 72, 46, 34],
+      rows,
+    };
+  });
 
   const benefits: ExportSheetModel = {
     name: "Aux. VT e VA",
@@ -217,6 +352,19 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
   const adjustmentSheets: ExportSheetModel[] = [];
   if (adjustments.renewal) {
     const renewal = adjustments.renewal;
+    const baseMonthly = new Decimal(renewal.baseMonthlyTotal);
+    const renewedMonthly = new Decimal(renewal.renewedMonthlyTotal);
+    const rubricRows: ExportCell[][] = renewal.rubrics.map((rubric, index) => {
+      const row = index + 12; // cabeçalho na linha 11; rubricas a partir da linha 12
+      return [
+        rubric.module,
+        rubric.label,
+        rubric.baseValue,
+        rubric.renewedValue,
+        derivedFormula(`D${row}-C${row}`, new Decimal(rubric.renewedValue).minus(rubric.baseValue), rubric.difference),
+        derivedFormula(`C${row}-D${row}`, new Decimal(rubric.baseValue).minus(rubric.renewedValue), rubric.economy),
+      ];
+    });
     adjustmentSheets.push({
       name: `Renovação Ano ${renewal.year}`,
       columns: ["Campo", "Valor", "Base (R$)", "Renovado (R$)", "Diferença (R$)", "Economia (R$)"],
@@ -225,14 +373,14 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
         ["Ano projetado", renewal.year],
         ["Total mensal base (R$)", renewal.baseMonthlyTotal],
         ["Total mensal renovado (R$)", renewal.renewedMonthlyTotal],
-        ["Diferença mensal (R$)", renewal.monthlyDifference],
-        ["Economia mensal (R$)", renewal.monthlyEconomy],
-        ["Total anual base (R$)", renewal.baseAnnualTotal],
-        ["Total anual renovado (R$)", renewal.renewedAnnualTotal],
-        ["Economia anual (R$)", renewal.annualEconomy],
+        ["Diferença mensal (R$)", derivedFormula("B4-B3", renewedMonthly.minus(baseMonthly), renewal.monthlyDifference)],
+        ["Economia mensal (R$)", derivedFormula("B3-B4", baseMonthly.minus(renewedMonthly), renewal.monthlyEconomy)],
+        ["Total anual base (R$)", derivedFormula("B3*12", baseMonthly.times(12), renewal.baseAnnualTotal)],
+        ["Total anual renovado (R$)", derivedFormula("B4*12", renewedMonthly.times(12), renewal.renewedAnnualTotal)],
+        ["Economia anual (R$)", derivedFormula("B7-B8", new Decimal(renewal.baseAnnualTotal).minus(renewal.renewedAnnualTotal), renewal.annualEconomy)],
         ["", ""],
         ["Módulo", "Rubrica", "Base (R$)", "Renovado (R$)", "Diferença (R$)", "Economia (R$)"],
-        ...renewal.rubrics.map((rubric) => [rubric.module, rubric.label, rubric.baseValue, rubric.renewedValue, rubric.difference, rubric.economy]),
+        ...rubricRows,
       ],
     });
   }
@@ -242,24 +390,81 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
       name: "Conta Vinculada",
       columns: ["Posto", "Código", "Empregados", "Remuneração M1 (R$)", "13º (R$)", "Férias + 1/3 (R$)", "Multa FGTS (R$)", "Taxa efetiva M2.2", "Incidência M2.2 (R$)", "Retenção mensal/empregado (R$)", "Retenção mensal contrato (R$)", "Retenção anual contrato (R$)"],
       columnWidths: [16, 18, 15, 22, 16, 22, 18, 20, 24, 30, 28, 28],
-      rows: linked.posts.map((post) => [post.postId, post.code, post.employees, post.remuneration, post.thirteenthSalary, post.vacationPlusThird, post.fgtsTerminationFine, post.module22EffectiveRate, post.module22Incidence, post.monthlyRetentionPerEmployee, post.monthlyRetentionContract, post.annualRetentionContract]),
+      rows: linked.posts.map((post, index) => {
+        const row = index + 2;
+        const incidence = derivedFormula(`ROUND((E${row}+F${row})*H${row},2)`, new Decimal(post.thirteenthSalary).plus(post.vacationPlusThird).times(post.module22EffectiveRate), post.module22Incidence);
+        const perEmployee = derivedFormula(`E${row}+F${row}+G${row}+I${row}`, new Decimal(post.thirteenthSalary).plus(post.vacationPlusThird).plus(post.fgtsTerminationFine).plus(post.module22Incidence), post.monthlyRetentionPerEmployee);
+        const contractRetention = derivedFormula(`ROUND(J${row}*C${row},2)`, new Decimal(post.monthlyRetentionPerEmployee).times(post.employees), post.monthlyRetentionContract);
+        const annualRetention = derivedFormula(`ROUND(K${row}*12,2)`, new Decimal(post.monthlyRetentionContract).times(12), post.annualRetentionContract);
+        return [post.postId, post.code, post.employees, post.remuneration, post.thirteenthSalary, post.vacationPlusThird, post.fgtsTerminationFine, post.module22EffectiveRate, incidence, perEmployee, contractRetention, annualRetention];
+      }),
     });
   }
   if (adjustments.repactuation) {
     const repactuation = adjustments.repactuation;
+    const months = repactuation.retroactiveMonths;
+    const postRows: ExportCell[][] = repactuation.posts.map((post, index) => {
+      const row = index + 3; // linha 2 = meses retroativos; postos a partir da linha 3
+      const difference = new Decimal(post.revisedMonthly).minus(post.currentMonthly);
+      return [
+        post.postId,
+        post.code,
+        post.currentMonthly,
+        post.revisedMonthly,
+        derivedFormula(`D${row}-C${row}`, difference, post.monthlyDifference),
+        derivedFormula(`ROUND(E${row}*$F$2,2)`, difference.times(months), post.retroactiveDifference),
+      ];
+    });
+    const totalRow: ExportCell[] = ["TOTAL", "", repactuation.currentMonthlyTotal, repactuation.revisedMonthlyTotal, repactuation.monthlyDifference, repactuation.retroactiveDifference];
+    if (postRows.length) {
+      const firstRow = 3;
+      totalRow[2] = sumFormula("C", firstRow, postRows.map((row) => row[2] ?? ""), repactuation.currentMonthlyTotal);
+      totalRow[3] = sumFormula("D", firstRow, postRows.map((row) => row[3] ?? ""), repactuation.revisedMonthlyTotal);
+      totalRow[4] = sumFormula("E", firstRow, postRows.map((row) => row[4] ?? ""), repactuation.monthlyDifference);
+      totalRow[5] = sumFormula("F", firstRow, postRows.map((row) => row[5] ?? ""), repactuation.retroactiveDifference);
+    }
     adjustmentSheets.push({
       name: "Repactuação",
       columns: ["Posto", "Código", "Vigente mensal (R$)", "Revisado mensal (R$)", "Diferença mensal (R$)", "Retroativo (R$)"],
       columnWidths: [16, 18, 24, 24, 24, 22],
       rows: [
-        ["Meses retroativos", "", "", "", "", repactuation.retroactiveMonths],
-        ...repactuation.posts.map((post) => [post.postId, post.code, post.currentMonthly, post.revisedMonthly, post.monthlyDifference, post.retroactiveDifference]),
-        ["TOTAL", "", repactuation.currentMonthlyTotal, repactuation.revisedMonthlyTotal, repactuation.monthlyDifference, repactuation.retroactiveDifference],
+        ["Meses retroativos", "", "", "", "", months],
+        ...postRows,
+        totalRow,
       ],
     });
   }
   if (adjustments.taxTransition) {
     const transition = adjustments.taxTransition;
+    const postRows: ExportCell[][] = transition.posts.map((post, index) => {
+      const row = index + 12; // premissas 2-6, global 7, composição 8-9, créditos 10-11
+      const current = new Decimal(post.currentMonthly);
+      const simulated = new Decimal(post.simulatedMonthly);
+      const difference = simulated.minus(current);
+      return [
+        "Posto",
+        post.code,
+        "Total mensal e anual",
+        post.currentMonthly,
+        post.simulatedMonthly,
+        derivedFormula(`E${row}-D${row}`, difference, post.monthlyDifference),
+        post.monthlyChangePercent === null ? "" : derivedFormula(`ROUND((E${row}-D${row})/D${row}*100,2)`, difference.div(current).times(100), post.monthlyChangePercent),
+        derivedFormula(`F${row}*12`, new Decimal(post.monthlyDifference).times(12), post.annualDifference),
+        post.annualChangePercent === null ? "" : derivedFormula(`ROUND(H${row}/(D${row}*12)*100,2)`, new Decimal(post.annualDifference).div(current.times(12)).times(100), post.annualChangePercent),
+      ];
+    });
+    const currentTotal = new Decimal(transition.currentMonthlyTotal);
+    const simulatedTotal = new Decimal(transition.simulatedMonthlyTotal);
+    const totalDifference = simulatedTotal.minus(currentTotal);
+    const currentTotalCell: ExportCell = postRows.length
+      ? sumFormula("D", 12, postRows.map((row) => row[3] ?? ""), transition.currentMonthlyTotal)
+      : transition.currentMonthlyTotal;
+    const simulatedTotalCell: ExportCell = postRows.length
+      ? sumFormula("E", 12, postRows.map((row) => row[4] ?? ""), transition.simulatedMonthlyTotal)
+      : transition.simulatedMonthlyTotal;
+    const totalLabor = new Decimal(transition.laborMonthlyTotal);
+    const totalInputs = new Decimal(transition.inputsMonthlyTotal);
+    const directTotal = totalLabor.plus(totalInputs);
     adjustmentSheets.push({
       name: "Revisão Tributária",
       columns: ["Escopo", "Posto", "Indicador", "Atual/mês (R$)", "Simulado/mês (R$)", "Variação/mês (R$)", "Variação/mês (%)", "Variação/ano (R$)", "Variação/ano (%)"],
@@ -270,12 +475,16 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
         ["Premissa", "", "Regime tributário atual", "", `${transition.currentRegime}${transition.hybridRegime ? " · híbrido" : ""}`],
         ["Premissa", "", "Insumos elegíveis estimados (%)", "", transition.creditableInputShare],
         ["Premissa", "", "Crédito efetivo estimado (%)", "", transition.effectiveCreditRate],
-        ["Global", "Contrato", "Total mensal e anual", transition.currentMonthlyTotal, transition.simulatedMonthlyTotal, transition.monthlyDifference, transition.monthlyChangePercent ?? "", transition.annualDifference, transition.annualChangePercent ?? ""],
-        ["Composição", "Contrato", "Mão de obra (R$ / peso %)", transition.laborMonthlyTotal, "", "", transition.laborSharePercent, "", ""],
-        ["Composição", "Contrato", "Insumos (R$ / peso %)", transition.inputsMonthlyTotal, "", "", transition.inputsSharePercent, "", ""],
-        ["Créditos", "Contrato", "Insumos elegíveis estimados (R$)", transition.creditableInputsMonthly],
+        ["Global", "Contrato", "Total mensal e anual", currentTotalCell, simulatedTotalCell,
+          derivedFormula("E7-D7", totalDifference, transition.monthlyDifference),
+          transition.monthlyChangePercent === null ? "" : derivedFormula("ROUND((E7-D7)/D7*100,2)", totalDifference.div(currentTotal).times(100), transition.monthlyChangePercent),
+          derivedFormula("F7*12", new Decimal(transition.monthlyDifference).times(12), transition.annualDifference),
+          transition.annualChangePercent === null ? "" : derivedFormula("ROUND(H7/(D7*12)*100,2)", new Decimal(transition.annualDifference).div(currentTotal.times(12)).times(100), transition.annualChangePercent)],
+        ["Composição", "Contrato", "Mão de obra (R$ / peso %)", transition.laborMonthlyTotal, "", "", directTotal.isZero() ? "" : derivedFormula("ROUND(D8/(D8+D9)*100,2)", totalLabor.div(directTotal).times(100), transition.laborSharePercent), "", ""],
+        ["Composição", "Contrato", "Insumos (R$ / peso %)", transition.inputsMonthlyTotal, "", "", directTotal.isZero() ? "" : derivedFormula("ROUND(D9/(D8+D9)*100,2)", totalInputs.div(directTotal).times(100), transition.inputsSharePercent), "", ""],
+        ["Créditos", "Contrato", "Insumos elegíveis estimados (R$)", derivedFormula("ROUND(D9*E5,2)", totalInputs.times(transition.creditableInputShare), transition.creditableInputsMonthly)],
         ["Créditos", "Contrato", "Crédito tributário efetivo estimado (R$)", transition.effectiveCreditMonthly],
-        ...transition.posts.map((post) => ["Posto", post.code, "Total mensal e anual", post.currentMonthly, post.simulatedMonthly, post.monthlyDifference, post.monthlyChangePercent ?? "", post.annualDifference, post.annualChangePercent ?? ""]),
+        ...postRows,
         ...transition.warnings.map((warning) => ["Alerta", "", warning.code, "", warning.message]),
       ],
     });
