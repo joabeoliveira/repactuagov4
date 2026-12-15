@@ -1,0 +1,99 @@
+{
+  "id": "cenario1-vigilancia-12x36-demonstrativo",
+  "status": "DEMONSTRATIVO_NAO_HOMOLOGADO",
+  "demonstrative": true,
+  "homologation": {
+    "status": "NAO_HOMOLOGADO",
+    "gap": "Parâmetros oficiais por UF da série 2019 dos Cadernos Técnicos SEGES/MGI e planilhas anexas em .xlsx do Compras.gov não obtidos; valores demonstrativos de mercado, não homologados."
+  },
+  "description": "DEMONSTRATIVO — NÃO HOMOLOGADO. Cenário 1 do PRD: 1 posto de vigilância patrimonial noturna em escala 12x36 (2 empregados por posto, cobertura 2,0, 15 dias trabalhados/mês). Valores de mercado plausíveis apenas para exercitar o motor; a lacuna são os parâmetros oficiais por UF da série 2019 dos Cadernos Técnicos SEGES/MGI e os anexos em .xlsx do Compras.gov. Não usar para contratação nem apresentar como homologado.",
+  "notice": "Valores demonstrativos e não homologados. O Caderno Técnico SEGES/MGI é por UF e a série pública mais recente é 2019 (histórica); os parâmetros oficiais e as planilhas .xlsx do Compras.gov não foram obtidos para esta fixture. Adicional noturno configurado de forma simplificada apenas para demonstração.",
+  "source": {
+    "type": "DEMO_NAO_HOMOLOGADO",
+    "reference": "Valores ilustrativos de mercado — NÃO HOMOLOGADOS (lacuna: Cadernos Técnicos SEGES/MGI por UF, série 2019, e anexos .xlsx do Compras.gov)",
+    "validatedBy": null
+  },
+  "input": {
+    "calculationId": "fixture-cenario1-vigilancia-12x36-demonstrativo",
+    "referenceDate": "2026-01-01",
+    "regime": "DEMO",
+    "taxProfile": {
+      "type": "LUCRO_PRESUMIDO",
+      "pis": "0.0065",
+      "cofins": "0.03"
+    },
+    "contract": {
+      "municipalityId": "DEMO-MG",
+      "issRate": "0.05",
+      "durationMonths": 12,
+      "workingDaysPerMonth": "15"
+    },
+    "parameters": [
+      { "id": "demo-c1-decimo-terceiro", "code": "DECIMO_TERCEIRO", "value": "0.0833333333", "effectiveFrom": "2020-01-01", "source": "DEMONSTRATIVO — não homologado", "legalReference": "Sem fonte homologada (DEMONSTRATIVO)", "status": "DRAFT" },
+      { "id": "demo-c1-ferias-terco", "code": "FERIAS_TERCO", "value": "0.1111111111", "effectiveFrom": "2020-01-01", "source": "DEMONSTRATIVO — não homologado", "legalReference": "Sem fonte homologada (DEMONSTRATIVO)", "status": "DRAFT" },
+      { "id": "demo-c1-inss", "code": "INSS", "value": "0.20", "base": "MODULE1_PLUS_21", "effectiveFrom": "2020-01-01", "source": "DEMONSTRATIVO — não homologado", "legalReference": "Sem fonte homologada (DEMONSTRATIVO)", "status": "DRAFT" },
+      { "id": "demo-c1-rat", "code": "RAT", "value": "0.03", "base": "MODULE1_PLUS_21", "effectiveFrom": "2020-01-01", "source": "DEMONSTRATIVO — não homologado", "legalReference": "Sem fonte homologada (DEMONSTRATIVO)", "status": "DRAFT" },
+      { "id": "demo-c1-fap", "code": "FAP", "value": "1.00", "effectiveFrom": "2020-01-01", "source": "DEMONSTRATIVO — não homologado", "legalReference": "Sem fonte homologada (DEMONSTRATIVO)", "status": "DRAFT" },
+      { "id": "demo-c1-salario-educacao", "code": "SALARIO_EDUCACAO", "value": "0.025", "base": "MODULE1_PLUS_21", "effectiveFrom": "2020-01-01", "source": "DEMONSTRATIVO — não homologado", "legalReference": "Sem fonte homologada (DEMONSTRATIVO)", "status": "DRAFT" },
+      { "id": "demo-c1-sistema-s", "code": "SISTEMA_S", "value": "0.033", "base": "MODULE1_PLUS_21", "effectiveFrom": "2020-01-01", "source": "DEMONSTRATIVO — não homologado", "legalReference": "Sem fonte homologada (DEMONSTRATIVO)", "status": "DRAFT" },
+      { "id": "demo-c1-incra", "code": "INCRA", "value": "0.002", "base": "MODULE1_PLUS_21", "effectiveFrom": "2020-01-01", "source": "DEMONSTRATIVO — não homologado", "legalReference": "Sem fonte homologada (DEMONSTRATIVO)", "status": "DRAFT" },
+      { "id": "demo-c1-fgts", "code": "FGTS", "value": "0.08", "base": "MODULE1_PLUS_21", "effectiveFrom": "2020-01-01", "source": "DEMONSTRATIVO — não homologado", "legalReference": "Sem fonte homologada (DEMONSTRATIVO)", "status": "DRAFT" },
+      { "id": "demo-c1-desconto-vt", "code": "DESCONTO_VT", "value": "0.06", "effectiveFrom": "2020-01-01", "source": "DEMONSTRATIVO — não homologado", "legalReference": "Sem fonte homologada (DEMONSTRATIVO)", "status": "DRAFT" },
+      { "id": "demo-c1-aviso-previo-indenizado", "code": "AVISO_PREVIO_INDENIZADO", "value": "0.0042", "effectiveFrom": "2020-01-01", "source": "DEMONSTRATIVO — não homologado", "legalReference": "Sem fonte homologada (DEMONSTRATIVO)", "status": "DRAFT" },
+      { "id": "demo-c1-aviso-previo-trabalhado", "code": "AVISO_PREVIO_TRABALHADO", "value": "0.0194", "effectiveFrom": "2020-01-01", "source": "DEMONSTRATIVO — não homologado", "legalReference": "Sem fonte homologada (DEMONSTRATIVO)", "status": "DRAFT" },
+      { "id": "demo-c1-multa-fgts", "code": "MULTA_FGTS", "value": "0.032", "effectiveFrom": "2020-01-01", "source": "DEMONSTRATIVO — não homologado", "legalReference": "Sem fonte homologada (DEMONSTRATIVO)", "status": "DRAFT" },
+      { "id": "demo-c1-ferias-reposicao", "code": "FERIAS_REPOSICAO", "value": "0.0093", "effectiveFrom": "2020-01-01", "source": "DEMONSTRATIVO — não homologado", "legalReference": "Sem fonte homologada (DEMONSTRATIVO)", "status": "DRAFT" },
+      { "id": "demo-c1-ausencias-legais", "code": "AUSENCIAS_LEGAIS", "value": "0.0028", "effectiveFrom": "2020-01-01", "source": "DEMONSTRATIVO — não homologado", "legalReference": "Sem fonte homologada (DEMONSTRATIVO)", "status": "DRAFT" },
+      { "id": "demo-c1-paternidade", "code": "PATERNIDADE", "value": "0.0002", "effectiveFrom": "2020-01-01", "source": "DEMONSTRATIVO — não homologado", "legalReference": "Sem fonte homologada (DEMONSTRATIVO)", "status": "DRAFT" },
+      { "id": "demo-c1-acidente", "code": "ACIDENTE", "value": "0.0003", "effectiveFrom": "2020-01-01", "source": "DEMONSTRATIVO — não homologado", "legalReference": "Sem fonte homologada (DEMONSTRATIVO)", "status": "DRAFT" },
+      { "id": "demo-c1-maternidade", "code": "MATERNIDADE", "value": "0.0007", "effectiveFrom": "2020-01-01", "source": "DEMONSTRATIVO — não homologado", "legalReference": "Sem fonte homologada (DEMONSTRATIVO)", "status": "DRAFT" },
+      { "id": "demo-c1-intrajornada", "code": "INTRAJORNADA", "value": "0.0682", "effectiveFrom": "2020-01-01", "source": "DEMONSTRATIVO — não homologado", "legalReference": "Sem fonte homologada (DEMONSTRATIVO)", "status": "DRAFT" },
+      { "id": "demo-c1-custo-indireto", "code": "CUSTO_INDIRETO", "value": "0.06", "effectiveFrom": "2020-01-01", "source": "DEMONSTRATIVO — não homologado", "legalReference": "Sem fonte homologada (DEMONSTRATIVO)", "status": "DRAFT" },
+      { "id": "demo-c1-lucro", "code": "LUCRO", "value": "0.0679", "effectiveFrom": "2020-01-01", "source": "DEMONSTRATIVO — não homologado", "legalReference": "Sem fonte homologada (DEMONSTRATIVO)", "status": "DRAFT" },
+      { "id": "demo-c1-iss", "code": "ISS", "value": "0.05", "effectiveFrom": "2020-01-01", "source": "DEMONSTRATIVO — não homologado", "legalReference": "Sem fonte homologada (DEMONSTRATIVO)", "status": "DRAFT" },
+      { "id": "demo-c1-tributos-por-fora", "code": "TRIBUTOS_POR_FORA", "value": "0.00", "effectiveFrom": "2020-01-01", "source": "DEMONSTRATIVO — não homologado", "legalReference": "Sem fonte homologada (DEMONSTRATIVO)", "status": "DRAFT" }
+    ],
+    "posts": [
+      {
+        "id": "posto-vig-12x36-demo",
+        "code": "VIG-12X36-DEMO",
+        "role": "Vigilante patrimonial noturno (escala 12x36) — demonstrativo",
+        "quantity": "1",
+        "schedule": "12X36_NOTURNO",
+        "coverageFactor": "2",
+        "salaryBase": "2200.00",
+        "cctId": "DEMO-CCT-NAO-HOMOLOGADA",
+        "allowances": {
+          "insalubrityRate": "0",
+          "insalubrityBase": "0",
+          "dangerRate": "0.30",
+          "nightRate": "0.20",
+          "nightBase": "2860.00"
+        },
+        "benefits": {
+          "transportFare": "5.20",
+          "transportTripsPerDay": "2",
+          "foodAllowance": "285.00",
+          "employeeCoparticipation": "28.50",
+          "transportRoute": "Trajeto urbano demonstrativo",
+          "agreementReference": "DEMONSTRATIVO — não homologado",
+          "other": [
+            { "code": "M23_ASSISTENCIA_MEDICA", "label": "Assistência médica/odontológica (demonstrativo)", "value": "150.00" },
+            { "code": "M23_CESTA_BASICA", "label": "Cesta básica (demonstrativo)", "value": "180.00" }
+          ]
+        },
+        "replacement": {
+          "vacationSubstitute": true,
+          "intradaySubstitute": false
+        },
+        "inputs": []
+      }
+    ],
+    "globalInputs": []
+  },
+  "expected": {
+    "status": "PREENCHER_APOS_HOMOLOGACAO",
+    "rubrics": {},
+    "totals": {}
+  }
+}
