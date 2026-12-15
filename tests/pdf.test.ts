@@ -5,33 +5,82 @@ import type { ExportWorkbookModel } from "../src/server/export-model";
 import { POST as exportPlan } from "../src/app/api/export/xlsx/route";
 import { createDemoInput } from "../src/app/demo-input";
 
-const WINANSI_REVERSE: Record<number, string> = {
-  0x80: "€", 0x82: "‚", 0x83: "ƒ", 0x84: "„", 0x85: "…", 0x86: "†", 0x87: "‡",
-  0x88: "ˆ", 0x89: "‰", 0x8a: "Š", 0x8b: "‹", 0x8c: "Œ", 0x8e: "Ž",
-  0x91: "‘", 0x92: "’", 0x93: "“", 0x94: "”", 0x95: "•", 0x96: "–", 0x97: "—",
-  0x98: "˜", 0x99: "™", 0x9a: "š", 0x9b: "›", 0x9c: "œ", 0x9e: "ž", 0x9f: "Ÿ",
-};
+// ---------------------------------------------------------------------------
+// Extração de texto via ToUnicode (Identity-H / CIDFontType2) para os testes
+// ---------------------------------------------------------------------------
 
-function decodeWinAnsi(bytes: Uint8Array): string {
-  const raw = Buffer.from(bytes).toString("latin1");
-  let out = "";
-  for (let i = 0; i < raw.length; i += 1) {
-    const code = raw.charCodeAt(i);
-    const mapped = WINANSI_REVERSE[code];
-    out += mapped ?? raw[i];
-  }
-  return out;
+function findObjectBody(raw: string, id: number): string | undefined {
+  const match = new RegExp(`(?:^|\\n)${id} 0 obj\\n([\\s\\S]*?)\\nendobj`).exec(raw);
+  return match?.[1];
 }
 
-function decodeBufferWinAnsi(buffer: Buffer): string {
-  const raw = buffer.toString("latin1");
-  let out = "";
-  for (let i = 0; i < raw.length; i += 1) {
-    const code = raw.charCodeAt(i);
-    const mapped = WINANSI_REVERSE[code];
-    out += mapped ?? raw[i];
+function findObjectStream(raw: string, id: number): string | undefined {
+  const body = findObjectBody(raw, id);
+  if (!body) return undefined;
+  const start = body.indexOf("stream\n");
+  if (start < 0) return undefined;
+  const end = body.lastIndexOf("\nendstream");
+  if (end < start) return undefined;
+  return body.slice(start + "stream\n".length, end);
+}
+
+function parseToUnicodeCmap(cmap: string): Map<number, string> {
+  const map = new Map<number, string>();
+  const blockRe = /(\d+) beginbfchar\n([\s\S]*?)endbfchar/g;
+  let block: RegExpExecArray | null;
+  while ((block = blockRe.exec(cmap)) !== null) {
+    for (const line of (block[2] ?? "").split("\n")) {
+      const entry = /^<([0-9A-Fa-f]+)>\s+<([0-9A-Fa-f]+)>/.exec(line.trim());
+      if (!entry) continue;
+      const gid = Number.parseInt(entry[1] ?? "", 16);
+      const hex = entry[2] ?? "";
+      let decoded = "";
+      for (let i = 0; i + 4 <= hex.length; i += 4) {
+        decoded += String.fromCharCode(Number.parseInt(hex.slice(i, i + 4), 16));
+      }
+      map.set(gid, decoded);
+    }
   }
-  return out;
+  return map;
+}
+
+function extractPdfText(buffer: Buffer): string {
+  const raw = buffer.toString("latin1");
+  const page = /\/Font << \/F1 (\d+) 0 R \/F2 (\d+) 0 R >>/.exec(raw);
+  assert.ok(page, "recursos de fonte /F1 e /F2 não encontrados");
+  const fontObjectIds: Record<string, number> = {
+    F1: Number(page[1]),
+    F2: Number(page[2]),
+  };
+  const cmaps: Record<string, Map<number, string>> = {};
+  for (const key of ["F1", "F2"]) {
+    const fontBody = findObjectBody(raw, fontObjectIds[key]!) ?? "";
+    const toUnicodeRef = /\/ToUnicode (\d+) 0 R/.exec(fontBody);
+    assert.ok(toUnicodeRef, `ToUnicode ausente para ${key}`);
+    const cmapStream = findObjectStream(raw, Number(toUnicodeRef[1]));
+    assert.ok(cmapStream, `stream ToUnicode ausente para ${key}`);
+    cmaps[key] = parseToUnicodeCmap(cmapStream);
+  }
+  const lines: string[] = [];
+  const streamRe = /stream\n([\s\S]*?)\nendstream/g;
+  let stream: RegExpExecArray | null;
+  while ((stream = streamRe.exec(raw)) !== null) {
+    const content = stream[1] ?? "";
+    if (!content.includes("BT /F1") && !content.includes("BT /F2")) continue;
+    const opRe = /\bBT \/F([12])[^\n]*?<([0-9A-Fa-f]+)> Tj ET/g;
+    let op: RegExpExecArray | null;
+    while ((op = opRe.exec(content)) !== null) {
+      const key = `F${op[1]}`;
+      const hex = op[2] ?? "";
+      let decoded = "";
+      for (let i = 0; i + 4 <= hex.length; i += 4) {
+        const gid = Number.parseInt(hex.slice(i, i + 4), 16);
+        decoded += cmaps[key]?.get(gid) ?? "?";
+      }
+      lines.push(decoded);
+    }
+  }
+  return lines.join("\n");
 }
 
 function buildSyntheticModel(): ExportWorkbookModel {
@@ -76,24 +125,47 @@ function buildSyntheticModel(): ExportWorkbookModel {
   };
 }
 
-test("gera PDF A4 com header, xref, trailer, WinAnsi e múltiplas páginas", () => {
+test("gera PDF A4 com header, xref, trailer, fonte TTF embutida e múltiplas páginas", () => {
   const model = buildSyntheticModel();
   const pdf = buildReportPdf(model);
   const buffer = Buffer.from(pdf);
-  const text = decodeBufferWinAnsi(buffer);
+  const text = buffer.toString("latin1");
+  const extracted = extractPdfText(buffer);
 
-  assert.ok(text.startsWith("%PDF-1."));
+  assert.ok(text.startsWith("%PDF-1.7"));
   assert.ok(text.trimEnd().endsWith("%%EOF"));
   assert.match(text, /\/Type \/Catalog/);
   assert.match(text, /\/Type \/Pages/);
-  assert.match(text, /\/BaseFont \/Helvetica\b/);
-  assert.match(text, /\/BaseFont \/Helvetica-Bold\b/);
-  assert.match(text, /\/Encoding \/WinAnsiEncoding/);
+  assert.match(text, /\/Lang \(pt-BR\)/);
+  assert.match(text, /\/BaseFont \/DejaVuSans\b/);
+  assert.match(text, /\/BaseFont \/DejaVuSans-Bold\b/);
+  assert.match(text, /\/Encoding \/Identity-H/);
+  assert.match(text, /\/Subtype \/CIDFontType2/);
+  assert.match(text, /\/FontFile2 \d+ 0 R/);
+  assert.match(text, /\/ToUnicode \d+ 0 R/);
+  assert.match(text, /\/CIDToGIDMap \/Identity/);
   assert.match(text, /\/MediaBox \[0 0 595\.28 841\.89\]/);
-  assert.match(text, /\/Title \(.*PlanilhaGov/);
-  assert.match(text, /\/Author \(PlanilhaGov\)/);
   assert.match(text, /\/Producer \(PlanilhaGov engine\)/);
   assert.match(text, /\/CreationDate \(D:\d{14}\+00'00'\)/);
+  assert.match(text, /\/ModDate \(D:\d{14}\+00'00'\)/);
+  assert.match(text, /\/Title <FEFF[0-9A-F]+>/);
+  assert.ok(text.includes(Buffer.from("PlanilhaGov", "utf8").toString("latin1")));
+
+  // metadados XMP e OutputIntent sRGB
+  assert.match(text, /\/Type \/Metadata \/Subtype \/XML/);
+  assert.match(text, /<dc:title>/);
+  assert.match(text, /<dc:creator>/);
+  assert.match(text, /<xmp:CreateDate>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z<\/xmp:CreateDate>/);
+  assert.match(text, /<pdf:Producer>PlanilhaGov engine<\/pdf:Producer>/);
+  assert.match(text, /\/Type \/OutputIntent/);
+  assert.match(text, /\/S \/GTS_PDFA1/);
+  assert.match(text, /\/OutputConditionIdentifier \(sRGB IEC61966-2\.1\)/);
+  assert.match(text, /\/DestOutputProfile \d+ 0 R/);
+
+  // sem criptografia / transparência
+  assert.ok(!text.includes("/Encrypt"));
+  assert.ok(!text.includes("/SMask"));
+  assert.ok(!text.includes("/CA "));
 
   // xref e offsets
   const startxrefMatch = text.match(/startxref\n(\d+)\n%%EOF\s*$/);
@@ -110,9 +182,10 @@ test("gera PDF A4 com header, xref, trailer, WinAnsi e múltiplas páginas", () 
     const offset = Number(entry.slice(0, 10));
     assert.ok(text.startsWith(`${id} 0 obj`, offset), `offset inválido para objeto ${id}`);
   }
-  const trailerMatch = text.match(/trailer\n<< \/Size (\d+) \/Root 1 0 R \/Info 5 0 R >>/);
+  const trailerMatch = text.match(/trailer\n<< \/Size (\d+) \/Root 1 0 R \/Info (\d+) 0 R \/ID \[<([0-9A-F]{32})> <([0-9A-F]{32})>\] >>/);
   assert.ok(trailerMatch);
   assert.equal(Number(trailerMatch[1]), totalObjects);
+  assert.equal(trailerMatch[3], trailerMatch[4]);
 
   // contagem de páginas
   const countMatch = text.match(/\/Type \/Pages \/Kids \[[^\]]+\] \/Count (\d+)/);
@@ -122,33 +195,49 @@ test("gera PDF A4 com header, xref, trailer, WinAnsi e múltiplas páginas", () 
   assert.equal(pageObjects.length, reportedCount);
   assert.ok(reportedCount >= 2, `esperava múltiplas páginas, obteve ${reportedCount}`);
 
-  // conteúdo esperado (decodificando WinAnsi)
-  assert.ok(text.includes("PlanilhaGov - Relatório Sintético — Ação"));
-  assert.ok(text.includes("Tabela Longa"));
-  assert.ok(text.includes("Ação de"));
-  assert.ok(text.includes("manutenção"));
-  assert.ok(text.includes("coração"));
-  assert.ok(text.includes("Página 1 de"));
-  assert.ok(text.includes(`Página ${reportedCount} de ${reportedCount}`));
-  assert.ok(text.includes("Ano de referência: 2026"));
-  assert.ok(text.includes("engineVersion: 0.1.0-test"));
-  assert.ok(text.includes("1.234,56"));
-  assert.ok(text.includes("2.540"));
-  assert.ok(text.includes("a-b-c...d e"));
-  assert.ok(text.includes("valor ? fim"));
-  assert.ok(text.includes("Sim"));
+  // conteúdo esperado (extraído via ToUnicode)
+  assert.ok(extracted.includes("PlanilhaGov - Relatório Sintético — Ação"));
+  assert.ok(extracted.includes("Tabela Longa"));
+  assert.ok(extracted.includes("Ação de"));
+  assert.ok(extracted.includes("manutenção"));
+  assert.ok(extracted.includes("coração"));
+  assert.ok(extracted.includes("Página 1 de"));
+  assert.ok(extracted.includes(`Página ${reportedCount} de ${reportedCount}`));
+  assert.ok(extracted.includes("Ano de referência: 2026"));
+  assert.ok(extracted.includes("engineVersion: 0.1.0-test"));
+  assert.ok(extracted.includes("1.234,56"));
+  assert.ok(extracted.includes("2.540"));
+  assert.ok(extracted.includes("a-b-c...d e"));
+  assert.ok(extracted.includes("valor ? fim"));
+  assert.ok(extracted.includes("Sim"));
 
   // nunca exibir lixo
-  assert.ok(!text.includes("undefined"));
-  assert.ok(!text.includes("NaN"));
-  assert.ok(!text.includes("[object Object]"));
+  assert.ok(!extracted.includes("undefined"));
+  assert.ok(!extracted.includes("NaN"));
+  assert.ok(!extracted.includes("[object Object]"));
+});
+
+test("embute as duas fontes TTF com FontFile2 e ToUnicode CMap", () => {
+  const pdf = buildReportPdf(buildSyntheticModel());
+  const text = Buffer.from(pdf).toString("latin1");
+  const fontFiles = text.match(/\/FontFile2 \d+ 0 R/g) ?? [];
+  assert.equal(fontFiles.length, 2);
+  const toUnicode = text.match(/\/ToUnicode \d+ 0 R/g) ?? [];
+  assert.equal(toUnicode.length, 2);
+  const cmaps = text.match(/beginbfchar[\s\S]*?endbfchar/g) ?? [];
+  assert.ok(cmaps.length >= 2, "ToUnicode CMap ausente");
+  // acentos PT-BR preservados na extração
+  const extracted = extractPdfText(Buffer.from(pdf));
+  for (const sample of ["Ação", "manutenção", "coração", "atenção", "aviação", "çedilha", "já", "não", "também", "Página", "Observação"]) {
+    assert.ok(extracted.includes(sample), `texto extraído deveria conter ${sample}`);
+  }
 });
 
 test("quebra páginas longas repetindo o cabeçalho de coluna", () => {
   const model = buildSyntheticModel();
   const pdf = buildReportPdf(model);
-  const text = decodeBufferWinAnsi(Buffer.from(pdf));
-  const occurrences = text.split("Observação").length - 1;
+  const extracted = extractPdfText(Buffer.from(pdf));
+  const occurrences = extracted.split("Observação").length - 1;
   assert.ok(occurrences >= 2, `cabeçalho de coluna deveria repetir por página (${occurrences})`);
 });
 
@@ -185,19 +274,21 @@ test("gera PDF a partir do workbook real do regime DEMO", async () => {
   const input = createDemoInput();
   const model = buildExportWorkbookModel(input, calculate(input));
   const pdf = buildReportPdf(model);
-  const text = decodeBufferWinAnsi(Buffer.from(pdf));
-  assert.ok(text.startsWith("%PDF-1.4"));
-  assert.ok(text.includes("PlanilhaGov - Formação de preços"));
-  assert.ok(text.includes("Resumo Geral"));
-  assert.ok(text.includes("Memória por posto"));
-  assert.ok(text.includes("Página 1 de"));
-  assert.ok(!text.includes("undefined"));
-  assert.ok(!text.includes("NaN"));
-  assert.ok(!text.includes("[object Object]"));
+  const buffer = Buffer.from(pdf);
+  const text = buffer.toString("latin1");
+  const extracted = extractPdfText(buffer);
+  assert.ok(text.startsWith("%PDF-1.7"));
+  assert.ok(extracted.includes("PlanilhaGov - Formação de preços"));
+  assert.ok(extracted.includes("Resumo Geral"));
+  assert.ok(extracted.includes("Memória por posto"));
+  assert.ok(extracted.includes("Página 1 de"));
+  assert.ok(!extracted.includes("undefined"));
+  assert.ok(!extracted.includes("NaN"));
+  assert.ok(!extracted.includes("[object Object]"));
 });
 
-// Garante que decodeWinAnsi também funciona sobre os bytes crus do arquivo.
-test("bytes WinAnsi são decodificáveis de volta pelos helpers", () => {
+// Garante que o texto Unicode é extraível de volta pelos helpers via ToUnicode.
+test("texto com acentos PT-BR é extraído de volta pelo ToUnicode", () => {
   const model: ExportWorkbookModel = {
     filename: "t.xlsx",
     title: "Ação çãé",
@@ -207,7 +298,7 @@ test("bytes WinAnsi são decodificáveis de volta pelos helpers", () => {
     sheets: [{ name: "Aba", columns: ["Coluna"], columnWidths: [10], rows: [["çãé"]] }],
   };
   const pdf = buildReportPdf(model);
-  const decoded = decodeWinAnsi(pdf);
+  const decoded = extractPdfText(Buffer.from(pdf));
   assert.ok(decoded.includes("Ação çãé"));
   assert.ok(decoded.includes("Aviso — atenção"));
 });
@@ -230,12 +321,14 @@ test("rota /api/export/pdf devolve o relatório PDF do mesmo cálculo da planilh
     const response = await exportPlan(request);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("content-type"), "application/pdf");
-    assert.match(response.headers.get("content-disposition") ?? "", /\.pdf"$/);
-    const text = Buffer.from(new Uint8Array(await response.arrayBuffer())).toString("latin1");
-    assert.ok(text.startsWith("%PDF-1."));
+    assert.match(response.headers.get("content-disposition") ?? "", /\.pdf"?$/);
+    const buffer = Buffer.from(new Uint8Array(await response.arrayBuffer()));
+    const text = buffer.toString("latin1");
+    const extracted = extractPdfText(buffer);
+    assert.ok(text.startsWith("%PDF-1.7"));
     assert.ok(text.trimEnd().endsWith("%%EOF"));
-    assert.match(text, /Itens de Serviço/);
-    assert.match(text, /Página 1 de/);
+    assert.match(extracted, /Itens de Serviço/);
+    assert.match(extracted, /Página 1 de/);
   } finally {
     if (previousUrl === undefined) delete process.env.BETTER_AUTH_URL;
     else process.env.BETTER_AUTH_URL = previousUrl;
