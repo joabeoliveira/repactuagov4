@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { calculate, calculateLinkedAccount, calculateReadjustment, calculateReequilibrium, calculateRepactuation, Decimal, projectRenewal, simulateTaxTransition } from "../../dist/src/engine/index.js";
+import { calculate, calculateByCompetence, calculateLinkedAccount, calculateReadjustment, calculateReequilibrium, calculateRepactuation, Decimal, projectRenewal, simulateTaxTransition } from "../../dist/src/engine/index.js";
 import type {
   CalculationInput,
   LinkedAccountResult,
@@ -263,6 +263,14 @@ export default function Home() {
     }
   }, [input, result, taxTransitionOptions]);
   const taxTransitionProjection = taxTransitionState.projection;
+  const competenceState = useMemo(() => {
+    if (result.status === "INVALID") return { projection: undefined, error: undefined };
+    try {
+      return { projection: calculateByCompetence(input), error: undefined };
+    } catch {
+      return { projection: undefined, error: "Não foi possível calcular o preço mensal por competência com os parâmetros atuais." };
+    }
+  }, [input, result]);
   const contractResult = result.contracts[0];
   const monthlyTotal = contractResult?.totalMonthly ?? "0";
   const globalTotal = new Decimal(monthlyTotal).times(input.contract.durationMonths).toFixed(2);
@@ -556,6 +564,8 @@ export default function Home() {
           taxOptions={taxTransitionOptions}
           taxProjection={taxTransitionProjection}
           taxError={taxTransitionState.error}
+          competenceProjection={competenceState.projection}
+          competenceError={competenceState.error}
           onTaxOptionsChange={(patch) => setTaxTransitionOptions((current) => ({ ...current, ...patch }))}
           renewalOptions={renewalOptions}
           renewalProjection={renewalProjection}

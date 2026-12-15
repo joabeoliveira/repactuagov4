@@ -3,6 +3,7 @@
 import type {
   CalculationInput,
   CalculationResult,
+  CompetenceResult,
   LinkedAccountResult,
   ReadjustmentResult,
   ReequilibriumResult,
@@ -68,6 +69,8 @@ type Props = {
   reequilibriumProjection?: ReequilibriumResult;
   reequilibriumError?: string;
   onReequilibriumChange: (patch: Partial<ReequilibriumDraft>) => void;
+  competenceProjection?: CompetenceResult;
+  competenceError?: string;
   formatCurrency: (value: string) => string;
 };
 
@@ -89,7 +92,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   return <label className="field"><span>{label}</span>{children}{hint && <small className="field-hint">{hint}</small>}</label>;
 }
 
-export function ContractTools({ area, input, result, taxOptions, taxProjection, taxError, onTaxOptionsChange, renewalOptions, renewalProjection, renewalError, onRenewalOptionsChange, linkedAccount, repactuationDraft, repactuationProjection, repactuationError, onRepactuationChange, readjustmentDraft, readjustmentProjection, readjustmentError, onReadjustmentChange, reequilibriumDraft, reequilibriumProjection, reequilibriumError, onReequilibriumChange, formatCurrency }: Props) {
+export function ContractTools({ area, input, result, taxOptions, taxProjection, taxError, onTaxOptionsChange, renewalOptions, renewalProjection, renewalError, onRenewalOptionsChange, linkedAccount, repactuationDraft, repactuationProjection, repactuationError, onRepactuationChange, readjustmentDraft, readjustmentProjection, readjustmentError, onReadjustmentChange, reequilibriumDraft, reequilibriumProjection, reequilibriumError, onReequilibriumChange, competenceProjection, competenceError, formatCurrency }: Props) {
   const heading = labels[area];
   return <main className="app-shell contract-tools-page">
     <section className="intro"><p className="eyebrow">APOIO CONTRATUAL E AUDITORIA</p><h1>{heading.title}</h1><p>{heading.description}</p></section>
@@ -118,6 +121,8 @@ export function ContractTools({ area, input, result, taxOptions, taxProjection, 
         </div><details className="parameter-editor"><summary>Detalhar variação por posto</summary><div className="table-scroll"><table><thead><tr><th>Posto</th><th>Atual/mês</th><th>Simulado/mês</th><th>Variação/mês</th><th>Variação/ano</th></tr></thead><tbody>{taxProjection.posts.map((post) => <tr key={post.postId}><th>{post.code}</th><td>{formatCurrency(post.currentMonthly)}</td><td>{formatCurrency(post.simulatedMonthly)}</td><td>{formatCurrency(post.monthlyDifference)}</td><td>{formatCurrency(post.annualDifference)}</td></tr>)}</tbody></table></div></details><WarningList warnings={taxProjection.warnings} /></>}
         {taxError && <p className="field-error" role="alert">{taxError}</p>}
       </>}
+      {competenceProjection && <details className="parameter-editor" open={competenceProjection.variesByCompetence}><summary>Preço mensal por competência · {competenceProjection.months.length} meses · total {formatCurrency(competenceProjection.totalPeriod)}</summary><div className="table-scroll"><table><thead><tr><th>Competência</th><th>Valor mensal</th></tr></thead><tbody>{competenceProjection.months.map((month) => <tr key={month.competence}><th>{month.competence}</th><td>{formatCurrency(month.totalMonthly)}</td></tr>)}</tbody></table></div><p className="field-hint">{competenceProjection.variesByCompetence ? "O valor varia porque os parâmetros vigentes mudam entre competências." : "Parâmetros estáveis na vigência: valor constante por competência."}</p></details>}
+      {competenceError && <p className="field-error" role="alert">{competenceError}</p>}
     </section>}
 
     {area === "repactuation" && <section className="panel contract-tool-panel" aria-labelledby="repactuation-heading">

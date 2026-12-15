@@ -277,3 +277,12 @@ docker build -t planilhagov .
 - ✅ Critérios de aceite do PRD (Seção 6) mapeados em `tests/acceptance.test.ts`: cenários 2, 3, 4, 8 e 9 verificados; 1, 5 e 6 registrados como `todo` até a fonte oficial/tabela por competência/fórmulas no XLSX.
 - ✅ Verificações desta rodada em Node 26.13.1: `npm run typecheck`, `npm test` (27 testes do motor + 63 da suíte, sendo 60 aprovados e 3 todos de aceite) e `npm run build`.
 - ⏳ Permanecem pendentes: regime Sem DEMO, tributação por vigência/competência, fixtures oficiais dos Cadernos Técnicos, fórmulas dinâmicas no XLSX e exportação dos novos simuladores.
+
+## Sem DEMO (motor) e preço por competência (15/12/2026)
+
+- ✅ Motor: `calculateServicePlan` — regime Sem DEMO (PRD, Passo 2, modo enxuto): planilha por itens de serviço (descrição, unidade de medida, quantidade mensal, custo direto unitário), sem os módulos 1 a 4 da dedicação exclusiva. O BDI (custos indiretos, lucro e tributos por dentro/fora) é aplicado pelo mesmo Módulo 6, respeitando o perfil tributário. Validação própria: `SERVICE_ITEMS_REQUIRED`, `SERVICE_ITEM_VALUE_INVALID`, `SERVICE_ITEM_DESCRIPTION_REQUIRED`.
+- ✅ Motor: `calculateByCompetence` (RF02 — cálculo mensal por competência). Resolve os parâmetros pela vigência de cada mês (`effectiveFrom`/`effectiveTo`), devolve o valor mensal por competência (AAAA-MM), o total do período e o sinal `variesByCompetence`. É o mecanismo para a transição CBS/IBS plurianual; falta apenas a tabela oficial de alíquotas por ano-calendário.
+- ✅ Tela: a área Revisão Tributária · Transição CBS/IBS exibe "Preço mensal por competência" com a tabela mês a mês e o total do período.
+- ✅ Cenário 5 do aceite atualizado: mecanismo implementado; permanece `todo` só pela tabela oficial de alíquotas.
+- ✅ Verificações desta rodada em Node 26.13.1: `npm run typecheck`, `npm test` (29 testes do motor + 63 da suíte, 60 aprovados e 3 todos de aceite) e `npm run build`.
+- ⏳ Pendente: UI do regime Sem DEMO (seleção do regime no Passo 1, tabela de itens de serviço no Passo 2, resumo e exportação); aí o modelo "Manutenção Predial sob Demanda — Sem DEMO" pode ser liberado (hoje segue indisponível).

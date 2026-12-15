@@ -425,4 +425,64 @@ export interface ReequilibriumResult {
   warnings: Warning[];
 }
 
+/** Resultado mensal do cálculo por competência (RF02 — vigência de parâmetros). */
+export interface CompetenceMonthResult {
+  /** Competência no formato AAAA-MM. */
+  competence: string;
+  referenceDate: string;
+  totalMonthly: DecimalString;
+  status: CalculationResult["status"];
+}
+
+export interface CompetenceResult {
+  months: CompetenceMonthResult[];
+  totalPeriod: DecimalString;
+  /** Indica se houve variação de valor entre competências (ex.: transição CBS/IBS). */
+  variesByCompetence: boolean;
+  warnings: Warning[];
+  results: CalculationResult[];
+}
+
+/** Item de serviço do regime Sem DEMO (PRD, Passo 2 — modo enxuto). */
+export interface ServiceItemInput {
+  id: string;
+  code: string;
+  description: string;
+  /** Unidade de medida: HORA_TECNICA, M2, CHAMADO, UNIDADE, KM ou outra. */
+  unit: string;
+  monthlyQuantity: DecimalString;
+  directUnitCost: DecimalString;
+}
+
+export interface ServiceItemResult {
+  id: string;
+  code: string;
+  description: string;
+  unit: string;
+  monthlyQuantity: DecimalString;
+  directUnitCost: DecimalString;
+  directMonthlyCost: DecimalString;
+}
+
+export interface ServicePlanInput {
+  calculationId: string;
+  referenceDate: string;
+  taxProfile: TaxProfile;
+  contract: ContractInput;
+  parameters: LegalParameter[];
+  items: ServiceItemInput[];
+}
+
+export interface ServicePlanResult {
+  calculationId: string;
+  engineVersion: string;
+  status: "VALID" | "VALID_WITH_WARNINGS" | "INVALID";
+  items: ServiceItemResult[];
+  directSubtotal: DecimalString;
+  totalMonthly: DecimalString;
+  modules: ModuleResult[];
+  warnings: Warning[];
+  validationErrors: ValidationError[];
+}
+
 export type Money = DecimalInstance;

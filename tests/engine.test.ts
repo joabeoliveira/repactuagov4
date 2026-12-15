@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculate, calculateLinkedAccount, calculateReadjustment, calculateReequilibrium, calculateRepactuation, decimalString, projectRenewal, simulateTaxTransition, Decimal } from "../src/engine/index.js";
-import type { CalculationInput, LegalParameter, TaxProfile } from "../src/engine/types.js";
+import { calculate, calculateByCompetence, calculateLinkedAccount, calculateReadjustment, calculateReequilibrium, calculateRepactuation, calculateServicePlan, decimalString, projectRenewal, simulateTaxTransition, Decimal } from "../src/engine/index.js";
+import type { CalculationInput, LegalParameter, ServicePlanInput, TaxProfile } from "../src/engine/types.js";
 
 const parameter = (code: string, value: string, base?: LegalParameter["base"]): LegalParameter => ({
   id: `param-${code}`,
@@ -451,4 +451,49 @@ test("perfil CPRB com reoneração parcial mantém a parcela de INSS informada",
   const result = calculate(scenario);
   assert.equal(rubricOf(result, "M2.2", "M22_INSS").rate, "0.05");
   assert.ok(new Decimal(rubricOf(result, "M2.2", "M22_INSS").value).gt(0));
+});
+
+test("calcula preço mensal por competência resolvendo parâmetros por vigência", () => {
+  const scenario = input({
+    referenceDate: "2026-10-01",
+    contract: { ...input().contract, durationMonths: 6 },
+    parameters: [
+      ...baseParameters.filter((item) => item.code !== "TRIBUTOS_POR_FORA"),
+      { id: "tpf-1", code: "TRIBUTOS_POR_FORA", value: "0", effectiveFrom: "2020-01-01", effectiveTo: "2026-12-31", status: "HOMOLOGATED" as const },
+      { id: "tpf-2", code: "TRIBUTOS_POR_FORA", value: "0.05", effectiveFrom: "2027-01-01", status: "HOMOLOGATED" as const },
+    ],
+  });
+  const projection = calculateByCompetence(scenario);
+  assert.equal(projection.months.length, 6);
+  assert.equal(projection.months[0]!.competence, "2026-10");
+  assert.equal(projection.months[5]!.competence, "2027-03");
+  assert.equal(projection.months[0]!.totalMonthly, projection.months[2]!.totalMonthly);
+  assert.notEqual(projection.months[0]!.totalMonthly, projection.months[3]!.totalMonthly);
+  assert.equal(projection.variesByCompetence, true);
+  const sum = projection.months.reduce((total, month) => total.plus(month.totalMonthly), new Decimal(0));
+  assert.equal(projection.totalPeriod, decimalString(sum));
+});
+
+test("regime Sem DEMO calcula itens de serviço com BDI e tributos", () => {
+  const scenario: ServicePlanInput = {
+    calculationId: "sem-demo-1",
+    referenceDate: "2026-01-01",
+    taxProfile: { type: "LUCRO_PRESUMIDO", pis: "0.0065", cofins: "0.03" },
+    contract: { municipalityId: "BR-TEST", issRate: "0.05", durationMonths: 12, workingDaysPerMonth: "22" },
+    parameters: baseParameters,
+    items: [
+      { id: "i1", code: "HT-ELET", description: "Hora técnica de eletricista", unit: "HORA_TECNICA", monthlyQuantity: "40", directUnitCost: "120.00" },
+      { id: "i2", code: "M2-PINT", description: "Pintura por m²", unit: "M2", monthlyQuantity: "100", directUnitCost: "15.50" },
+    ],
+  };
+  const result = calculateServicePlan(scenario);
+  assert.notEqual(result.status, "INVALID");
+  assert.equal(result.directSubtotal, "6350.00");
+  const m6 = result.modules.find((item) => item.code === "M6")!;
+  assert.equal(m6.rubrics.find((row) => row.code === "M6_TAX_IN_ISS")!.rate, "0.05");
+  assert.equal(m6.rubrics.find((row) => row.code === "M6_TAX_IN_PIS")!.rate, "0.0065");
+  assert.ok(new Decimal(result.totalMonthly).gt(new Decimal("6350").times("1.03").times("1.06")));
+  const invalido = calculateServicePlan({ ...scenario, items: [] });
+  assert.equal(invalido.status, "INVALID");
+  assert.ok(invalido.validationErrors.some((error) => error.code === "SERVICE_ITEMS_REQUIRED"));
 });

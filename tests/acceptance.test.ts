@@ -87,5 +87,5 @@ test("Cenário 9 — modelo pré-configurado carrega estrutura DEMO com cálculo
 });
 
 test.todo("Cenário 1 — reprodução dos Cadernos Técnicos SEGES (limpeza 44h e vigilância 12x36): aguarda parâmetros oficiais homologados");
-test.todo("Cenário 5 — transição plurianual CBS/IBS com preços mensais por competência: aguarda tabela de alíquotas por ano-calendário");
+test.todo("Cenário 5 — transição plurianual CBS/IBS: mecanismo mensal por competência implementado (calculateByCompetence); falta a tabela oficial de alíquotas por ano-calendário");
 test.todo("Cenário 6 — paridade do XLSX com fórmulas dinâmicas recalculadas no Excel/LibreOffice");
