@@ -5,7 +5,7 @@ import { buildExportWorkbookModel } from "../src/server/export-model";
 import { createDemoInput } from "../src/app/demo-input";
 import { createTaxProfileDrafts } from "../src/app/tax-profiles";
 import { POST as exportXlsx } from "../src/app/api/export/xlsx/route";
-import { calculate, calculateLinkedAccount, calculateRepactuation, projectRenewal, simulateTaxTransition } from "../src/engine/index";
+import { calculate, calculateLinkedAccount, calculateReadjustment, calculateRepactuation, projectRenewal, simulateTaxTransition } from "../src/engine/index";
 import { serializeXlsx } from "../src/server/ooxml-xlsx";
 
 function unzipLocalEntries(archive: Uint8Array): Map<string, string> {
@@ -60,6 +60,7 @@ test("preserva abas e valores das memórias auxiliares no OOXML", () => {
     renewal: projectRenewal(input, { year: 2 }, result),
     linkedAccount: calculateLinkedAccount(input, result),
     repactuation: calculateRepactuation(input, { newSalaryBaseByPost: { [input.posts[0]!.id]: "1100" }, retroactiveMonths: 2 }, result),
+    readjustment: calculateReadjustment(input, { indexRate: "0.04", retroactiveMonths: 2, base: "CONTRACT_TOTAL" }, result),
     taxTransition: simulateTaxTransition(input, { creditableInputShare: "0.4", effectiveCreditRate: "0.25" }, result),
   });
   const files = unzipLocalEntries(serializeXlsx(model));
@@ -67,6 +68,7 @@ test("preserva abas e valores das memórias auxiliares no OOXML", () => {
   assert.match(workbook, /Renovação Ano 2/);
   assert.match(workbook, /Conta Vinculada/);
   assert.match(workbook, /Repactuação/);
+  assert.match(workbook, /Reajuste/);
   assert.match(workbook, /Revisão Tributária/);
   const renewalSheetIndex = model.sheets.findIndex((sheet) => sheet.name === "Renovação Ano 2") + 1;
   const renewalXml = files.get(`xl/worksheets/sheet${renewalSheetIndex}.xml`)!;
@@ -100,6 +102,7 @@ test("rota XLSX recalcula e inclui Revisão Tributária quando as opções vêm 
       body: JSON.stringify({ snapshot, adjustments: {
         renewal: { year: 3, zeroWorkedNotice: true, residualIndemnifiedNoticeFactor: "0.1", zeroAmortizableInputs: true },
         repactuation: { retroactiveMonths: 2, inputIndex: "0.05", newSalaryBaseByPost: { [input.posts[0]!.id]: "1200" } },
+        readjustment: { indexRate: "0.04", retroactiveMonths: 2, base: "CONTRACT_TOTAL" },
         taxTransition: {
           enabled: true, targetRate: "0.063", currentRegime: input.taxProfile.type, creditableInputShare: "0.5", effectiveCreditRate: "0.2",
         },
@@ -111,12 +114,46 @@ test("rota XLSX recalcula e inclui Revisão Tributária quando as opções vêm 
     const workbook = files.get("xl/workbook.xml") ?? "";
     assert.match(workbook, /Revis\u00e3o Tribut\u00e1ria/);
     assert.match(workbook, /Repactua\u00e7\u00e3o/);
+    assert.match(workbook, /Reajuste/);
     assert.match(workbook, /Renova\u00e7\u00e3o Ano 3/);
     assert.match(workbook, /Conta Vinculada/);
     const sheetNames = [...workbook.matchAll(/<sheet name="([^"]+)"/g)].map((match) => match[1]);
     const transitionXml = files.get(`xl/worksheets/sheet${sheetNames.indexOf("Revis\u00e3o Tribut\u00e1ria") + 1}.xml`) ?? "";
     assert.match(transitionXml, /t="n"/);
     assert.ok([...files.entries()].some(([name, xml]) => name.startsWith("xl/worksheets/sheet") && xml.includes("TAX_TRANSITION_EFFECTIVE_LOAD_REQUIRES_EVIDENCE")));
+  } finally {
+    if (previousUrl === undefined) delete process.env.BETTER_AUTH_URL;
+    else process.env.BETTER_AUTH_URL = previousUrl;
+  }
+});
+
+test("rota XLSX gera composição SEM_DEMO separada e recalculada sem snapshot PCFP", async () => {
+  const previousUrl = process.env.BETTER_AUTH_URL;
+  process.env.BETTER_AUTH_URL = "https://repactuagov.test";
+  try {
+    const semDemo = {
+      regime: "SEM_DEMO" as const,
+      calculationId: "route-sem-demo",
+      referenceDate: "2026-12-14",
+      durationMonths: 12,
+      items: [{ id: "serv-1", description: "Coleta mensal", unit: "m²", monthlyQuantity: "10", unitPrice: "25.50" }],
+    };
+    const request = new Request("https://repactuagov.test/api/export/xlsx", {
+      method: "POST",
+      headers: { origin: "https://repactuagov.test", "content-type": "application/json" },
+      body: JSON.stringify({ semDemo }),
+    });
+    const response = await exportXlsx(request);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-disposition") ?? "", /planilhagov-sem-demo-2026-12-14\.xlsx/);
+    const files = unzipLocalEntries(new Uint8Array(await response.arrayBuffer()));
+    const workbook = files.get("xl/workbook.xml") ?? "";
+    assert.match(workbook, /Resumo SEM_DEMO/);
+    assert.match(workbook, /Itens SEM_DEMO/);
+    assert.doesNotMatch(workbook, /Resumo Geral|Postos|Renovação Ano/);
+    const names = [...workbook.matchAll(/<sheet name="([^"]+)"/g)].map((match) => match[1]);
+    const itemsXml = files.get(`xl/worksheets/sheet${names.indexOf("Itens SEM_DEMO") + 1}.xml`) ?? "";
+    assert.match(itemsXml, /t="n"/);
   } finally {
     if (previousUrl === undefined) delete process.env.BETTER_AUTH_URL;
     else process.env.BETTER_AUTH_URL = previousUrl;

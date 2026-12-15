@@ -15,6 +15,9 @@ import type {
   RepactuationOptions,
   RepactuationPostResult,
   RepactuationResult,
+  ReadjustmentOptions,
+  ReadjustmentPostResult,
+  ReadjustmentResult,
   RenewalOptions,
   RenewalProjection,
   RenewalRubricDelta,
@@ -174,8 +177,10 @@ function decimalBenefit(value: DecimalString | number | undefined, fallback: Dec
 
 function updateBenefits(benefits: BenefitsInput, override?: RepactuationBenefitsOverride): BenefitsInput {
   if (!override) return { ...benefits };
+  const transportChanged = override.transportFare !== undefined || override.transportTripsPerDay !== undefined;
   return {
     ...benefits,
+    ...(transportChanged ? { transportModes: undefined } : {}),
     transportFare: decimalBenefit(override.transportFare, benefits.transportFare) as string,
     transportTripsPerDay: decimalBenefit(override.transportTripsPerDay, benefits.transportTripsPerDay),
     foodAllowance: decimalBenefit(override.foodAllowance, benefits.foodAllowance) as string,
@@ -240,6 +245,64 @@ export function calculateRepactuation(input: CalculationInput, options: Repactua
   return {
     retroactiveMonths: options.retroactiveMonths, currentMonthlyTotal: decimalString(currentTotal), revisedMonthlyTotal: decimalString(revisedTotal), monthlyDifference: decimalString(difference), retroactiveDifference: decimalString(difference.times(options.retroactiveMonths)),
     posts, currentResult: current, revisedResult: revised, revisedInput, warnings: [...current.warnings, ...revised.warnings],
+  };
+}
+
+/**
+ * Applies a user-supplied accumulated index only when the caller explicitly selects
+ * the consolidated contract-price base. It does not change payroll inputs or modules.
+ */
+export function calculateReadjustment(input: CalculationInput, options: ReadjustmentOptions, currentResult?: CalculationResult): ReadjustmentResult {
+  const index = d(options.indexRate);
+  if (!index.isFinite() || index.lte(-1)) throw new Error("READJUSTMENT_INDEX_RATE_INVALID");
+  const retroactiveMonths = options.retroactiveMonths ?? 0;
+  if (!Number.isSafeInteger(retroactiveMonths) || retroactiveMonths < 0) throw new Error("READJUSTMENT_RETROACTIVE_MONTHS_INVALID");
+
+  const current = calculateOrUse(input, currentResult);
+  requireValidResult(current, "READJUSTMENT");
+  const currentTotal = d(current.contracts[0]?.totalMonthly ?? "0");
+  const warnings: Warning[] = [...current.warnings];
+  const hasSelectedBase = options.base === "CONTRACT_TOTAL";
+  const factor = new Decimal(1).plus(index);
+  const posts: ReadjustmentPostResult[] = (current.contracts[0]?.posts ?? []).map((post) => {
+    const present = d(post.contractCost);
+    const adjusted = hasSelectedBase ? present.times(factor) : present;
+    const difference = adjusted.minus(present);
+    return {
+      postId: post.postId,
+      code: post.code,
+      currentMonthly: decimalString(present),
+      adjustedMonthly: decimalString(adjusted),
+      monthlyDifference: decimalString(difference),
+      retroactiveDifference: decimalString(difference.times(retroactiveMonths)),
+    };
+  });
+  const monthlyDifference = posts.reduce((sum, post) => sum.plus(post.monthlyDifference), new Decimal(0));
+  if (!hasSelectedBase) {
+    addWarning(warnings, {
+      code: "READJUSTMENT_BASE_UNSPECIFIED",
+      severity: "WARNING",
+      message: "A base do reajuste não foi selecionada; nenhum índice foi aplicado ao preço. Defina e justifique a base contratual antes de interpretar a simulação.",
+    });
+  } else {
+    addWarning(warnings, {
+      code: "READJUSTMENT_INDEX_PREMISE",
+      severity: "INFO",
+      message: "O índice informado foi aplicado ao preço mensal consolidado após o Módulo 6. A simulação não presume elegibilidade, fonte do índice, data-base, interregno ou direito ao reajuste; confira o contrato e os dados do período.",
+    });
+  }
+  return {
+    indexRate: index.toString(),
+    ...(options.base ? { base: options.base } : {}),
+    retroactiveMonths,
+    currentMonthlyTotal: decimalString(currentTotal),
+    adjustedMonthlyTotal: decimalString(currentTotal.plus(monthlyDifference)),
+    monthlyDifference: decimalString(monthlyDifference),
+    annualDifference: decimalString(monthlyDifference.times(MONTHS_PER_YEAR)),
+    retroactiveDifference: decimalString(monthlyDifference.times(retroactiveMonths)),
+    posts,
+    currentResult: current,
+    warnings,
   };
 }
 

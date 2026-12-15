@@ -33,4 +33,9 @@ test("preserva escopo e alerta de conferência das CCTs no snapshot", () => {
     cctRecords: CCT_CANDIDATES,
   };
   assert.equal(isPlanSnapshot(snapshot), true);
+  const legacySnapshot = { ...snapshot, taxProfileDrafts: {
+    LUCRO_PRESUMIDO: snapshot.taxProfileDrafts.LUCRO_PRESUMIDO,
+    LUCRO_REAL: snapshot.taxProfileDrafts.LUCRO_REAL,
+  } };
+  assert.equal(isPlanSnapshot(legacySnapshot), true);
 });

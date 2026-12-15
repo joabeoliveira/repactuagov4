@@ -19,7 +19,7 @@ type Props = {
   formatCurrency: (value: string) => string;
 };
 
-type BenefitField = "transportFare" | "transportTripsPerDay" | "foodAllowance" | "employeeCoparticipation" | "transportRoute" | "agreementReference";
+type BenefitField = "transportFare" | "transportTripsPerDay" | "foodAllowance" | "employeeCoparticipation" | "employeeCoparticipationMode" | "employeeCoparticipationRate" | "transportModes" | "transportRoute" | "agreementReference";
 type InputTab = "materials" | "uniforms" | "epis" | "transport" | "food";
 type BenefitReferenceField = "source" | "date";
 type BenefitReferenceMap = Record<string, { source: string; date: string }>;
@@ -41,7 +41,12 @@ function tabForItem(item: InputItem): InputTab {
 }
 
 function categoryOptions(tab: InputTab) {
-  if (tab === "uniforms" || tab === "epis") return [
+  if (tab === "epis") return [
+    ["EPI", "Equipamento de proteção individual"],
+    ["UNIFORMES", "Uniforme"],
+    ["UNIFORMES_EPI", "Uniformes e EPIs (categoria legada)"],
+  ] as const;
+  if (tab === "uniforms") return [
     ["UNIFORMES", "Uniforme"],
     ["EPI", "Equipamento de proteção individual"],
     ["UNIFORMES_EPI", "Uniformes e EPIs (categoria legada)"],
@@ -185,11 +190,11 @@ export function InputsEditor({ input, contractResult, benefitReferences = EMPTY_
                     <InputField id={`${id}-label`} label="Descrição">
                       <input id={`${id}-label`} value={item.label ?? ""} placeholder="Ex.: Luvas de proteção" onChange={(event) => update(index, { label: event.target.value })} />
                     </InputField>
-                    <InputField id={`${id}-category`} label="Tipo de item">
+                    {(tab.id === "materials" || item.category === "UNIFORMES_EPI") && <InputField id={`${id}-category`} label="Tipo de item">
                       <select id={`${id}-category`} value={item.category ?? categoryOptions(tab.id)[0][0]} onChange={(event) => update(index, { category: event.target.value })}>
                         {categoryOptions(tab.id).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
                       </select>
-                    </InputField>
+                    </InputField>}
                     {tab.id === "materials" && <>
                       <InputField id={`${id}-unit`} label="Unidade de fornecimento">
                         <select id={`${id}-unit`} value={item.unit ?? "UN"} onChange={(event) => update(index, { unit: event.target.value })}>
@@ -267,7 +272,7 @@ export function InputsEditor({ input, contractResult, benefitReferences = EMPTY_
                       <small className="field-hint">O custo mensal é quantidade × preço ÷ vida útil. O valor residual fica zerado.</small>
                     </InputField>}
                     {usesReplacementInterval && <InputField id={`${id}-replacement-frequency`} label="Intervalo de reposição (meses)">
-                      <input id={`${id}-replacement-frequency`} type="number" min="0.01" step="0.1" value={item.replacementFrequencyMonths ?? "12"} onChange={(event) => update(index, { replacementFrequencyMonths: event.target.value })} />
+                      <input id={`${id}-replacement-frequency`} type="number" min="1" step="1" value={item.replacementFrequencyMonths ?? "12"} onChange={(event) => update(index, { replacementFrequencyMonths: event.target.value })} />
                       <small className="field-hint">O custo mensal é quantidade × preço ÷ intervalo de reposição.</small>
                     </InputField>}
                     <InputField id={`${id}-source`} label="Fonte do preço (não verificada)">
@@ -344,6 +349,31 @@ export function InputsEditor({ input, contractResult, benefitReferences = EMPTY_
 }
 
 
+function TransportModes({ post, daysPerMonth, onChange }: { post: CalculationInput["posts"][number]; daysPerMonth: string; onChange: (postId: string, field: BenefitField, value: string) => void }) {
+  const modes = post.benefits.transportModes?.length
+    ? post.benefits.transportModes
+    : [{ id: "legacy", mode: "Ônibus", fare: post.benefits.transportFare, tripsPerDay: post.benefits.transportTripsPerDay }];
+  const save = (next: typeof modes) => onChange(post.id, "transportModes", JSON.stringify(next));
+  return <div className="form-section">
+    <p className="field-note">Informe cada modalidade prevista para a localização do órgão. O cálculo mensal soma tarifa × passagens por dia × {daysPerMonth} dias; não é necessário cadastrar linhas ou trajetos individuais.</p>
+    {modes.map((mode, index) => <div className="form-grid" key={mode.id}>
+      <InputField id={`${post.id}-transport-mode-${index}`} label="Modal">
+        <select id={`${post.id}-transport-mode-${index}`} value={mode.mode} onChange={(event) => save(modes.map((item, i) => i === index ? { ...item, mode: event.target.value } : item))}>
+          {["Ônibus", "Metrô", "Trem", "Barca", "Outro"].map((option) => <option key={option}>{option}</option>)}
+        </select>
+      </InputField>
+      <InputField id={`${post.id}-transport-fare-${index}`} label="Tarifa por passagem (R$)">
+        <CurrencyInput id={`${post.id}-transport-fare-${index}`} value={mode.fare} onChange={(fare) => save(modes.map((item, i) => i === index ? { ...item, fare } : item))} />
+      </InputField>
+      <InputField id={`${post.id}-transport-trips-${index}`} label="Passagens por dia">
+        <input id={`${post.id}-transport-trips-${index}`} type="number" min="0" step="1" value={mode.tripsPerDay} onChange={(event) => save(modes.map((item, i) => i === index ? { ...item, tripsPerDay: event.target.value } : item))} />
+      </InputField>
+      <button className="button button-secondary" type="button" disabled={modes.length <= 1} onClick={() => save(modes.filter((_, i) => i !== index))}>Remover modal</button>
+    </div>)}
+    <button className="button button-secondary" type="button" onClick={() => save([...modes, { id: `modal-${Date.now()}`, mode: "Metrô", fare: "0", tripsPerDay: "0" }])}>Adicionar modalidade</button>
+  </div>;
+}
+
 function InputField({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
   return <div className="field"><label htmlFor={id}>{label}</label>{children}</div>;
 }
@@ -375,9 +405,7 @@ function BenefitsTab({ tab, posts, daysPerMonth, contractResult, onChange, rende
         const reference = references[benefitKey] ?? { source: "", date: "" };
         const fields: AiFieldDescriptor[] = transporte
           ? [
-              { key: "transportFare", label: `Posto ${post.code} · Tarifa por viagem (R$)`, value: post.benefits.transportFare, kind: "decimal" },
-              { key: "transportTripsPerDay", label: `Posto ${post.code} · Viagens por dia`, value: String(post.benefits.transportTripsPerDay), kind: "decimal" },
-              { key: "transportRoute", label: `Posto ${post.code} · Linha ou trajeto`, value: post.benefits.transportRoute ?? "", kind: "text" },
+              { key: "transportModes", label: `Posto ${post.code} · Modais, tarifas e viagens`, value: JSON.stringify(post.benefits.transportModes ?? []), kind: "text" },
             ]
           : [
               { key: "foodAllowance", label: `Posto ${post.code} · Benefício mensal (R$)`, value: post.benefits.foodAllowance, kind: "decimal" },
@@ -393,30 +421,25 @@ function BenefitsTab({ tab, posts, daysPerMonth, contractResult, onChange, rende
             </div>
             <div className="input-card-content">
               {transporte ? (
-                <div className="form-grid">
-                  <InputField id={`${post.id}-transport-fare`} label="Tarifa por viagem (R$)">
-                    <CurrencyInput id={`${post.id}-transport-fare`} value={post.benefits.transportFare} onChange={(value) => onChange(post.id, "transportFare", value)} />
-                    <small className="field-hint">Tarifa de uma viagem, antes do desconto do empregado.</small>
-                  </InputField>
-                  <InputField id={`${post.id}-transport-trips`} label="Viagens por dia">
-                    <input id={`${post.id}-transport-trips`} type="number" min="0" step="0.1" value={post.benefits.transportTripsPerDay} onChange={(event) => onChange(post.id, "transportTripsPerDay", event.target.value)} />
-                    <small className="field-hint">O custo bruto mensal usa os dias trabalhados informados no contrato ({daysPerMonth} dias): viagens/dia × tarifa × dias.</small>
-                  </InputField>
-                  <InputField id={`${post.id}-transport-route`} label="Linha ou trajeto de referência">
-                    <input id={`${post.id}-transport-route`} value={post.benefits.transportRoute ?? ""} placeholder="Ex.: linhas e trechos usuais do posto" onChange={(event) => onChange(post.id, "transportRoute", event.target.value)} />
-                    <small className="field-hint">Use como referência descritiva. O cálculo atual usa uma tarifa e um total de viagens por dia.</small>
-                  </InputField>
-                </div>
+                <TransportModes post={post} daysPerMonth={daysPerMonth} onChange={onChange} />
               ) : (
                 <div className="form-grid">
                   <InputField id={`${post.id}-food-allowance`} label="Vale-alimentação mensal (R$)">
                     <CurrencyInput id={`${post.id}-food-allowance`} value={post.benefits.foodAllowance} onChange={(value) => onChange(post.id, "foodAllowance", value)} />
                     <small className="field-hint">Valor mensal bruto do benefício por empregado.</small>
                   </InputField>
-                  <InputField id={`${post.id}-food-coparticipation`} label="Coparticipação mensal do empregado (R$)">
-                    <CurrencyInput id={`${post.id}-food-coparticipation`} value={post.benefits.employeeCoparticipation} onChange={(value) => onChange(post.id, "employeeCoparticipation", value)} />
-                    <small className="field-hint">Valor descontado do benefício por empregado, conforme o cenário.</small>
+                  <InputField id={`${post.id}-food-coparticipation-mode`} label="Forma de coparticipação">
+                    <select id={`${post.id}-food-coparticipation-mode`} value={post.benefits.employeeCoparticipationMode ?? "AMOUNT"} onChange={(event) => onChange(post.id, "employeeCoparticipationMode", event.target.value)}>
+                      <option value="PERCENT">Percentual do benefício</option><option value="AMOUNT">Valor mensal fixo</option>
+                    </select>
                   </InputField>
+                  {post.benefits.employeeCoparticipationMode === "PERCENT" ? <InputField id={`${post.id}-food-coparticipation-rate`} label="Percentual de coparticipação (%)">
+                    <input id={`${post.id}-food-coparticipation-rate`} type="number" min="0" max="100" step="0.01" value={Number(post.benefits.employeeCoparticipationRate ?? "0") * 100} onChange={(event) => onChange(post.id, "employeeCoparticipationRate", String(Number(event.target.value || 0) / 100))} />
+                    <small className="field-hint">O motor converte o percentual em reais sobre o benefício mensal.</small>
+                  </InputField> : <InputField id={`${post.id}-food-coparticipation`} label="Coparticipação mensal (R$)">
+                    <CurrencyInput id={`${post.id}-food-coparticipation`} value={post.benefits.employeeCoparticipation} onChange={(value) => onChange(post.id, "employeeCoparticipation", value)} />
+                  </InputField>}
+                  <small className="field-hint">No PAT, o limite de participação do trabalhador é apurado sobre o custo direto do benefício no período, não como teto individual universal. Confira o enquadramento e o instrumento coletivo aplicável.</small>
                   <InputField id={`${post.id}-agreement-reference`} label="CCT, acordo ou documento aplicável">
                     <input id={`${post.id}-agreement-reference`} value={post.benefits.agreementReference ?? ""} placeholder="Ex.: identificação e vigência do documento" onChange={(event) => onChange(post.id, "agreementReference", event.target.value)} />
                     <small className="field-hint">O sistema não verifica a vigência nem interpreta o documento.</small>
@@ -440,7 +463,7 @@ function BenefitsTab({ tab, posts, daysPerMonth, contractResult, onChange, rende
                 <strong>{transporte ? "Memória do vale-transporte" : "Vale-alimentação líquido"}</strong>
                 {transporte ? <>
                   <p>Bruto: <strong>{formatCurrency(rubric("M23_VT_GROSS") ?? "0")}</strong> · Desconto: <strong>{formatCurrency(rubric("M23_VT_DISCOUNT") ?? "0")}</strong> · Líquido: <strong>{formatCurrency(rubric("M23_VT_NET") ?? "0")}</strong></p>
-                </> : <p>Valor considerado: <strong>{formatCurrency(rubric("M23_FOOD") ?? "0")}</strong></p>}
+                </> : <p>Bruto: <strong>{formatCurrency(rubric("M23_FOOD_GROSS") ?? "0")}</strong> · Coparticipação: <strong>{formatCurrency(rubric("M23_FOOD_COPART") ?? "0")}</strong> · Líquido: <strong>{formatCurrency(rubric("M23_FOOD") ?? "0")}</strong></p>}
               </div>
               <section className="form-section" aria-label={`Ajuda para ${transporte ? "vale-transporte" : "vale-alimentação"} do posto ${post.code}`}>
                 <h4>Ajuda para preencher este benefício</h4>

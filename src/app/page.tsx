@@ -1,16 +1,19 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { calculate, calculateLinkedAccount, calculateRepactuation, Decimal, projectRenewal, simulateTaxTransition } from "../../dist/src/engine/index.js";
+import { calculate, calculateLinkedAccount, calculateReadjustment, calculateRepactuation, calculateSemDemo, Decimal, projectRenewal, simulateTaxTransition } from "../../dist/src/engine/index.js";
 import type {
   CalculationInput,
   LinkedAccountResult,
   PostInput,
+  ReadjustmentOptions,
   RepactuationOptions,
   RepactuationResult,
   RenewalOptions,
   RenewalProjection,
   ReplacementInput,
+  SemDemoCalculationInput,
+  SemDemoServiceItemInput,
   TaxProfile,
   TaxTransitionOptions,
 } from "@/engine/types";
@@ -21,13 +24,15 @@ import { AuditPanel } from "./audit-panel";
 import type { AuditNotes } from "./audit-panel";
 import { rubricRateNotes } from "./module-rates";
 import { createTaxProfileDrafts, updateProfileRate } from "./tax-profiles";
-import type { AvailableTaxProfileType } from "./tax-profiles";
+import type { AvailableTaxProfileType, TaxProfileRateField } from "./tax-profiles";
 import { describeCoverage, updatePostSchedule } from "./coverage";
 import { CurrencyInput, formatCurrency } from "./currency-input";
 import { AccessShell } from "./access-shell";
-import type { AppArea } from "./access-shell";
+import type { ShellArea } from "./access-shell";
 import { ContractTools } from "./contract-tools";
-import type { RepactuationDraft } from "./contract-tools";
+import type { ReadjustmentDraft, RepactuationDraft } from "./contract-tools";
+import { DashboardPanel } from "./dashboard-panel";
+import { SemDemoTools } from "./sem-demo-tools";
 import { PlanManager } from "./plan-manager";
 import type { PlanSnapshot } from "./plan-snapshot";
 import { CctLibraryPanel } from "./cct-library-panel";
@@ -38,8 +43,8 @@ type ActiveStep = 1 | 2 | 3 | 4;
 type BenefitReference = { source: string; date: string };
 type PostTextField = "code" | "role" | "schedule" | "quantity" | "coverageFactor" | "salaryBase";
 type AllowanceField = "insalubrityRate" | "insalubrityBase" | "dangerRate" | "nightRate" | "nightBase";
-type BenefitField = "transportFare" | "transportTripsPerDay" | "foodAllowance" | "employeeCoparticipation";
-type TaxRateField = "pis" | "cofins";
+type BenefitField = "transportFare" | "transportTripsPerDay" | "foodAllowance" | "employeeCoparticipation" | "transportModes" | "employeeCoparticipationMode" | "employeeCoparticipationRate";
+type TaxRateField = TaxProfileRateField;
 const decimalInputPattern = /^(?:\d+(?:[.,]\d{1,2})?|[.,]\d{1,2})$/;
 
 const moduleLabels: Record<string, string> = {
@@ -87,6 +92,8 @@ function taxRate(profile: TaxProfile, field: TaxRateField): string {
   if (profile.type === "LUCRO_PRESUMIDO") {
     return field === "pis" ? profile.pis : profile.cofins;
   }
+  if (profile.type === "SIMPLES_ANEXO_IV") return field === "pis" ? profile.pis : field === "cofins" ? profile.cofins : "0";
+  if (profile.type === "DESONERADO_CPRB") return field === "cprb" ? profile.cprb : field === "reoneration" ? profile.reoneration : "0";
   return "0";
 }
 
@@ -124,7 +131,7 @@ export default function Home() {
   const [taxFieldsVersion, setTaxFieldsVersion] = useState(0);
   const [manuallyAdjustedCoverage, setManuallyAdjustedCoverage] = useState<Set<string>>(new Set());
   const [activeStep, setActiveStep] = useState<ActiveStep>(1);
-  const [activeArea, setActiveArea] = useState<AppArea>("pcfp");
+  const [activeArea, setActiveArea] = useState<ShellArea>("pcfp");
   const [expandedModules, setExpandedModules] = useState<Set<string>>(new Set(["M1"]));
   const [auditNotes, setAuditNotes] = useState<AuditNotes>({});
   const [benefitReferences, setBenefitReferences] = useState<Record<string, BenefitReference>>({});
@@ -132,6 +139,8 @@ export default function Home() {
   const [cctRecords, setCctRecords] = useState<CctLibraryRecord[]>([]);
   const [exportingXlsx, setExportingXlsx] = useState(false);
   const [exportError, setExportError] = useState("");
+  const [exportingSemDemo, setExportingSemDemo] = useState(false);
+  const [semDemoExportError, setSemDemoExportError] = useState("");
   const [taxTransitionOptions, setTaxTransitionOptions] = useState<TaxTransitionOptions>({
     enabled: false,
     targetRate: "0.063",
@@ -156,7 +165,34 @@ export default function Home() {
     newSalaryBaseByPost: {},
     newBenefitsByPost: {},
   });
+  const [readjustmentDraft, setReadjustmentDraft] = useState<ReadjustmentDraft>({
+    enabled: false,
+    indexRatePercent: "0",
+    retroactiveMonths: 0,
+    contractTotalBaseSelected: false,
+  });
+  const [semDemoInput, setSemDemoInput] = useState<SemDemoCalculationInput>({
+    regime: "SEM_DEMO",
+    calculationId: "sem-demo-session",
+    referenceDate: createDemoInput().referenceDate,
+    durationMonths: 12,
+    items: [],
+  });
   const result = useMemo(() => calculate(input), [input]);
+  const semDemoResult = useMemo(() => calculateSemDemo(semDemoInput), [semDemoInput]);
+  const readjustmentState = useMemo(() => {
+    if (!readjustmentDraft.enabled || result.status === "INVALID") return { projection: undefined, options: undefined, error: undefined };
+    try {
+      const options: ReadjustmentOptions = {
+        indexRate: new Decimal(readjustmentDraft.indexRatePercent.trim() || "0").div(100).toString(),
+        retroactiveMonths: readjustmentDraft.retroactiveMonths,
+        ...(readjustmentDraft.contractTotalBaseSelected ? { base: "CONTRACT_TOTAL" as const } : {}),
+      };
+      return { projection: calculateReadjustment(input, options, result), options, error: undefined };
+    } catch {
+      return { projection: undefined, options: undefined, error: "Confira o percentual do índice e os meses retroativos." };
+    }
+  }, [input, result, readjustmentDraft]);
   const renewalState = useMemo(() => {
     if (result.status === "INVALID") return { projection: undefined, error: undefined };
     try { return { projection: projectRenewal(input, renewalOptions, result), error: undefined }; }
@@ -246,7 +282,6 @@ export default function Home() {
   function updateTaxRate(field: TaxRateField, value: string) {
     const rate = toRate(value);
     const type = input.taxProfile.type;
-    if (type !== "LUCRO_REAL" && type !== "LUCRO_PRESUMIDO") return;
     const profile = updateProfileRate(taxProfileDrafts[type], field, rate);
     setTaxProfileDrafts((current) => ({ ...current, [type]: profile }));
     setInput((current) => ({ ...current, taxProfile: profile }));
@@ -293,7 +328,14 @@ export default function Home() {
   }
 
   function updateBenefit(index: number, field: BenefitField, value: string) {
-    const normalized = toMoneyInput(value);
+    let normalized: unknown = value;
+    if (field === "transportModes") {
+      try { normalized = JSON.parse(value); } catch { return; }
+    } else if (field === "employeeCoparticipationMode") {
+      normalized = value === "PERCENT" ? "PERCENT" : "AMOUNT";
+    } else if (field === "employeeCoparticipationRate") {
+      normalized = value;
+    } else normalized = toMoneyInput(value);
     setInput((current) => ({
       ...current,
       posts: current.posts.map((post, postIndex) =>
@@ -399,7 +441,7 @@ export default function Home() {
 
   function loadPlan(snapshot: PlanSnapshot) {
     setInput(snapshot.input);
-    setTaxProfileDrafts(snapshot.taxProfileDrafts);
+    setTaxProfileDrafts({ ...createTaxProfileDrafts(), ...snapshot.taxProfileDrafts, [snapshot.input.taxProfile.type]: snapshot.input.taxProfile });
     setManuallyAdjustedCoverage(new Set(snapshot.manuallyAdjustedCoverage));
     setActiveStep(snapshot.activeStep);
     setExpandedModules(new Set(snapshot.expandedModules));
@@ -434,6 +476,7 @@ export default function Home() {
           adjustments: {
             ...(renewalProjection ? { renewal: renewalOptions } : {}),
             ...(repactuationState.options ? { repactuation: repactuationState.options } : {}),
+            ...(readjustmentState.options ? { readjustment: readjustmentState.options } : {}),
             ...(taxTransitionOptions.enabled && taxTransitionProjection ? {
               taxTransition: { ...taxTransitionOptions, currentRegime: input.taxProfile.type },
             } : {}),
@@ -463,13 +506,66 @@ export default function Home() {
     }
   }
 
+  async function exportSemDemoXlsx() {
+    setExportingSemDemo(true);
+    setSemDemoExportError("");
+    try {
+      const response = await fetch("/api/export/xlsx", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ semDemo: semDemoInput }),
+      });
+      if (!response.ok) {
+        const payload: unknown = await response.json().catch(() => null);
+        const message = payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string"
+          ? payload.error
+          : "Não foi possível gerar a composição XLSX.";
+        throw new Error(message);
+      }
+      const file = await response.blob();
+      const url = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `planilhagov-sem-demo-${semDemoInput.referenceDate}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setSemDemoExportError(error instanceof Error ? error.message : "Não foi possível gerar a composição XLSX.");
+    } finally {
+      setExportingSemDemo(false);
+    }
+  }
+
   function expandAll(expanded: boolean) {
     setExpandedModules(expanded ? new Set(modules.map((module) => module.code)) : new Set());
   }
 
   return (
     <AccessShell activeArea={activeArea} onNavigate={setActiveArea}>
-      {activeArea !== "pcfp" ? (
+      {activeArea === "dashboard" ? (
+        <DashboardPanel
+          input={input}
+          result={result}
+          monthlyTotal={monthlyTotal}
+          globalTotal={globalTotal}
+          formatCurrency={formatCurrency}
+          onOpenPlan={() => setActiveArea("pcfp")}
+          onNavigate={setActiveArea}
+        />
+      ) : activeArea === "sem-demo" ? (
+        <SemDemoTools
+          input={semDemoInput}
+          result={semDemoResult}
+          onInputChange={(patch) => setSemDemoInput((current) => ({ ...current, ...patch }))}
+          onItemsChange={(items: SemDemoServiceItemInput[]) => setSemDemoInput((current) => ({ ...current, items }))}
+          formatCurrency={formatCurrency}
+          exporting={exportingSemDemo}
+          exportError={semDemoExportError}
+          onExport={() => void exportSemDemoXlsx()}
+        />
+      ) : activeArea !== "pcfp" ? (
         <ContractTools
           area={activeArea}
           input={input}
@@ -487,6 +583,10 @@ export default function Home() {
           repactuationProjection={repactuationState.projection}
           repactuationError={repactuationState.error}
           onRepactuationChange={(patch) => setRepactuationDraft((current) => ({ ...current, ...patch }))}
+          readjustmentDraft={readjustmentDraft}
+          readjustmentProjection={readjustmentState.projection}
+          readjustmentError={readjustmentState.error}
+          onReadjustmentChange={(patch) => setReadjustmentDraft((current) => ({ ...current, ...patch }))}
           formatCurrency={formatCurrency}
         />
       ) : (
@@ -604,25 +704,33 @@ export default function Home() {
                       value={input.taxProfile.type}
                       onChange={(event) => {
                         const value = event.target.value;
-                        if (value === "LUCRO_REAL" || value === "LUCRO_PRESUMIDO") updateProfileType(value);
+                        if (value === "LUCRO_REAL" || value === "LUCRO_PRESUMIDO" || value === "SIMPLES_ANEXO_IV" || value === "DESONERADO_CPRB") updateProfileType(value);
                       }}
                     >
                       <option value="LUCRO_PRESUMIDO">Lucro presumido</option>
                       <option value="LUCRO_REAL">Lucro real</option>
-                      <option value="SIMPLES_ANEXO_IV" disabled>Simples Nacional · Anexo IV (em desenvolvimento)</option>
-                      <option value="DESONERADO_CPRB" disabled>Desonerado · CPRB (em desenvolvimento)</option>
+                      <option value="SIMPLES_ANEXO_IV">Simples Nacional · Anexo IV</option>
+                      <option value="DESONERADO_CPRB">Desonerado · CPRB</option>
                     </select>
                   </Field>
-                  <TaxPercentField key={`${input.taxProfile.type}-${taxFieldsVersion}-pis`} label="PIS" id="tax-pis" value={toPercentInput(taxRate(input.taxProfile, "pis"))} onChange={(value) => updateTaxRate("pis", value)} />
-                  <TaxPercentField key={`${input.taxProfile.type}-${taxFieldsVersion}-cofins`} label="COFINS" id="tax-cofins" value={toPercentInput(taxRate(input.taxProfile, "cofins"))} onChange={(value) => updateTaxRate("cofins", value)} />
+                  {input.taxProfile.type === "DESONERADO_CPRB" ? <>
+                    <TaxPercentField key={`${input.taxProfile.type}-${taxFieldsVersion}-cprb`} label="CPRB" id="tax-cprb" value={toPercentInput(taxRate(input.taxProfile, "cprb"))} onChange={(value) => updateTaxRate("cprb", value)} />
+                    <TaxPercentField key={`${input.taxProfile.type}-${taxFieldsVersion}-reoneration`} label="Reoneração" id="tax-reoneration" value={toPercentInput(taxRate(input.taxProfile, "reoneration"))} onChange={(value) => updateTaxRate("reoneration", value)} />
+                  </> : <>
+                    <TaxPercentField key={`${input.taxProfile.type}-${taxFieldsVersion}-pis`} label="PIS" id="tax-pis" value={toPercentInput(taxRate(input.taxProfile, "pis"))} onChange={(value) => updateTaxRate("pis", value)} />
+                    <TaxPercentField key={`${input.taxProfile.type}-${taxFieldsVersion}-cofins`} label="COFINS" id="tax-cofins" value={toPercentInput(taxRate(input.taxProfile, "cofins"))} onChange={(value) => updateTaxRate("cofins", value)} />
+                  </>}
                 </div>
                 <p className="field-note">
                   {input.taxProfile.type === "LUCRO_REAL"
-                    ? "Referência nominal sem desconto de créditos. Informe as alíquotas efetivas aplicáveis ao cenário."
-                    : "Valores de referência do regime cumulativo; confira sua aplicação ao cenário."}
-                  {" "}As alíquotas são demonstrativas e não homologadas.
+                    ? "Informe as alíquotas efetivas após créditos, aplicáveis ao cenário."
+                    : input.taxProfile.type === "SIMPLES_ANEXO_IV"
+                      ? "Informe a carga efetiva aplicável ao Simples Anexo IV; o motor usa o parâmetro DAS quando configurado."
+                      : input.taxProfile.type === "DESONERADO_CPRB"
+                        ? "Informe CPRB conforme o cenário. A reoneração fica registrada como premissa, mas ainda não é aplicada ao cálculo deste perfil pelo motor."
+                        : "Valores de referência do regime cumulativo; confira sua aplicação ao cenário."}
+                  {" "}As alíquotas são premissas editáveis e demonstrativas, não homologadas. Confira antes de usar.
                 </p>
-                <p className="field-note">Simples Nacional e CPRB ainda não podem ser selecionados: o cálculo específico desses perfis está em desenvolvimento.</p>
               </fieldset>
 
               <details className="parameter-editor">
@@ -737,34 +845,19 @@ export default function Home() {
                       <div className="subsection">
                         <h4>Remuneração e adicionais</h4>
                         <div className="form-grid">
-                          <PercentField label="Insalubridade" id={`post-${post.id}-insalubrity`} value={toPercentInput(post.allowances.insalubrityRate)} onChange={(value) => updateAllowance(index, "insalubrityRate", value, true)} />
+                          <RateChoiceField label="Insalubridade" id={`post-${post.id}-insalubrity`} value={toPercentInput(post.allowances.insalubrityRate)} options={["0", "10", "20", "40"]} onChange={(value) => updateAllowance(index, "insalubrityRate", value, true)} />
                           <Field label="Base de insalubridade (R$)" id={`post-${post.id}-insalubrity-base`}>
-                            <CurrencyInput id={`post-${post.id}-insalubrity-base`} value={post.allowances.insalubrityBase ?? "0"} onChange={(value) => updateAllowance(index, "insalubrityBase", value, false)} />
+                            <CurrencyInput id={`post-${post.id}-insalubrity-base`} value={post.allowances.insalubrityBase ?? post.salaryBase} onChange={(value) => updateAllowance(index, "insalubrityBase", value, false)} />
+                            <small className="field-hint">Inicia com o salário-base. Ao informar outro valor, ele passa a ser uma premissa explícita; confira a regra aplicável ao posto.</small>
                           </Field>
-                          <PercentField label="Periculosidade" id={`post-${post.id}-danger`} value={toPercentInput(post.allowances.dangerRate)} onChange={(value) => updateAllowance(index, "dangerRate", value, true)} />
+                          <RateChoiceField label="Periculosidade" id={`post-${post.id}-danger`} value={toPercentInput(post.allowances.dangerRate)} options={["0", "30"]} onChange={(value) => updateAllowance(index, "dangerRate", value, true)} />
                           <PercentField label="Adicional noturno" id={`post-${post.id}-night`} value={toPercentInput(post.allowances.nightRate)} onChange={(value) => updateAllowance(index, "nightRate", value, true)} />
                           <Field label="Base noturna (R$)" id={`post-${post.id}-night-base`}>
                             <CurrencyInput id={`post-${post.id}-night-base`} value={post.allowances.nightBase ?? "0"} onChange={(value) => updateAllowance(index, "nightBase", value, false)} />
                           </Field>
                         </div>
                       </div>
-                      <div className="subsection">
-                        <h4>Benefícios</h4>
-                        <div className="form-grid">
-                          <Field label="Tarifa de transporte (R$)" id={`post-${post.id}-fare`}>
-                            <CurrencyInput id={`post-${post.id}-fare`} value={post.benefits.transportFare} onChange={(value) => updateBenefit(index, "transportFare", value)} />
-                          </Field>
-                          <Field label="Viagens por dia" id={`post-${post.id}-trips`}>
-                            <input id={`post-${post.id}-trips`} type="number" min="0" step="0.1" value={post.benefits.transportTripsPerDay} onChange={(event) => updateBenefit(index, "transportTripsPerDay", event.target.value)} />
-                          </Field>
-                          <Field label="Vale-alimentação (R$)" id={`post-${post.id}-food`}>
-                            <CurrencyInput id={`post-${post.id}-food`} value={post.benefits.foodAllowance} onChange={(value) => updateBenefit(index, "foodAllowance", value)} />
-                          </Field>
-                          <Field label="Coparticipação (R$)" id={`post-${post.id}-coparticipation`}>
-                            <CurrencyInput id={`post-${post.id}-coparticipation`} value={post.benefits.employeeCoparticipation} onChange={(value) => updateBenefit(index, "employeeCoparticipation", value)} />
-                          </Field>
-                        </div>
-                      </div>
+                      <p className="field-note">Vale-transporte e vale-alimentação são configurados na etapa Insumos, onde você pode ver a memória de cálculo.</p>
                       <div className="toggle-list">
                         <ToggleField label="Prever substituto em férias" checked={post.replacement.vacationSubstitute} onChange={(value) => updateReplacement(index, "vacationSubstitute", value)} />
                         <ToggleField label="Prever substituto intrajornada" checked={post.replacement.intradaySubstitute} onChange={(value) => updateReplacement(index, "intradaySubstitute", value)} />
@@ -793,12 +886,19 @@ export default function Home() {
                 ...current,
                 [key]: { source: current[key]?.source ?? "", date: current[key]?.date ?? "", [field]: value },
               }))}
-              onBenefitsChange={(postId, field, value) => setInput((current) => ({
-                ...current,
-                posts: current.posts.map((post) => post.id === postId
-                  ? { ...post, benefits: { ...post.benefits, [field]: toMoneyInput(value) } }
-                  : post),
-              }))}
+              onBenefitsChange={(postId, field, value) => setInput((current) => {
+                let normalized: unknown = value;
+                if (field === "transportModes") {
+                  try { normalized = JSON.parse(value); } catch { return current; }
+                } else if (field === "employeeCoparticipationMode") normalized = value === "PERCENT" ? "PERCENT" : "AMOUNT";
+                else if (field !== "employeeCoparticipationRate") normalized = toMoneyInput(value);
+                return {
+                  ...current,
+                  posts: current.posts.map((post) => post.id === postId
+                    ? { ...post, benefits: { ...post.benefits, [field]: normalized } }
+                    : post),
+                };
+              })}
               renderAiHelp={(category, fields, onAccept) => {
                 const post = input.posts.find((candidate) => fields.some((field) => field.label.startsWith(`Posto ${candidate.code} ·`)));
                 return <AiFieldAssistance
@@ -829,6 +929,7 @@ export default function Home() {
               renewalProjection={renewalProjection}
               taxTransitionProjection={taxTransitionProjection}
               repactuationProjection={repactuationState.projection}
+              readjustmentProjection={readjustmentState.projection}
               linkedAccountProjection={linkedAccountProjection}
             />
           )}
@@ -868,7 +969,7 @@ export default function Home() {
               <button className="button button-primary" type="button" onClick={() => void exportXlsx()} disabled={exportingXlsx || result.status === "INVALID"}>
                 {exportingXlsx ? "Gerando Excel…" : "Baixar Excel"}
               </button>
-              <small>{7 + input.posts.length + 2 + (repactuationState.projection ? 1 : 0) + (taxTransitionProjection ? 1 : 0)} abas · valores estáticos · sem fórmulas</small>
+              <small>{7 + input.posts.length + 2 + (repactuationState.projection ? 1 : 0) + (readjustmentState.projection ? 1 : 0) + (taxTransitionProjection ? 1 : 0)} abas · valores estáticos · sem fórmulas</small>
               {exportError && <p className="field-error" role="alert">{exportError}</p>}
             </div>
 
@@ -1010,6 +1111,11 @@ function PercentField({
       </div>
     </Field>
   );
+}
+
+function RateChoiceField({ label, id, value, options, onChange }: { label: string; id: string; value: string; options: string[]; onChange: (value: string) => void }) {
+  const choices = options.includes(value) ? options : [...options, value].sort((a, b) => Number(a) - Number(b));
+  return <Field label={label} id={id}><select id={id} value={value} onChange={(event) => onChange(event.target.value)}>{choices.map((rate) => <option key={rate} value={rate}>{rate}%{rate === "0" ? " · não aplicável" : ""}</option>)}</select></Field>;
 }
 
 function CoverageNumberInput({

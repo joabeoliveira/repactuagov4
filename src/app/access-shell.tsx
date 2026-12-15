@@ -5,7 +5,8 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 export type AccessUser = { id: string; email: string; name: string; role?: string | null };
 
 type Panel = "login" | "account" | "admin";
-export type AppArea = "pcfp" | "repactuation" | "tax-transition" | "renewal" | "linked-account";
+export type AppArea = "pcfp" | "repactuation" | "readjustment" | "tax-transition" | "renewal" | "linked-account";
+export type ShellArea = "dashboard" | "sem-demo" | AppArea;
 type AccessContextValue = {
   user: AccessUser | null;
   loading: boolean;
@@ -36,10 +37,13 @@ function SidebarChevron() {
   return <svg className="sidebar-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>;
 }
 
-function areaLabel(area: AppArea): string {
+function areaLabel(area: ShellArea): string {
   switch (area) {
+    case "dashboard": return "Painel";
+    case "sem-demo": return "Serviços sem dedicação exclusiva";
     case "pcfp": return "Forma\u00e7\u00e3o de pre\u00e7os";
     case "repactuation": return "Repactua\u00e7\u00e3o";
+    case "readjustment": return "Reajuste";
     case "tax-transition": return "Revis\u00e3o Tribut\u00e1ria CBS/IBS";
     case "renewal": return "Renova\u00e7\u00e3o";
     case "linked-account": return "Conta-Dep\u00f3sito Vinculada";
@@ -75,7 +79,7 @@ async function api(url: string, body?: unknown) {
   return data;
 }
 
-export function AccessShell({ children, activeArea, onNavigate }: { children: React.ReactNode; activeArea: AppArea; onNavigate: (area: AppArea) => void }) {
+export function AccessShell({ children, activeArea, onNavigate }: { children: React.ReactNode; activeArea: ShellArea; onNavigate: (area: ShellArea) => void }) {
   const [user, setUser] = useState<AccessUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -89,7 +93,7 @@ export function AccessShell({ children, activeArea, onNavigate }: { children: Re
   const [adminPassword, setAdminPassword] = useState("");
   const [users, setUsers] = useState<AccessUser[]>([]);
   const [selectedUser, setSelectedUser] = useState("");
-  const [limit, setLimit] = useState("30");
+  const [limit, setLimit] = useState("100");
   const [resetPassword, setResetPassword] = useState("");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const accountMenuRef = useRef<HTMLDetailsElement>(null);
@@ -221,21 +225,24 @@ export function AccessShell({ children, activeArea, onNavigate }: { children: Re
           <nav className="sidebar-nav" aria-label="Navegação principal">
             <details className="sidebar-overview" open>
               <summary className="sidebar-section-trigger"><span>Visão geral</span><SidebarChevron /></summary>
-              <button className="sidebar-link sidebar-link-disabled" type="button" disabled aria-label="Painel: em breve">
-                <NavigationIcon name="dashboard" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Painel</span><small className="sidebar-item-status">Em breve</small></span>
+              <button className={`sidebar-link ${activeArea === "dashboard" ? "sidebar-link-active" : ""}`} type="button" aria-current={activeArea === "dashboard" ? "page" : undefined} onClick={() => { setMobileNavOpen(false); onNavigate("dashboard"); }}>
+                <NavigationIcon name="dashboard" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Painel</span><small className="sidebar-item-status">Resumo da sessão</small></span>
               </button>
             </details>
             <details className="sidebar-menu-group" open>
-              <summary className="sidebar-section-trigger"><span>PCFP</span><span className="sidebar-count">3</span><SidebarChevron /></summary>
+              <summary className="sidebar-section-trigger"><span>PCFP</span><span className="sidebar-count">4</span><SidebarChevron /></summary>
               <div className="sidebar-subnav">
                 <button className={`sidebar-link ${activeArea === "pcfp" ? "sidebar-link-active" : ""}`} type="button" aria-current={activeArea === "pcfp" ? "page" : undefined} onClick={() => { setMobileNavOpen(false); onNavigate("pcfp"); }}>
                   <NavigationIcon name="tender" /><span>{"Licita\u00e7\u00e3o"}</span>
                 </button>
-                <span className="sidebar-link sidebar-link-disabled" aria-disabled="true">
-                  <NavigationIcon name="direct" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Dispensa de licitação</span><small className="sidebar-item-status">Em breve</small></span>
+                <button className={`sidebar-link ${activeArea === "sem-demo" ? "sidebar-link-active" : ""}`} type="button" aria-current={activeArea === "sem-demo" ? "page" : undefined} onClick={() => { setMobileNavOpen(false); onNavigate("sem-demo"); }}>
+                  <NavigationIcon name="direct" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Serviços sem dedicação exclusiva</span><small className="sidebar-item-status">Composição direta disponível</small></span>
+                </button>
+                  <span className="sidebar-link sidebar-link-disabled" aria-disabled="true">
+                  <NavigationIcon name="direct" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Dispensa de licitação</span><small className="sidebar-item-status">Em breve · fluxo pendente</small></span>
                 </span>
                 <span className="sidebar-link sidebar-link-disabled" aria-disabled="true">
-                  <NavigationIcon name="registry" /><span className="sidebar-link-copy"><span className="sidebar-link-label">SRP</span><small className="sidebar-item-status">Em breve</small></span>
+                  <NavigationIcon name="registry" /><span className="sidebar-link-copy"><span className="sidebar-link-label">SRP</span><small className="sidebar-item-status">Em breve · fluxo pendente</small></span>
                 </span>
               </div>
             </details>
@@ -243,7 +250,7 @@ export function AccessShell({ children, activeArea, onNavigate }: { children: Re
               <summary className="sidebar-section-trigger"><span>Recomposição de custos</span><span className="sidebar-count">3</span><SidebarChevron /></summary>
               <div className="sidebar-subnav">
                 <button className={`sidebar-link ${activeArea === "repactuation" ? "sidebar-link-active" : ""}`} type="button" aria-current={activeArea === "repactuation" ? "page" : undefined} onClick={() => { setMobileNavOpen(false); onNavigate("repactuation"); }}><NavigationIcon name="repactuation" /><span className="sidebar-link-copy"><span className="sidebar-link-label">{"Repactua\u00e7\u00e3o"}</span><small className="sidebar-item-status">Simula\u00e7\u00e3o dispon\u00edvel</small></span></button>
-                <span className="sidebar-link sidebar-link-disabled" aria-disabled="true"><NavigationIcon name="adjustment" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Reajuste</span><small className="sidebar-item-status">{"Em breve \u00b7 motor pr\u00f3prio pendente"}</small></span></span>
+                <button className={`sidebar-link ${activeArea === "readjustment" ? "sidebar-link-active" : ""}`} type="button" aria-current={activeArea === "readjustment" ? "page" : undefined} onClick={() => { setMobileNavOpen(false); onNavigate("readjustment"); }}><NavigationIcon name="adjustment" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Reajuste</span><small className="sidebar-item-status">Simulação disponível</small></span></button>
                 <span className="sidebar-link sidebar-link-disabled" aria-disabled="true"><NavigationIcon name="balance" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Reequilíbrio/Revisão</span><small className="sidebar-item-status">{"Em breve \u00b7 fluxo e crit\u00e9rios pendentes"}</small></span></span>
               </div>
             </details>
@@ -263,7 +270,7 @@ export function AccessShell({ children, activeArea, onNavigate }: { children: Re
                     <NavigationIcon name="users" /><span>Usuários e limites</span>
                   </button>
                 ) : (
-                  <span className="sidebar-link sidebar-link-disabled" aria-disabled="true"><NavigationIcon name="general" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Configurações gerais</span><small className="sidebar-item-status">Em breve</small></span></span>
+                  <span className="sidebar-link sidebar-link-disabled" aria-disabled="true"><NavigationIcon name="general" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Configurações gerais</span><small className="sidebar-item-status">Em breve · opções gerais pendentes</small></span></span>
                 )}
               </div>
             </details>

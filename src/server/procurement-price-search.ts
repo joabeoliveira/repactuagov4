@@ -50,6 +50,23 @@ function validDate(value: string): boolean {
 function normalize(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
 }
+const SEARCH_EQUIVALENTS: Record<string, string[]> = {
+  blusa: ['camisa', 'camiseta'],
+  camisa: ['blusa', 'camiseta'],
+  camiseta: ['blusa', 'camisa'],
+  auricular: ['auditivo', 'auditiva', 'abafador', 'plug'],
+  auditivo: ['auricular', 'abafador', 'plug'],
+  auditiva: ['auricular', 'abafador', 'plug'],
+  abafador: ['auricular', 'auditivo', 'auditiva'],
+  plug: ['auricular', 'auditivo', 'auditiva'],
+  branca: ['branco'],
+  branco: ['branca'],
+};
+
+function queryGroups(query: string): string[][] {
+  return [...new Set(normalize(query).split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 2))]
+    .map((word) => [word, ...(SEARCH_EQUIVALENTS[word] ?? [])]);
+}
 function pncpUrl(record: JsonRecord): string | null {
   const raw = str(record.idContratacaoPNCP);
   // Current Compras.gov.br item rows publish CNPJ-modality-sequencial/year.
@@ -106,8 +123,8 @@ export async function searchProcurementPrices(
   if (periodDays > 365) throw new Error('O intervalo de consulta não pode exceder 365 dias.');
   const requestedPages = options.maxPages ?? 3;
   const maxPages = Number.isFinite(requestedPages) ? Math.max(1, Math.min(10, Math.floor(requestedPages))) : 3;
-  const queryWords = normalize(query).split(/\s+/).filter((word) => word.length > 2);
-  const records: ProcurementPriceRecord[] = [];
+  const groups = queryGroups(query);
+  const ranked = new Map<string, { record: ProcurementPriceRecord; matches: number }>();
   const getPage = async (page: number) => {
     const url = new URL(API);
     url.searchParams.set('pagina', String(page));
@@ -134,12 +151,15 @@ export async function searchProcurementPrices(
       if (!record) continue;
       const recordDay = record.date;
       if (recordDay < options.dateFrom || recordDay > options.dateTo) continue;
-      const desc = normalize(record.description);
-      const matchedWords = queryWords.filter((word) => desc.includes(word)).length;
-      if (queryWords.length && matchedWords < Math.min(2, queryWords.length)) continue;
+      const descWords = new Set(normalize(record.description).split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+      const matchedWords = groups.filter((group) => group.some((word) => descWords.has(word))).length;
+      if (groups.length && matchedWords < Math.min(2, groups.length)) continue;
       if (options.municipality && (!record.municipality || !normalize(record.municipality).includes(normalize(options.municipality)))) continue;
-      records.push(record);
+      const previous = ranked.get(record.id);
+      if (!previous || matchedWords > previous.matches) ranked.set(record.id, { record, matches: matchedWords });
     }
   }
-  return records.sort((left, right) => right.date.localeCompare(left.date));
+  return [...ranked.values()]
+    .sort((left, right) => right.matches - left.matches || right.record.date.localeCompare(left.record.date))
+    .map(({ record }) => record);
 }

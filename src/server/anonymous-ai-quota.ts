@@ -1,36 +1,16 @@
-﻿import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
+export { ANONYMOUS_AI_DAILY_LIMIT, DEFAULT_AI_DAILY_LIMIT } from "./ai-constants";
 
-const DAILY_LIMIT = 30;
-type Usage = { day: string; count: number };
-type AnonymousQuotaGlobal = typeof globalThis & { __repactuaAnonymousAiUsage?: Map<string, Usage> };
-const runtime = globalThis as AnonymousQuotaGlobal;
-const usage = runtime.__repactuaAnonymousAiUsage ??= new Map<string, Usage>();
-
-function saoPauloDay(now: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Sao_Paulo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
-}
-
-/** Hashes the client address before retaining an in-process daily usage key. */
+/** Hashes a client address. Production must configure the trusted proxy's overwritten IP header. */
 export function anonymousAiClientKey(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",", 1)[0]?.trim();
-  const address = forwarded || request.headers.get("x-real-ip")?.trim() || "local-shared";
-  return createHash("sha256").update(address).digest("hex");
-}
-
-/** A lightweight per-address daily cap for unauthenticated AI access. */
-export function consumeAnonymousAiQuota(clientKey: string, now = new Date()): boolean {
-  const day = saoPauloDay(now);
-  const current = usage.get(clientKey);
-  if (!current || current.day !== day) {
-    usage.set(clientKey, { day, count: 1 });
-    return true;
-  }
-  if (current.count >= DAILY_LIMIT) return false;
-  current.count += 1;
-  return true;
+  const configuredHeader = process.env.TRUSTED_PROXY_IP_HEADER?.trim().toLowerCase();
+  const header = configuredHeader === "x-real-ip" || configuredHeader === "x-forwarded-for"
+    ? configuredHeader
+    : process.env.NODE_ENV === "production" ? null : "x-forwarded-for";
+  const forwarded = header === "x-forwarded-for" ? request.headers.get(header)?.split(",", 1)[0]?.trim() : undefined;
+  const direct = header === "x-real-ip" ? request.headers.get(header)?.trim() : undefined;
+  // Fail closed to one shared bucket rather than trusting spoofable headers when production proxy config is absent.
+  const address = forwarded || direct || (process.env.NODE_ENV === "production" ? "proxy-ip-header-not-configured" : "local-shared");
+  const secret = process.env.BETTER_AUTH_SECRET ?? "repactuagov-local-development-only";
+  return createHmac("sha256", secret).update(address).digest("hex");
 }

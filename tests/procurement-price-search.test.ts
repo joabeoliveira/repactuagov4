@@ -71,3 +71,26 @@ test('samples pages across the full API result set when text search is local', a
   await searchProcurementPrices({ query: 'limpeza predial', dateFrom: '2025-01-01', dateTo: '2025-12-31', maxPages: 5 }, fetcher);
   assert.deepEqual(seen.map((url) => url.searchParams.get('pagina')).sort((a, b) => Number(a) - Number(b)), ['1', '25', '50', '75', '100']);
 });
+
+test('matches common item wording variants for uniforms and hearing-protection EPIs', async () => {
+  const rows = [
+    { ...base, idCompraItem: 'uniforme-polo', descricaodetalhada: 'Camisa polo branca, manga curta, para uniforme profissional' },
+    { ...base, idCompraItem: 'epi-auditivo', descricaodetalhada: 'Protetor auditivo tipo plug para proteção auricular' },
+  ];
+  const polo = await searchProcurementPrices({ query: 'Blusa polo branca', dateFrom: '2025-01-01', dateTo: '2025-12-31' }, fakeFetcher(rows, []));
+  const hearing = await searchProcurementPrices({ query: 'Protetor auricular', dateFrom: '2025-01-01', dateTo: '2025-12-31' }, fakeFetcher(rows, []));
+  assert.deepEqual(polo.map(({ id }) => id), ['uniforme-polo:item']);
+  assert.deepEqual(hearing.map(({ id }) => id), ['epi-auditivo:item']);
+});
+
+test('permits a bounded ten-page sample for broad national item searches', async () => {
+  const seen: URL[] = [];
+  const fetcher: ProcurementFetcher = async (input) => {
+    seen.push(input);
+    return new Response(JSON.stringify({ resultado: [base], totalPaginas: 100 }), { status: 200 });
+  };
+  await searchProcurementPrices({ query: 'limpeza predial', dateFrom: '2025-01-01', dateTo: '2025-12-31', maxPages: 10 }, fetcher);
+  assert.equal(seen.length, 10);
+  assert.equal(seen[0]?.searchParams.get('pagina'), '1');
+  assert.equal(seen.at(-1)?.searchParams.get('pagina'), '100');
+});

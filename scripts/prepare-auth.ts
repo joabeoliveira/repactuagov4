@@ -4,6 +4,13 @@ import { database } from "../src/server/quota";
 const auth = getAuth();
 await (await auth.$context).runMigrations();
 await database().query(`
+  CREATE TABLE IF NOT EXISTS ai_anonymous_daily_usage (
+    client_hash char(64) NOT NULL,
+    usage_date date NOT NULL,
+    count integer NOT NULL CHECK (count >= 0),
+    PRIMARY KEY (client_hash, usage_date)
+  );
+  CREATE INDEX IF NOT EXISTS ai_anonymous_daily_usage_date_idx ON ai_anonymous_daily_usage (usage_date);
   CREATE TABLE IF NOT EXISTS ai_user_limits (
     user_id text PRIMARY KEY REFERENCES "user"(id) ON DELETE CASCADE,
     daily_limit integer NOT NULL CHECK (daily_limit BETWEEN 0 AND 10000)

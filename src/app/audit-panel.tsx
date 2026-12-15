@@ -1,6 +1,6 @@
 "use client";
 
-import type { CalculationInput, CalculationResult, LinkedAccountResult, RepactuationResult, RenewalProjection, TaxTransitionProjection, Warning } from "@/engine/types";
+import type { CalculationInput, CalculationResult, LinkedAccountResult, ReadjustmentResult, RepactuationResult, RenewalProjection, TaxTransitionProjection, Warning } from "@/engine/types";
 import { Decimal } from "@/engine/decimal";
 import type { CctLibraryRecord } from "./cct-library-panel";
 
@@ -18,6 +18,7 @@ type Props = {
   renewalProjection?: RenewalProjection;
   taxTransitionProjection?: TaxTransitionProjection;
   repactuationProjection?: RepactuationResult;
+  readjustmentProjection?: ReadjustmentResult;
   linkedAccountProjection?: LinkedAccountResult;
 };
 
@@ -213,8 +214,8 @@ function percent(value: string | null): string {
   return value === null ? "—" : `${value}%`;
 }
 
-export function AuditPanel({ input, result, notes, onNoteChange, onGoToStep, benefitReferences = {}, cctRecords = [], renewalProjection, taxTransitionProjection, repactuationProjection, linkedAccountProjection }: Props) {
-  const allWarnings = [...result.warnings, ...(renewalProjection?.warnings ?? []), ...(taxTransitionProjection?.warnings ?? []), ...(repactuationProjection?.warnings ?? []), ...(linkedAccountProjection?.warnings ?? [])];
+export function AuditPanel({ input, result, notes, onNoteChange, onGoToStep, benefitReferences = {}, cctRecords = [], renewalProjection, taxTransitionProjection, repactuationProjection, readjustmentProjection, linkedAccountProjection }: Props) {
+  const allWarnings = [...result.warnings, ...(renewalProjection?.warnings ?? []), ...(taxTransitionProjection?.warnings ?? []), ...(repactuationProjection?.warnings ?? []), ...(readjustmentProjection?.warnings ?? []), ...(linkedAccountProjection?.warnings ?? [])];
   const grouped = new Map<string, { warning: Warning; count: number }>();
   for (const warning of allWarnings) {
     const key = warningKey(warning);
@@ -331,6 +332,20 @@ export function AuditPanel({ input, result, notes, onNoteChange, onGoToStep, ben
         <section className="audit-section">
           <h3>{"Simula\u00e7\u00e3o de repactua\u00e7\u00e3o"}</h3>
           <p>Comparativo orientativo: mensal vigente <strong>{brl(repactuationProjection.currentMonthlyTotal)}</strong>, revisado <strong>{brl(repactuationProjection.revisedMonthlyTotal)}</strong>, variação mensal <strong>{brl(repactuationProjection.monthlyDifference)}</strong> e retroativo estimado <strong>{brl(repactuationProjection.retroactiveDifference)}</strong>.</p>
+        </section>
+      )}
+
+      {readjustmentProjection && (
+        <section className="audit-section">
+          <h3>Simulação de reajuste</h3>
+          <p>
+            Variação orientativa: índice informado <strong>{new Decimal(readjustmentProjection.indexRate).times(100).toFixed(4)}%</strong>,
+            base {readjustmentProjection.base === "CONTRACT_TOTAL" ? "preço contratual consolidado após o Módulo 6" : "não selecionada"},
+            mensal atual <strong>{brl(readjustmentProjection.currentMonthlyTotal)}</strong>,
+            reajustado <strong>{brl(readjustmentProjection.adjustedMonthlyTotal)}</strong> e variação mensal <strong>{brl(readjustmentProjection.monthlyDifference)}</strong>.
+          </p>
+          <p>Variação anual estimada: <strong>{brl(readjustmentProjection.annualDifference)}</strong>; retroativo estimado ({readjustmentProjection.retroactiveMonths} meses): <strong>{brl(readjustmentProjection.retroactiveDifference)}</strong>.</p>
+          <p className="field-note">A simulação não comprova fonte, data-base, interregno, elegibilidade ou direito ao reajuste. Confira o contrato e os dados do período.</p>
         </section>
       )}
 

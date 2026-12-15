@@ -70,7 +70,7 @@ export function AiSuggestions({ posts, onAdd, formatCurrency, categories, itemCa
             <label className="field">O que deseja pesquisar?
               <input value={query} minLength={3} maxLength={200} required onChange={(event) => setQuery(event.target.value)} placeholder="Ex.: uniformes para equipe de limpeza" />
             </label>
-            <p className="field-note">A consulta vai ao Compras.gov.br e, se configurada, à DeepSeek. Limite de 30 consultas por dia nesta rede. Não inclua dados pessoais, sigilosos ou credenciais.</p>
+            <p className="field-note">A consulta vai ao Compras.gov.br e, se configurada, à DeepSeek. Limite de 100 consultas por dia nesta rede. Não inclua dados pessoais, sigilosos ou credenciais.</p>
             <button type="submit" className="button button-secondary" disabled={busy}>{busy ? "Consultando..." : "Pesquisar registros"}</button>
           </form>
           {hasResults && resultsCollapsed && <div className="ai-result-actions">

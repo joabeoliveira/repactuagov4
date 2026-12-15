@@ -9,7 +9,8 @@
     "start": "next start --hostname 0.0.0.0",
     "typecheck": "npm run build:engine && tsc --noEmit",
     "build:engine": "tsc -p tsconfig.engine.json",
-    "test": "npm run build:engine && node --test --test-isolation=none dist/tests/engine.test.js && node --import tsx --test tests/audit.test.tsx tests/research.test.ts tests/deepseek-search.test.ts tests/price-estimates.test.ts tests/procurement-price-search.test.ts tests/plan-store.test.ts tests/export-model.test.ts tests/xlsx.test.ts tests/template-catalog.test.ts tests/cct-catalog.test.ts tests/request-origin.test.ts",
+    "test": "npm run build:engine && node --test --test-isolation=none dist/tests/engine.test.js && node --import tsx --test tests/audit.test.tsx tests/research.test.ts tests/deepseek-search.test.ts tests/price-estimates.test.ts tests/procurement-price-search.test.ts tests/plan-store.test.ts tests/export-model.test.ts tests/xlsx.test.ts tests/template-catalog.test.ts tests/cct-catalog.test.ts tests/request-origin.test.ts tests/request-json.test.ts tests/rubric-defaults.test.ts",
+    "test:e2e": "npm run build:engine && playwright test",
     "test:integration": "node --import tsx --import ./tests/integration-env.ts --test tests/auth.integration.test.ts tests/plans.integration.test.ts"
   },
   "dependencies": {
@@ -21,6 +22,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.62.1",
     "@types/node": "^22.10.2",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",

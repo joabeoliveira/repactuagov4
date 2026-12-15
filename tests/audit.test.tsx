@@ -5,7 +5,7 @@ import { AuditPanel } from "../src/app/audit-panel";
 import { AccessShell } from "../src/app/access-shell";
 import { createDemoInput } from "../src/app/demo-input";
 import { rubricRateNotes } from "../src/app/module-rates";
-import { calculate, calculateLinkedAccount, calculateRepactuation, projectRenewal, simulateTaxTransition } from "../src/engine/index";
+import { calculate, calculateLinkedAccount, calculateReadjustment, calculateRepactuation, projectRenewal, simulateTaxTransition } from "../src/engine/index";
 import { createTaxProfileDrafts, updateProfileRate } from "../src/app/tax-profiles";
 import Home from "../src/app/page";
 import { describeCoverage, updatePostSchedule } from "../src/app/coverage";
@@ -106,12 +106,16 @@ test("identifica parâmetro de reposição desativado mesmo com base zerada", ()
 
 test("inicia perfis disponíveis com referências editáveis e distingue o lucro real", () => {
   const profiles = createTaxProfileDrafts();
+  assert.deepEqual(Object.keys(profiles), ["LUCRO_PRESUMIDO", "LUCRO_REAL", "SIMPLES_ANEXO_IV", "DESONERADO_CPRB"]);
   assert.deepEqual(profiles.LUCRO_PRESUMIDO, { type: "LUCRO_PRESUMIDO", pis: "0.0065", cofins: "0.03" });
   assert.deepEqual(updateProfileRate(profiles.LUCRO_REAL, "pis", "0.012"), {
     type: "LUCRO_REAL", effectivePis: "0.012", effectiveCofins: "0.076",
   });
   assert.equal(createDemoInput().taxProfile.type, "LUCRO_PRESUMIDO");
   assert.deepEqual(createDemoInput().taxProfile, profiles.LUCRO_PRESUMIDO);
+  assert.deepEqual(updateProfileRate(profiles.SIMPLES_ANEXO_IV, "pis", "0.02"), { ...profiles.SIMPLES_ANEXO_IV, pis: "0.02" });
+  assert.deepEqual(updateProfileRate(profiles.DESONERADO_CPRB, "cprb", "0.04"), { ...profiles.DESONERADO_CPRB, cprb: "0.04" });
+  assert.deepEqual(updateProfileRate(profiles.DESONERADO_CPRB, "reoneration", "0.03"), { ...profiles.DESONERADO_CPRB, reoneration: "0.03" });
 });
 
 test("mantém a precisão das taxas tributárias na memória e no resumo", () => {
@@ -127,12 +131,12 @@ test("mantém a precisão das taxas tributárias na memória e no resumo", () =>
   }
 });
 
-test("identifica perfis tributários que ainda não podem ser calculados", () => {
+test("permite configurar os quatro perfis tributários com premissas demonstrativas", () => {
   const html = renderToStaticMarkup(<Home />);
-  assert.match(html, /Simples Nacional · Anexo IV \(em desenvolvimento\)/);
-  assert.match(html, /Desonerado · CPRB \(em desenvolvimento\)/);
-  assert.match(html, /value="SIMPLES_ANEXO_IV" disabled|disabled="" value="SIMPLES_ANEXO_IV"/);
-  assert.match(html, /value="DESONERADO_CPRB" disabled|disabled="" value="DESONERADO_CPRB"/);
+  assert.match(html, /value="SIMPLES_ANEXO_IV">Simples Nacional/);
+  assert.match(html, /value="DESONERADO_CPRB">Desonerado/);
+  assert.doesNotMatch(html, /value="SIMPLES_ANEXO_IV" disabled|value="DESONERADO_CPRB" disabled/);
+  assert.match(html, /premissas editáveis e demonstrativas, não homologadas/);
 });
 
 test("mantem a area selecionada no menu e a planilha montada no conteudo de apoio", () => {
@@ -141,7 +145,8 @@ test("mantem a area selecionada no menu e a planilha montada no conteudo de apoi
   assert.match(html, /aria-current="page"/);
   assert.match(html, /id="planilha-em-sessao">conteudo do cenario/);
   assert.match(html, /Reajuste/);
-  assert.match(html, /Em breve \u00b7 motor pr\u00f3prio pendente/);
+  assert.match(html, /Simula\u00e7\u00e3o dispon\u00edvel/);
+  assert.match(html, /Em breve \u00b7 fluxo e crit\u00e9rios pendentes/);
 });
 
 test("sugere cobertura por escala e preserva ajustes manuais e escala personalizada", () => {
@@ -244,4 +249,15 @@ test("audita as simulacoes de repactuacao e Conta-Deposito Vinculada", () => {
   assert.match(html, /retroativo estimado/);
   assert.match(html, /Conta-Dep\u00f3sito Vinculada/);
   assert.match(html, /Composi\u00e7\u00e3o por posto/);
+});
+
+test("audita Reajuste como simulação orientativa e identifica base não selecionada", () => {
+  const scenario = createDemoInput();
+  const calculation = calculate(scenario);
+  const projection = calculateReadjustment(scenario, { indexRate: "0.04", retroactiveMonths: 2 }, calculation);
+  const html = render({ input: scenario, result: calculation, readjustmentProjection: projection });
+  assert.match(html, /Simulação de reajuste/);
+  assert.match(html, /base não selecionada/);
+  assert.match(html, /não comprova fonte, data-base, interregno, elegibilidade ou direito ao reajuste/);
+  assert.match(html, /A base do reajuste n/);
 });

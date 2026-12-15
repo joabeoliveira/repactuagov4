@@ -34,6 +34,7 @@ export interface LegalParameter {
 
 export interface AllowancesInput {
   insalubrityRate: DecimalString;
+  /** Explicit override; when omitted, the demo calculation uses salaryBase as an orientative default. */
   insalubrityBase?: DecimalString;
   dangerRate: DecimalString;
   nightRate: DecimalString;
@@ -47,6 +48,9 @@ export interface BenefitsInput {
   transportTripsPerDay: DecimalString | number;
   foodAllowance: DecimalString;
   employeeCoparticipation: DecimalString;
+  employeeCoparticipationMode?: "AMOUNT" | "PERCENT";
+  employeeCoparticipationRate?: DecimalString;
+  transportModes?: Array<{ id: string; mode: string; fare: DecimalString; tripsPerDay: DecimalString | number }>;
   transportRoute?: string;
   agreementReference?: string;
   other?: Array<{ code: string; label: string; value: DecimalString }>;
@@ -284,6 +288,77 @@ export interface RepactuationResult {
   revisedResult: CalculationResult;
   revisedInput: CalculationInput;
   warnings: Warning[];
+}
+
+/** Strict price readjustment by index. Rates are fractions (4% = 0.04). */
+export interface ReadjustmentOptions {
+  indexRate: DecimalString | number;
+  retroactiveMonths?: number;
+  /** Selects the modeled base. Omission leaves the base unresolved. */
+  base?: "CONTRACT_TOTAL";
+}
+
+export interface ReadjustmentPostResult {
+  postId: string;
+  code: string;
+  currentMonthly: DecimalString;
+  adjustedMonthly: DecimalString;
+  monthlyDifference: DecimalString;
+  retroactiveDifference: DecimalString;
+}
+
+export interface ReadjustmentResult {
+  indexRate: DecimalString;
+  base?: "CONTRACT_TOTAL";
+  retroactiveMonths: number;
+  currentMonthlyTotal: DecimalString;
+  adjustedMonthlyTotal: DecimalString;
+  monthlyDifference: DecimalString;
+  annualDifference: DecimalString;
+  retroactiveDifference: DecimalString;
+  posts: ReadjustmentPostResult[];
+  currentResult: CalculationResult;
+  warnings: Warning[];
+}
+
+/** Minimal composition for contracts paid by service unit, without a labor PCFP. */
+export interface SemDemoServiceItemInput {
+  id: string;
+  description: string;
+  unit: string;
+  monthlyQuantity: DecimalString | number;
+  unitPrice: DecimalString | number;
+  priceSource?: string;
+}
+
+export interface SemDemoCalculationInput {
+  regime: "SEM_DEMO";
+  calculationId: string;
+  referenceDate: string;
+  durationMonths: number;
+  items: SemDemoServiceItemInput[];
+}
+
+export interface SemDemoServiceItemResult {
+  id: string;
+  description: string;
+  unit: string;
+  monthlyQuantity: DecimalString;
+  unitPrice: DecimalString;
+  directMonthlyCost: DecimalString;
+  priceSource?: string;
+}
+
+export interface SemDemoCalculationResult {
+  calculationId: string;
+  engineVersion: string;
+  status: "VALID" | "VALID_WITH_WARNINGS" | "INVALID";
+  items: SemDemoServiceItemResult[];
+  directMonthlyTotal: DecimalString;
+  monthlyTotal: DecimalString;
+  contractTotal: DecimalString;
+  warnings: Warning[];
+  validationErrors: ValidationError[];
 }
 
 export interface TaxTransitionOptions {

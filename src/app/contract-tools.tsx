@@ -1,10 +1,12 @@
 "use client";
 
+import { Decimal } from "../../dist/src/engine/index.js";
 import type {
   CalculationInput,
   CalculationResult,
   LinkedAccountResult,
   RepactuationResult,
+  ReadjustmentResult,
   RenewalOptions,
   RenewalProjection,
   TaxTransitionOptions,
@@ -12,6 +14,17 @@ import type {
   Warning,
 } from "@/engine/types";
 import type { AppArea } from "./access-shell";
+import { CurrencyInput } from "./currency-input";
+
+function percentInput(value: string | number | undefined): string {
+  try { return new Decimal(String(value ?? 0)).times(100).toDecimalPlaces(2).toString(); }
+  catch { return "0"; }
+}
+
+function percentFraction(value: string): string {
+  try { return new Decimal(value.trim() || "0").div(100).toString(); }
+  catch { return "0"; }
+}
 
 export type RepactuationDraft = {
   enabled: boolean;
@@ -20,6 +33,13 @@ export type RepactuationDraft = {
   inputIndexByPost: Record<string, string>;
   newSalaryBaseByPost: Record<string, string>;
   newBenefitsByPost: Record<string, { transportFare?: string; transportTripsPerDay?: string; foodAllowance?: string; employeeCoparticipation?: string }>;
+};
+
+export type ReadjustmentDraft = {
+  enabled: boolean;
+  indexRatePercent: string;
+  retroactiveMonths: number;
+  contractTotalBaseSelected: boolean;
 };
 
 type Props = {
@@ -39,12 +59,17 @@ type Props = {
   repactuationProjection?: RepactuationResult;
   repactuationError?: string;
   onRepactuationChange: (patch: Partial<RepactuationDraft>) => void;
+  readjustmentDraft: ReadjustmentDraft;
+  readjustmentProjection?: ReadjustmentResult;
+  readjustmentError?: string;
+  onReadjustmentChange: (patch: Partial<ReadjustmentDraft>) => void;
   formatCurrency: (value: string) => string;
 };
 
 const labels: Record<Exclude<AppArea, "pcfp">, { title: string; description: string }> = {
   "tax-transition": { title: "Revisão Tributária CBS/IBS", description: "Compare o cenário atual com premissas editáveis de transição, sem alterar o cálculo base." },
   repactuation: { title: "Simulação de Repactuação", description: "Atualize salários, benefícios e insumos por índices informados e examine diferenças mensais e retroativas." },
+  readjustment: { title: "Simulação de Reajuste", description: "Simule um índice acumulado sobre a base contratual consolidada, separada da repactuação de custos." },
   renewal: { title: "Renovação contratual · Ano 2+", description: "Projete a composição de custos para um ano de renovação com os expurgos configurados." },
   "linked-account": { title: "Conta-Depósito Vinculada", description: "Consulte a provisão orientativa por posto com base nos módulos e percentuais do cenário atual." },
 };
@@ -58,7 +83,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   return <label className="field"><span>{label}</span>{children}{hint && <small className="field-hint">{hint}</small>}</label>;
 }
 
-export function ContractTools({ area, input, result, taxOptions, taxProjection, taxError, onTaxOptionsChange, renewalOptions, renewalProjection, renewalError, onRenewalOptionsChange, linkedAccount, repactuationDraft, repactuationProjection, repactuationError, onRepactuationChange, formatCurrency }: Props) {
+export function ContractTools({ area, input, result, taxOptions, taxProjection, taxError, onTaxOptionsChange, renewalOptions, renewalProjection, renewalError, onRenewalOptionsChange, linkedAccount, repactuationDraft, repactuationProjection, repactuationError, onRepactuationChange, readjustmentDraft, readjustmentProjection, readjustmentError, onReadjustmentChange, formatCurrency }: Props) {
   const heading = labels[area];
   return <main className="app-shell contract-tools-page">
     <section className="intro"><p className="eyebrow">APOIO CONTRATUAL E AUDITORIA</p><h1>{heading.title}</h1><p>{heading.description}</p></section>
@@ -71,14 +96,14 @@ export function ContractTools({ area, input, result, taxOptions, taxProjection, 
       {taxOptions.enabled && <>
         <p className="field-note">Perfil considerado: <strong>{input.taxProfile.type.replaceAll("_", " ")}</strong>. As opcoes permanecem nesta sessão.</p>
         <div className="form-grid tax-fields">
-          <Field label="Alíquota alvo CBS/IBS (%)"><input type="number" min="0" max="100" step="0.1" value={Number(taxOptions.targetRate ?? 0.063) * 100} onChange={(event) => onTaxOptionsChange({ targetRate: String(Math.max(0, Number(event.target.value)) / 100) })} /></Field>
-          <Field label="Insumos estimados elegíveis (%)"><input type="number" min="0" max="100" step="0.1" value={Number(taxOptions.creditableInputShare ?? 0) * 100} onChange={(event) => onTaxOptionsChange({ creditableInputShare: String(Math.max(0, Number(event.target.value)) / 100) })} /></Field>
-          <Field label="Crédito efetivo sobre insumos elegíveis (%)"><input type="number" min="0" max="100" step="0.1" value={Number(taxOptions.effectiveCreditRate ?? 0) * 100} onChange={(event) => onTaxOptionsChange({ effectiveCreditRate: String(Math.max(0, Number(event.target.value)) / 100) })} /></Field>
+          <Field label="Alíquota alvo CBS/IBS (%)"><input type="number" min="0" max="100" step="0.1" value={percentInput(taxOptions.targetRate ?? 0.063)} onChange={(event) => onTaxOptionsChange({ targetRate: percentFraction(event.target.value) })} /></Field>
+          <Field label="Insumos estimados elegíveis (%)"><input type="number" min="0" max="100" step="0.1" value={percentInput(taxOptions.creditableInputShare)} onChange={(event) => onTaxOptionsChange({ creditableInputShare: percentFraction(event.target.value) })} /></Field>
+          <Field label="Crédito efetivo sobre insumos elegíveis (%)"><input type="number" min="0" max="100" step="0.1" value={percentInput(taxOptions.effectiveCreditRate)} onChange={(event) => onTaxOptionsChange({ effectiveCreditRate: percentFraction(event.target.value) })} /></Field>
         </div>
         <label className="toggle-field"><input type="checkbox" checked={taxOptions.includeInIssBase === true} onChange={(event) => onTaxOptionsChange({ includeInIssBase: event.target.checked })} /><span>Incluir CBS/IBS estimado na base de cálculo do ISS</span></label>
         {input.taxProfile.type === "SIMPLES_ANEXO_IV" && <>
           <label className="toggle-field"><input type="checkbox" checked={taxOptions.hybridRegime === true} onChange={(event) => onTaxOptionsChange({ hybridRegime: event.target.checked })} /><span>Simular opção voluntária pelo Simples híbrido</span></label>
-          {taxOptions.hybridRegime && <Field label="Outros tributos efetivos mantidos no Simples híbrido (%)"><input type="number" min="0" max="100" step="0.1" value={Number(taxOptions.hybridRetainedTaxRate ?? 0) * 100} onChange={(event) => onTaxOptionsChange({ hybridRetainedTaxRate: String(Math.max(0, Number(event.target.value)) / 100) })} /></Field>}
+          {taxOptions.hybridRegime && <Field label="Outros tributos efetivos mantidos no Simples híbrido (%)"><input type="number" min="0" max="100" step="0.1" value={percentInput(taxOptions.hybridRetainedTaxRate)} onChange={(event) => onTaxOptionsChange({ hybridRetainedTaxRate: percentFraction(event.target.value) })} /></Field>}
         </>}
         {taxProjection && <><div className="tool-result-grid" aria-live="polite">
           <div><span>Atual por mês</span><strong>{formatCurrency(taxProjection.currentMonthlyTotal)}</strong></div><div><span>Simulado por mês</span><strong>{formatCurrency(taxProjection.simulatedMonthlyTotal)}</strong></div>
@@ -99,16 +124,33 @@ export function ContractTools({ area, input, result, taxOptions, taxProjection, 
           <Field label="Meses retroativos"><input type="number" min="0" step="1" value={repactuationDraft.retroactiveMonths} onChange={(event) => onRepactuationChange({ retroactiveMonths: Math.max(0, Math.floor(Number(event.target.value) || 0)) })} /></Field>
         </div>
         {input.posts.map((post) => <fieldset className="form-section" key={post.id}><legend>{post.code} · {post.role || "Posto"}</legend><div className="form-grid">
-          <Field label="Novo salário-base (R$) · opcional"><input type="number" min="0" step="0.01" value={repactuationDraft.newSalaryBaseByPost[post.id] ?? ""} onChange={(event) => onRepactuationChange({ newSalaryBaseByPost: { ...repactuationDraft.newSalaryBaseByPost, [post.id]: event.target.value } })} placeholder={post.salaryBase} /></Field>
+          <Field label="Novo salário-base (R$) · opcional"><CurrencyInput id={`repactuation-salary-${post.id}`} value={repactuationDraft.newSalaryBaseByPost[post.id] ?? post.salaryBase} onChange={(value) => onRepactuationChange({ newSalaryBaseByPost: { ...repactuationDraft.newSalaryBaseByPost, [post.id]: value } })} /></Field>
           <Field label="Índice de insumos deste posto (%) · opcional"><input type="number" min="0" step="0.01" value={repactuationDraft.inputIndexByPost[post.id] ?? ""} onChange={(event) => onRepactuationChange({ inputIndexByPost: { ...repactuationDraft.inputIndexByPost, [post.id]: event.target.value } })} placeholder={repactuationDraft.inputIndex || "0"} /></Field>
-          <Field label="Nova tarifa de transporte (R$) · opcional"><input type="number" min="0" step="0.01" value={repactuationDraft.newBenefitsByPost[post.id]?.transportFare ?? ""} onChange={(event) => onRepactuationChange({ newBenefitsByPost: { ...repactuationDraft.newBenefitsByPost, [post.id]: { ...repactuationDraft.newBenefitsByPost[post.id], transportFare: event.target.value } } })} placeholder={post.benefits.transportFare} /></Field>
+          <Field label="Nova tarifa de transporte (R$) · opcional"><CurrencyInput id={`repactuation-fare-${post.id}`} value={repactuationDraft.newBenefitsByPost[post.id]?.transportFare ?? post.benefits.transportFare} onChange={(value) => onRepactuationChange({ newBenefitsByPost: { ...repactuationDraft.newBenefitsByPost, [post.id]: { ...repactuationDraft.newBenefitsByPost[post.id], transportFare: value } } })} /></Field>
           <Field label="Novas viagens por dia (opcional)"><input type="number" min="0" step="1" value={repactuationDraft.newBenefitsByPost[post.id]?.transportTripsPerDay ?? ""} onChange={(event) => onRepactuationChange({ newBenefitsByPost: { ...repactuationDraft.newBenefitsByPost, [post.id]: { ...repactuationDraft.newBenefitsByPost[post.id], transportTripsPerDay: event.target.value } } })} placeholder={String(post.benefits.transportTripsPerDay)} /></Field>
-          <Field label="Novo vale-alimentação (R$) · opcional"><input type="number" min="0" step="0.01" value={repactuationDraft.newBenefitsByPost[post.id]?.foodAllowance ?? ""} onChange={(event) => onRepactuationChange({ newBenefitsByPost: { ...repactuationDraft.newBenefitsByPost, [post.id]: { ...repactuationDraft.newBenefitsByPost[post.id], foodAllowance: event.target.value } } })} placeholder={post.benefits.foodAllowance} /></Field>
-          <Field label="Nova coparticipação (R$) · opcional"><input type="number" min="0" step="0.01" value={repactuationDraft.newBenefitsByPost[post.id]?.employeeCoparticipation ?? ""} onChange={(event) => onRepactuationChange({ newBenefitsByPost: { ...repactuationDraft.newBenefitsByPost, [post.id]: { ...repactuationDraft.newBenefitsByPost[post.id], employeeCoparticipation: event.target.value } } })} /></Field>
+          <Field label="Novo vale-alimentação (R$) · opcional"><CurrencyInput id={`repactuation-food-${post.id}`} value={repactuationDraft.newBenefitsByPost[post.id]?.foodAllowance ?? post.benefits.foodAllowance} onChange={(value) => onRepactuationChange({ newBenefitsByPost: { ...repactuationDraft.newBenefitsByPost, [post.id]: { ...repactuationDraft.newBenefitsByPost[post.id], foodAllowance: value } } })} /></Field>
+          <Field label="Nova coparticipação (R$) · opcional"><CurrencyInput id={`repactuation-copart-${post.id}`} value={repactuationDraft.newBenefitsByPost[post.id]?.employeeCoparticipation ?? post.benefits.employeeCoparticipation} onChange={(value) => onRepactuationChange({ newBenefitsByPost: { ...repactuationDraft.newBenefitsByPost, [post.id]: { ...repactuationDraft.newBenefitsByPost[post.id], employeeCoparticipation: value } } })} /></Field>
         </div></fieldset>)}
         {repactuationProjection && <><div className="tool-result-grid" aria-live="polite"><div><span>Total vigente por mês</span><strong>{formatCurrency(repactuationProjection.currentMonthlyTotal)}</strong></div><div><span>Total revisado por mês</span><strong>{formatCurrency(repactuationProjection.revisedMonthlyTotal)}</strong></div><div><span>Variação mensal</span><strong>{formatCurrency(repactuationProjection.monthlyDifference)}</strong></div><div><span>Retroativo estimado ({repactuationProjection.retroactiveMonths} meses)</span><strong>{formatCurrency(repactuationProjection.retroactiveDifference)}</strong></div></div><div className="table-scroll"><table><thead><tr><th>Posto</th><th>Atual/mês</th><th>Revisado/mês</th><th>Variação/mês</th><th>Retroativo</th></tr></thead><tbody>{repactuationProjection.posts.map((post) => <tr key={post.postId}><th>{post.code}</th><td>{formatCurrency(post.currentMonthly)}</td><td>{formatCurrency(post.revisedMonthly)}</td><td>{formatCurrency(post.monthlyDifference)}</td><td>{formatCurrency(post.retroactiveDifference)}</td></tr>)}</tbody></table></div><WarningList warnings={repactuationProjection.warnings} /></>}
         {repactuationError && <p className="field-error" role="alert">{repactuationError}</p>}
       </>}
+    </section>}
+
+    {area === "readjustment" && <section className="panel contract-tool-panel" aria-labelledby="readjustment-heading">
+      <div className="panel-heading"><div><p className="eyebrow">RECOMPOSIÇÃO DE CUSTOS</p><h2 id="readjustment-heading">Reajuste em sentido estrito</h2></div><span className="draft-tag">Simulação orientativa</span></div>
+      <p className="field-note">Informe o índice acumulado e os meses retroativos. O índice só é aplicado quando a base do preço contratual consolidado está explicitamente marcada. Confira fonte do índice, data-base, interregno e elegibilidade no contrato.</p>
+      <label className="toggle-field"><input type="checkbox" checked={readjustmentDraft.enabled} onChange={(event) => onReadjustmentChange({ enabled: event.target.checked })} /><span>Ativar simulação de reajuste</span></label>
+      {readjustmentDraft.enabled && <>
+        <div className="form-grid">
+          <Field label="Índice acumulado (%)"><input type="number" min="-99.99" step="0.01" value={readjustmentDraft.indexRatePercent} onChange={(event) => onReadjustmentChange({ indexRatePercent: event.target.value })} /></Field>
+          <Field label="Meses retroativos"><input type="number" min="0" step="1" value={readjustmentDraft.retroactiveMonths} onChange={(event) => onReadjustmentChange({ retroactiveMonths: Math.max(0, Math.floor(Number(event.target.value) || 0)) })} /></Field>
+        </div>
+        <label className="toggle-field"><input type="checkbox" checked={readjustmentDraft.contractTotalBaseSelected} onChange={(event) => onReadjustmentChange({ contractTotalBaseSelected: event.target.checked })} /><span>Aplicar ao preço contratual total após o Módulo 6</span></label>
+        <p className="field-note">Sem esta seleção, o resultado permanece sem aplicação do índice. A simulação não confirma direito, fonte oficial, data-base ou cumprimento do interregno e não substitui a análise do contrato.</p>
+        {readjustmentProjection && <><div className="tool-result-grid" aria-live="polite"><div><span>Total vigente por mês</span><strong>{formatCurrency(readjustmentProjection.currentMonthlyTotal)}</strong></div><div><span>Total reajustado por mês</span><strong>{formatCurrency(readjustmentProjection.adjustedMonthlyTotal)}</strong></div><div><span>Variação mensal</span><strong>{formatCurrency(readjustmentProjection.monthlyDifference)}</strong></div><div><span>Variação anual</span><strong>{formatCurrency(readjustmentProjection.annualDifference)}</strong></div><div><span>Retroativo estimado ({readjustmentProjection.retroactiveMonths} meses)</span><strong>{formatCurrency(readjustmentProjection.retroactiveDifference)}</strong></div></div><div className="table-scroll"><table><thead><tr><th>Posto</th><th>Atual/mês</th><th>Reajustado/mês</th><th>Variação/mês</th><th>Retroativo</th></tr></thead><tbody>{readjustmentProjection.posts.map((post) => <tr key={post.postId}><th>{post.code}</th><td>{formatCurrency(post.currentMonthly)}</td><td>{formatCurrency(post.adjustedMonthly)}</td><td>{formatCurrency(post.monthlyDifference)}</td><td>{formatCurrency(post.retroactiveDifference)}</td></tr>)}</tbody></table></div><WarningList warnings={readjustmentProjection.warnings} /></>}
+        {readjustmentError && <p className="field-error" role="alert">{readjustmentError}</p>}
+      </>}
+      <p className="autosave-note">Quando configurada, a simulação é recalculada no servidor e incluída na aba de Reajuste do XLSX.</p>
     </section>}
 
     {area === "renewal" && <section className="panel contract-tool-panel" aria-labelledby="renewal-heading">

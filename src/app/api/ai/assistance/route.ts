@@ -1,8 +1,9 @@
 import { assistFields, isAssistanceCategory, isAssistanceField } from "@/server/field-assistance";
 import { getAuth } from "@/server/auth";
-import { consumeQuota } from "@/server/quota";
-import { anonymousAiClientKey, consumeAnonymousAiQuota } from "@/server/anonymous-ai-quota";
+import { consumeAnonymousAiQuota, consumeQuota } from "@/server/quota";
+import { ANONYMOUS_AI_DAILY_LIMIT, anonymousAiClientKey } from "@/server/anonymous-ai-quota";
 import { isTrustedOrigin } from "@/server/request-origin";
+import { readJsonBody } from "@/server/request-json";
 
 export const runtime = "nodejs";
 export const maxDuration = 180;
@@ -20,9 +21,11 @@ export async function POST(request: Request) {
     if (!isTrustedOrigin(request.headers.get("origin"), process.env.BETTER_AUTH_URL)) {
       return Response.json({ error: "Origem não autorizada." }, { status: 403 });
     }
+    const parsed = await readJsonBody(request, 16 * 1024);
+    if (!parsed.ok) return parsed.response;
     const session = await getAuth().api.getSession({ headers: request.headers });
 
-    const body: unknown = await request.json();
+    const body = parsed.value;
     if (!isRecord(body) || !isAssistanceCategory(body.category) || !Array.isArray(body.fields) || body.fields.length === 0 || body.fields.length > 10) {
       return Response.json({ error: "Informe uma categoria e os campos que deseja revisar." }, { status: 400 });
     }
@@ -46,9 +49,9 @@ export async function POST(request: Request) {
     }
     const quotaAvailable = session
       ? await consumeQuota(session.user.id)
-      : consumeAnonymousAiQuota(anonymousAiClientKey(request));
+      : await consumeAnonymousAiQuota(anonymousAiClientKey(request));
     if (!quotaAvailable) {
-      return Response.json({ error: "Limite diário de 30 consultas atingido para esta rede." }, { status: 429 });
+      return Response.json({ error: `Limite diário de ${ANONYMOUS_AI_DAILY_LIMIT} consultas atingido para esta rede.` }, { status: 429 });
     }
     const result = await assistFields(body.category, fields, { postRole, municipality, referenceDate });
     return Response.json(result);

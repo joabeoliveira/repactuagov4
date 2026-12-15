@@ -49,6 +49,9 @@ function numericCell(sheet: ExportSheetModel, rowIndex: number, columnIndex: num
     "Conta Vinculada": [2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
     Repactuação: [2, 3, 4, 5],
     ["Revis\u00e3o Tribut\u00e1ria"]: [3, 4, 5, 6, 7, 8],
+    Reajuste: [3, 4, 5, 6, 7],
+    "Resumo SEM_DEMO": [1],
+    "Itens SEM_DEMO": [3, 4, 5],
   };
   if (!numericColumns[sheet.name]?.includes(columnIndex)) return false;
   if (typeof value !== "number" && typeof value !== "string") return false;

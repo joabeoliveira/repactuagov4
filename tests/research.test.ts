@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseSuggestions, research } from "../src/server/research";
+import { assistFields } from "../src/server/field-assistance";
+import { anonymousAiClientKey } from "../src/server/anonymous-ai-quota";
+import { ANONYMOUS_AI_DAILY_LIMIT } from "../src/server/ai-constants";
 
 const source = "https://example.test/compra";
 const item = { label: "Luvas", category: "UNIFORMES_EPI", price: "12.34", source, sourceDate: "2025-01-01" };
@@ -100,4 +103,61 @@ test("avança para o próximo provedor quando a resposta anterior não tem fonte
       if (saved[key] === undefined) delete process.env[key]; else process.env[key] = saved[key];
     }
   }
+});
+
+test("assistência converte quantidades numéricas em texto e preserva campos de orientação sem valor inventado", async () => {
+  const saved = { openai: process.env.OPENAI_API_KEY, deepseek: process.env.DEEPSEEK_API_KEY };
+  process.env.OPENAI_API_KEY = "test-key";
+  delete process.env.DEEPSEEK_API_KEY;
+  try {
+    const response = {
+      output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify([
+        { fieldKey: "quantity", suggestion: 2, guidance: "Estimativa inicial; confira a necessidade do posto." },
+        { fieldKey: "certificateNumber", suggestion: "CA-12345", guidance: "Consulte o CA do produto selecionado." },
+      ]) }] }],
+    };
+    const result = await assistFields("EPIS", [
+      { key: "quantity", label: "Quantidade", currentValue: "1" },
+      { key: "certificateNumber", label: "Certificado de Aprovação", currentValue: "" },
+    ], {}, async () => Response.json(response));
+    assert.equal(result.suggestions.find((candidate) => candidate.fieldKey === "quantity")?.suggestion, "2");
+    assert.equal(result.suggestions.find((candidate) => candidate.fieldKey === "certificateNumber")?.suggestion, null);
+  } finally {
+    if (saved.openai === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = saved.openai;
+    if (saved.deepseek === undefined) delete process.env.DEEPSEEK_API_KEY; else process.env.DEEPSEEK_API_KEY = saved.deepseek;
+  }
+});
+
+test("assistência aceita JSON encapsulado e tenta o provedor seguinte após saída inutilizável", async () => {
+  const saved = { openai: process.env.OPENAI_API_KEY, deepseek: process.env.DEEPSEEK_API_KEY };
+  process.env.OPENAI_API_KEY = "test-key";
+  process.env.DEEPSEEK_API_KEY = "test-key";
+  try {
+    let call = 0;
+    const result = await assistFields("UNIFORMES", [
+      { key: "quantity", label: "Quantidade", currentValue: "1" },
+    ], {}, async () => {
+      call++;
+      return call === 1
+        ? Response.json({ output: [{ type: "message", content: [{ type: "output_text", text: "não é JSON" }] }] })
+        : Response.json({ output: [{ type: "message", content: [{ type: "output_text", text: "```json\n{\"suggestions\":[{\"fieldKey\":\"quantity\",\"suggestion\":\"2\",\"guidance\":\"Estimativa inicial; confira a necessidade.\"}]}\n```" }] }] });
+    });
+    assert.equal(result.provider, "DeepSeek");
+    assert.equal(result.suggestions[0]?.suggestion, "2");
+    assert.equal(call, 2);
+  } finally {
+    if (saved.openai === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = saved.openai;
+    if (saved.deepseek === undefined) delete process.env.DEEPSEEK_API_KEY; else process.env.DEEPSEEK_API_KEY = saved.deepseek;
+  }
+});
+
+test("anonimiza o endereço para uma cota persistente diária de 100 consultas", () => {
+  assert.equal(ANONYMOUS_AI_DAILY_LIMIT, 100);
+  const key = anonymousAiClientKey(new Request("https://app.example/api", { headers: { "x-forwarded-for": "192.0.2.5" } }));
+  const sameAddress = anonymousAiClientKey(new Request("https://app.example/api", { headers: { "x-forwarded-for": "192.0.2.5, 10.0.0.1" } }));
+  const otherAddress = anonymousAiClientKey(new Request("https://app.example/api", { headers: { "x-forwarded-for": "192.0.2.6" } }));
+  assert.match(key, /^[a-f0-9]{64}$/);
+  assert.equal(key, sameAddress);
+  assert.notEqual(key, otherAddress);
+  assert.notEqual(key, "192.0.2.5");
 });

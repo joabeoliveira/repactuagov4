@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculate, calculateLinkedAccount, calculateRepactuation, decimalString, projectRenewal, simulateTaxTransition, Decimal } from "../src/engine/index.js";
+import { calculate, calculateLinkedAccount, calculateReadjustment, calculateRepactuation, calculateSemDemo, decimalString, projectRenewal, simulateTaxTransition, Decimal } from "../src/engine/index.js";
 import type { CalculationInput, LegalParameter, TaxProfile } from "../src/engine/types.js";
 
 const parameter = (code: string, value: string, base?: LegalParameter["base"]): LegalParameter => ({
@@ -60,7 +60,7 @@ function input(overrides: Partial<CalculationInput> = {}): CalculationInput {
   };
 }
 
-test("calcula VT líquido com teto em zero", () => {
+test("limita a participação no VT ao custo mensal efetivo", () => {
   const result = calculate(input({
     posts: [{
       ...input().posts[0]!,
@@ -68,12 +68,30 @@ test("calcula VT líquido com teto em zero", () => {
       benefits: { transportFare: "4.54", transportTripsPerDay: 2, foodAllowance: "0", employeeCoparticipation: "0" },
     }],
   }));
-  assert.equal(result.status, "VALID_WITH_WARNINGS");
-  assert.ok(result.warnings.some((warning) => warning.code === "VT_NET_VALUE_CLAMPED_TO_ZERO"));
+  assert.equal(result.status, "VALID");
+  assert.ok(!result.warnings.some((warning) => warning.code === "VT_NET_VALUE_CLAMPED_TO_ZERO"));
   const benefits = result.contracts[0]!.posts[0]!.modules.find((module) => module.code === "M2.3")!;
   const net = benefits.rubrics.find((rubric) => rubric.code === "M23_VT_NET");
   assert.equal(net?.value, "0.00");
   assert.equal(benefits.total, "0.00");
+});
+
+test("calcula VT com múltiplos modais e coparticipação percentual de VA", () => {
+  const result = calculate(input({
+    posts: [{ ...input().posts[0]!, benefits: {
+      transportFare: "0", transportTripsPerDay: 0, foodAllowance: "200", employeeCoparticipation: "0",
+      employeeCoparticipationMode: "PERCENT", employeeCoparticipationRate: "0.10",
+      transportModes: [
+        { id: "bus", mode: "Ônibus", fare: "3", tripsPerDay: 2 },
+        { id: "metro", mode: "Metrô", fare: "4", tripsPerDay: 1 },
+      ],
+    } }],
+  }));
+  const module = result.contracts[0]!.posts[0]!.modules.find((entry) => entry.code === "M2.3")!;
+  assert.equal(module.rubrics.find((entry) => entry.code === "M23_VT_GROSS")?.value, "220.00");
+  assert.equal(module.rubrics.find((entry) => entry.code === "M23_VT_DISCOUNT")?.value, "60.00");
+  assert.equal(module.rubrics.find((entry) => entry.code === "M23_VT_NET")?.value, "160.00");
+  assert.equal(module.rubrics.find((entry) => entry.code === "M23_FOOD")?.value, "180.00");
 });
 
 test("aplica fator de cobertura e quantidade de postos", () => {
@@ -335,6 +353,51 @@ test("aplica índice por posto a insumos em globalInputs associados ao posto", (
     retroactiveMonths: 0,
   });
   assert.equal(result.revisedInput.globalInputs[0]!.unitValue, "110.00");
+});
+
+test("simula reajuste apenas sobre o preço consolidado quando a base é explicitamente selecionada", () => {
+  const scenario = input({ globalInputs: [
+    { id: "material", category: "MATERIAIS", quantity: "2", unitValue: "100", priceSource: "fixture" },
+  ] });
+  const base = calculate(scenario);
+  const unresolved = calculateReadjustment(scenario, { indexRate: "0.045", retroactiveMonths: 2 }, base);
+  assert.equal(unresolved.adjustedMonthlyTotal, base.contracts[0]!.totalMonthly);
+  assert.ok(unresolved.warnings.some((warning) => warning.code === "READJUSTMENT_BASE_UNSPECIFIED"));
+
+  const result = calculateReadjustment(scenario, { indexRate: "0.045", retroactiveMonths: 2, base: "CONTRACT_TOTAL" }, base);
+  assert.equal(result.currentMonthlyTotal, base.contracts[0]!.totalMonthly);
+  assert.equal(result.adjustedMonthlyTotal, decimalString(new Decimal(result.currentMonthlyTotal).times("1.045")));
+  assert.equal(result.annualDifference, decimalString(new Decimal(result.monthlyDifference).times(12)));
+  assert.equal(result.retroactiveDifference, decimalString(new Decimal(result.monthlyDifference).times(2)));
+  assert.ok(result.warnings.some((warning) => warning.code === "READJUSTMENT_INDEX_PREMISE"));
+  assert.equal(result.currentResult, base);
+  assert.throws(() => calculateReadjustment(scenario, { indexRate: "-1", base: "CONTRACT_TOTAL" }, base), /READJUSTMENT_INDEX_RATE_INVALID/);
+});
+
+test("calcula modo SEM_DEMO apenas por unidade e quantidade informadas, sem inventar BDI", () => {
+  const result = calculateSemDemo({
+    regime: "SEM_DEMO",
+    calculationId: "service-unit",
+    referenceDate: "2026-01-01",
+    durationMonths: 10,
+    items: [
+      { id: "hour", description: "Hora técnica", unit: "hora", monthlyQuantity: "12.5", unitPrice: "80.00", priceSource: "cotação" },
+      { id: "call", description: "Chamado", unit: "unidade", monthlyQuantity: 2, unitPrice: 45 },
+    ],
+  });
+  assert.equal(result.status, "VALID_WITH_WARNINGS");
+  assert.equal(result.directMonthlyTotal, "1090.00");
+  assert.equal(result.monthlyTotal, "1090.00");
+  assert.equal(result.contractTotal, "10900.00");
+  assert.equal(result.items[0]!.monthlyQuantity, "12.5");
+  assert.ok(result.warnings.some((warning) => warning.code === "SEM_DEMO_DIRECT_COMPOSITION_ONLY"));
+  assert.ok(result.warnings.some((warning) => warning.code === "SERVICE_ITEM_WITHOUT_PRICE_SOURCE" && warning.entityId === "call"));
+
+  const invalid = calculateSemDemo({
+    regime: "SEM_DEMO", calculationId: "empty", referenceDate: "2026-01-01", durationMonths: 12, items: [],
+  });
+  assert.equal(invalid.status, "INVALID");
+  assert.ok(invalid.validationErrors.some((error) => error.code === "SERVICE_ITEMS_REQUIRED"));
 });
 
 test("simula transição CBS/IBS com diferenças mensais, anuais e pesos por posto", () => {

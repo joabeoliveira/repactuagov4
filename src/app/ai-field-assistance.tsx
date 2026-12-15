@@ -65,7 +65,7 @@ export function AiFieldAssistance({ category, fields, context, onAccept }: Props
       <div className="ai-field-assistance-heading">
         <div>
           <strong>Ajuda para preencher</strong>
-          <p className="field-note">Disponível sem login. Sugestões demonstrativas; limite diário de 30 consultas por rede. Não envie dados pessoais ou sigilosos.</p>
+          <p className="field-note">Disponível sem login. Sugestões demonstrativas; limite diário de 100 consultas por rede. Não envie dados pessoais ou sigilosos.</p>
         </div>
         <button className="button button-secondary" type="button" onClick={() => void generate()} disabled={busy || fields.length === 0}>
           {busy ? "Gerando…" : suggestions.length ? "Gerar novas sugestões" : "Sugerir preenchimento com IA"}

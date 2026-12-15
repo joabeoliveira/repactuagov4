@@ -1,7 +1,20 @@
 # PlanilhaGov — Status do Projeto
 
-Última atualização: 2026-12-13
-Branch: `main`
+Última atualização: 2026-12-14
+Branch: `test/fluxos-navegador`
+
+## Preparação inicial para piloto interno (14/12/2026)
+
+- ✅ As rotas de pesquisa e assistência de IA limitam o JSON lido antes do parse (8 KB e 16 KB); corpos grandes recebem HTTP 413.
+- ✅ A cota anônima de IA é atômica e compartilhada pelo PostgreSQL entre instâncias. Guarda HMAC do endereço, não o IP em texto, e remove registros antigos de forma amostrada; em produção, configure o cabeçalho de IP somente quando o proxy confiável sobrescrever o valor de entrada.
+- ✅ Pools PostgreSQL têm limites de conexões e timeout; `/api/health/ready` confirma conectividade e presença das tabelas essenciais. O healthcheck Docker usa readiness; `/api/health` continua indicando apenas liveness.
+- ✅ Integração de auth, cota distribuída e versões passou no PostgreSQL local descartável `planilhagov_codex_test_20261213`; o banco `planilhagov` não foi alterado.
+- ✅ `npm.cmd test` (94 testes: 26 do motor e 68 de módulos/UI), `npm.cmd run typecheck`, `npm.cmd run build`, Playwright (18/18) e a suíte PostgreSQL isolada (3/3) passaram nesta rodada.
+- ✅ CI do GitHub Actions cobre testes, tipos, schema PostgreSQL descartável, integração, build e fluxos Playwright em desktop/mobile.
+- ⚠️ Não foi possível validar `docker build`: o daemon Docker local recusou conexão (`permission denied` no pipe do engine). O build Next standalone passou.
+- ⚠️ Não houve implantação no EasyPanel. Domínio/HTTPS, configuração do proxy, limites de custos dos provedores, backup e restauração ainda precisam ser preparados e verificados no ambiente do piloto.
+- ⚠️ O comportamento atual segue sem login obrigatório para editar o cenário e consultar IA, conforme decisão para manter o acesso atual. Não classificar o deploy como interno/controlado até a infraestrutura aplicar restrição por VPN/proxy/firewall.
+- ⚠️ O piloto deve ser identificado como demonstrativo. Parâmetros legais homologados, fixtures oficiais, isolamento organizacional, trilha de eventos, RF04/RF06/RF08 completos, fórmulas Excel e PDF/A continuam fora do escopo entregue.
 
 ## Validação desta rodada (13/12/2026)
 
@@ -95,7 +108,7 @@ Os passos 1 a 3 e verificações iniciais no passo 4 estão disponíveis. O usu�
 - ⏳ Completar os fixtures oficiais de limpeza 44h e vigilância 12x36.
 - ⏳ Homologar salários, CCTs, ISS, encargos e demais parâmetros.
 - ⏳ Adicionar os nove cenários de aceite do PRD.
-- ⏳ Implementar regime `SEM_DEMO`.
+- 🔄 Completar o regime `SEM_DEMO`: hoje a área separada soma quantidade mensal × preço unitário, sem PCFP, mão de obra, BDI ou tributos.
 - ⏳ Formalizar regras tributárias por regime e competência.
 - ⏳ Revisar bases individuais dos encargos com especialista.
 - ⏳ Adicionar cálculo mensal por competência para transições tributárias.
@@ -106,7 +119,7 @@ Os passos 1 a 3 e verificações iniciais no passo 4 estão disponíveis. O usu�
 - ✅ Criar aplicação Next.js + TypeScript e shell inicial.
 - 🔄 Implementar assistente de quatro passos; a auditoria do passo 4 agora confere campos e datas de insumos, benefícios e referências de CCT com avisos não bloqueantes, mas não cobre todas as verificações do PRD.
 - ✅ Implementar resumo financeiro em tempo real conectado a `calculate`.
-- 🔄 Perfis tributários: Lucro Presumido e Lucro Real apresentam percentuais iniciais editáveis e não homologados; os cálculos específicos de Simples Nacional e CPRB continuam pendentes.
+- 🔄 O motor e a interface disponibilizam os quatro perfis tributários; Simples e CPRB usam premissas editáveis demonstrativas, e a reoneração ainda não altera a fórmula. Valores e regras seguem não homologados.
 - ✅ Implementar criação, duplicação, edição e remoção de postos.
 - ✅ Mostrar profissionais equivalentes por quantidade de postos e oferecer sugestões editáveis de cobertura por escala.
 - ✅ Formatar campos monetários dos postos e insumos em reais durante o preenchimento.
@@ -115,7 +128,7 @@ Os passos 1 a 3 e verificações iniciais no passo 4 estão disponíveis. O usu�
 - 🔄 Cadastrar metadados de referências de CCT vinculados ao snapshot da planilha; catálogo compartilhado, conteúdo/cláusulas e homologação continuam pendentes.
 - ✅ Implementar cadastro de insumos com fonte, data, fundamento e memória de rateio.
 - 🔄 Pesquisa de insumos com IA e ajuda contextual são fluxos distintos. Somente OpenAI e DeepSeek estão habilitados/previstos; Gemini permanece intencionalmente desativado. As três rotas de IA compartilham validação estrita de Origin contra `BETTER_AUTH_URL`. Ajuda contextual autenticada foi exercitada com ambos os provedores; nesta rodada, uma pesquisa real da OpenAI retornou sem citações formais e o fallback DeepSeek expirou após 90 segundos. A pesquisa com citação, aceite e conferência humana continua pendente. Nenhuma cotação ou preço é considerado verificado.
-- 🔄 Proteger consultas de IA com login por e-mail e senha, cadastro e redefinição pelo administrador e limite padrão de 30 consultas diárias por usuário, ajustável. Login e limite foram testados em PostgreSQL isolado; implantação pública e proteção de tráfego ainda exigem validação.
+- 🔄 Proteger consultas de IA com login por e-mail e senha, cadastro e redefinição pelo administrador e limite ajustável por usuário. A cota anônima padrão é de 100 consultas diárias e agora é compartilhada pelo PostgreSQL; implantação pública e configuração do proxy ainda exigem validação.
 - ⏳ Implementar importação de kit padrão de insumos, completar verificações do PRD e visão analítica. O XLSX inclui abas individuais por posto, rubricas, bases, taxas e referências disponíveis, mas continua estático e não atende a todos os requisitos do PRD.
 
 ### Persistência e segurança
@@ -265,5 +278,10 @@ docker build -t planilhagov .
 - A área Apoio contratual concentra Revisão Tributária CBS/IBS, Renovação (Ano 2+) e Conta-Depósito Vinculada; a planilha mantém seus quatro passos e os ajustes não são gravados no PlanSnapshot.
 - Repactuação tem formulário de sessão, projeção por posto/global, alertas na Auditoria e aba condicional XLSX.
 - Renovação e Conta Vinculada têm resumos orientativos na tela e na Auditoria e continuam nas abas XLSX.
-- Reajuste em sentido estrito e Reequilíbrio/Revisão seguem indisponíveis: não há motor e fluxo próprios para esses instrumentos.
-- Foram executadas as verificações desta rodada: testes, typecheck, build e diff check.
+- Reajuste em sentido estrito dispõe agora de cálculo independente sobre o preço contratual consolidado após o Módulo 6, mediante seleção explícita da base. A simulação é orientativa e não presume fonte, data-base, interregno, elegibilidade ou direito.
+- Reequilíbrio/Revisão permanece indisponível porque não há critérios e fluxo próprios implementados.
+- A composição SEM_DEMO permite cadastrar itens e calcular quantidade mensal × preço unitário. Não calcula módulos, encargos, BDI ou tributos; continua sendo uma composição direta demonstrativa.
+- Painel resume o cálculo da sessão e oferece atalhos. O menu informa o estado e a lacuna dos fluxos ainda indisponíveis. A aba EPIs inicia itens na categoria correta.
+- O XLSX SEM_DEMO é separado da planilha PCFP. A exportação base preserva as oito abas e inclui abas auxiliares quando configuradas; a API recalcula os resultados no servidor.
+- A suíte Playwright cobre navegação, preservação de dados, ferramentas, auditoria e exportação em Chromium desktop e mobile. O preparo do teste simula sessão anônima e não altera o PlanSnapshot.
+- Nesta rodada: `npm.cmd test` (94 testes: 26 do motor e 68 de módulos/UI), `npm.cmd run typecheck` e `npm.cmd run build` passaram. A execução Playwright aprovou 20 cenários em Chromium desktop e mobile; a suíte PostgreSQL isolada passou (3/3) e `git diff --check` passou.

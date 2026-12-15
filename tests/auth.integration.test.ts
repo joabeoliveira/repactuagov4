@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { getAuth } from "../src/server/auth";
-import { consumeQuota } from "../src/server/quota";
+import { consumeAnonymousAiQuota, consumeQuota, database } from "../src/server/quota";
+import { GET as ready } from "../src/app/api/health/ready/route";
 import { POST as setLimit } from "../src/app/api/ai/limit/route";
 import { POST as suggest } from "../src/app/api/ai/suggestions/route";
 import { assertIsolatedIntegrationDatabase } from "./integration-database";
@@ -36,14 +37,14 @@ test("restringe cadastro público e exige administrador para cadastrar usuários
     headers: { "content-type": "application/json", origin: requestOrigin, ...(authCookie ? { cookie: authCookie } : {}) },
     body: JSON.stringify(value),
   });
-  assert.equal((await suggest(jsonRequest("/api/ai/suggestions", { query: "uniformes" }))).status, 401);
-  assert.equal((await suggest(jsonRequest("/api/ai/suggestions", { query: "uniformes" }, cookie, "https://attacker.invalid"))).status, 403);
-  assert.equal((await suggest(jsonRequest("/api/ai/suggestions", { query: "  " }, cookie))).status, 400);
   const providerKeys = ["OPENAI_API_KEY", "DEEPSEEK_API_KEY", "GEMINI_API_KEY"] as const;
   const savedProviderKeys = Object.fromEntries(providerKeys.map((key) => [key, process.env[key]]));
   for (const key of providerKeys) delete process.env[key];
   try {
-    assert.equal((await suggest(jsonRequest("/api/ai/suggestions", { query: "uniformes" }, cookie))).status, 503);
+    assert.equal((await suggest(jsonRequest("/api/ai/suggestions", { query: "uniformes" }))).status, 200);
+    assert.equal((await suggest(jsonRequest("/api/ai/suggestions", { query: "uniformes" }, cookie, "https://attacker.invalid"))).status, 403);
+    assert.equal((await suggest(jsonRequest("/api/ai/suggestions", { query: "  " }, cookie))).status, 400);
+    assert.equal((await suggest(jsonRequest("/api/ai/suggestions", { query: "uniformes" }, cookie))).status, 200);
   } finally {
     for (const key of providerKeys) {
       const value = savedProviderKeys[key];
@@ -63,6 +64,15 @@ test("restringe cadastro público e exige administrador para cadastrar usuários
   const created = await post("/admin/create-user", { email: `novo-${email}`, password, name: "Nova pessoa", role: "user" }, adminCookie);
   assert.equal(created.status, 200);
   assert.equal((await setLimit(jsonRequest("/api/ai/limit", { userId: session!.user.id, limit: 2 }, adminCookie))).status, 200);
+  await database().query("DELETE FROM ai_daily_usage WHERE user_id = $1", [session!.user.id]);
   const attempts = await Promise.all(Array.from({ length: 5 }, () => consumeQuota(session!.user.id)));
   assert.equal(attempts.filter(Boolean).length, 2);
+});
+
+test("readiness confirma conectividade com PostgreSQL e cota anônima é compartilhada", async () => {
+  assert.equal((await ready()).status, 200);
+  const key = `integration-${randomUUID()}`;
+  const attempts = await Promise.all(Array.from({ length: 110 }, () => consumeAnonymousAiQuota(key)));
+  assert.equal(attempts.filter(Boolean).length, 100);
+  assert.equal(attempts.filter((allowed) => !allowed).length, 10);
 });

@@ -1,5 +1,5 @@
-import { consumeQuota } from "@/server/quota";
-import { anonymousAiClientKey, consumeAnonymousAiQuota } from "@/server/anonymous-ai-quota";
+import { consumeAnonymousAiQuota, consumeQuota } from "@/server/quota";
+import { ANONYMOUS_AI_DAILY_LIMIT, anonymousAiClientKey } from "@/server/anonymous-ai-quota";
 import { getAuth } from "@/server/auth";
 import { searchProcurementPrices } from "@/server/procurement-price-search";
 import { searchDeepSeek } from "@/server/deepseek-search";
@@ -7,6 +7,7 @@ import type { ProcurementPriceRecord } from "@/server/procurement-price-search";
 import type { DeepSeekSearchCandidate } from "@/server/deepseek-search";
 import { estimatePrices, type AiPriceEstimate } from "@/server/price-estimates";
 import { isTrustedOrigin } from "@/server/request-origin";
+import { readJsonBody } from "@/server/request-json";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -16,8 +17,10 @@ export async function POST(request: Request) {
     if (!isTrustedOrigin(request.headers.get("origin"), process.env.BETTER_AUTH_URL)) {
       return Response.json({ error: "Origem não autorizada." }, { status: 403 });
     }
+    const parsed = await readJsonBody(request, 8 * 1024);
+    if (!parsed.ok) return parsed.response;
     const session = await getAuth().api.getSession({ headers: request.headers });
-    const body: unknown = await request.json();
+    const body = parsed.value;
     if (!body || typeof body !== "object" || !("query" in body) || typeof body.query !== "string" ||
       body.query.trim().length < 3 || body.query.length > 200) {
       return Response.json({ error: "Descreva a pesquisa em 3 a 200 caracteres." }, { status: 400 });
@@ -33,9 +36,9 @@ export async function POST(request: Request) {
     }
     const quotaAvailable = session
       ? await consumeQuota(session.user.id)
-      : consumeAnonymousAiQuota(anonymousAiClientKey(request));
+      : await consumeAnonymousAiQuota(anonymousAiClientKey(request));
     if (!quotaAvailable) {
-      return Response.json({ error: "Limite diário de 30 consultas atingido para esta rede." }, { status: 429 });
+      return Response.json({ error: `Limite diário de ${ANONYMOUS_AI_DAILY_LIMIT} consultas atingido para esta rede.` }, { status: 429 });
     }
     const today = new Date();
     const dateTo = today.toISOString().slice(0, 10);
@@ -45,7 +48,7 @@ export async function POST(request: Request) {
     let records: ProcurementPriceRecord[] = [];
     let procurementAvailable = true;
     try {
-      records = await searchProcurementPrices({ query, dateFrom, dateTo, maxPages: 5 });
+      records = await searchProcurementPrices({ query, dateFrom, dateTo, maxPages: 10 });
     } catch (error) {
       procurementAvailable = false;
       console.warn("Consulta estruturada ao PNCP indisponível:", error instanceof Error ? error.message : "erro desconhecido");

@@ -1,7 +1,7 @@
-import { calculate, calculateLinkedAccount, calculateRepactuation, projectRenewal, simulateTaxTransition } from "../../../../../dist/src/engine/index.js";
-import type { RepactuationOptions, RenewalOptions, TaxTransitionOptions } from "@/engine/types";
+import { calculate, calculateLinkedAccount, calculateReadjustment, calculateRepactuation, calculateSemDemo, projectRenewal, simulateTaxTransition } from "../../../../../dist/src/engine/index.js";
+import type { ReadjustmentOptions, RepactuationOptions, RenewalOptions, SemDemoCalculationInput, TaxTransitionOptions } from "@/engine/types";
 import { isPlanSnapshot } from "@/app/plan-snapshot";
-import { buildExportWorkbookModel } from "@/server/export-model";
+import { buildExportWorkbookModel, buildSemDemoExportWorkbookModel } from "@/server/export-model";
 import { serializeXlsx } from "@/server/ooxml-xlsx";
 import { hasTrustedOrigin } from "@/server/plan-store";
 
@@ -67,6 +67,53 @@ function readRenewalOptions(value: unknown): RenewalOptions | undefined {
   return value as unknown as RenewalOptions;
 }
 
+function readReadjustmentOptions(value: unknown): ReadjustmentOptions | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) throw new RequestProblem("As opções de reajuste são inválidas.", 400);
+  const rate = value.indexRate;
+  const validRate = (candidate: unknown): boolean => {
+    if (typeof candidate === "number") return Number.isFinite(candidate) && candidate > -1;
+    return typeof candidate === "string" && /^-?\d+(?:\.\d+)?$/.test(candidate) && Number(candidate) > -1;
+  };
+  if (!validRate(rate)
+    || (value.retroactiveMonths !== undefined && (!Number.isSafeInteger(value.retroactiveMonths) || Number(value.retroactiveMonths) < 0))
+    || (value.base !== undefined && value.base !== "CONTRACT_TOTAL")) {
+    throw new RequestProblem("Confira o índice, a base e os meses retroativos do reajuste.", 400);
+  }
+  return value as unknown as ReadjustmentOptions;
+}
+
+function readSemDemoInput(value: unknown): SemDemoCalculationInput {
+  if (!isRecord(value) || value.regime !== "SEM_DEMO"
+    || typeof value.calculationId !== "string" || value.calculationId.length > 120
+    || typeof value.referenceDate !== "string" || value.referenceDate.length > 20
+    || !Number.isSafeInteger(value.durationMonths)
+    || !Array.isArray(value.items)) {
+    throw new RequestProblem("Envie os dados válidos para a composição SEM_DEMO.", 400);
+  }
+  if (value.items.length > MAX_ITEMS) throw new RequestProblem("A composição SEM_DEMO excede o limite de 1.000 itens.", 413);
+  const items = value.items.map((candidate, index) => {
+    if (!isRecord(candidate) || typeof candidate.id !== "string" || candidate.id.length > 120
+      || typeof candidate.description !== "string" || candidate.description.length > 500
+      || typeof candidate.unit !== "string" || candidate.unit.length > 80
+      || (typeof candidate.monthlyQuantity !== "number" && typeof candidate.monthlyQuantity !== "string")
+      || (typeof candidate.unitPrice !== "number" && typeof candidate.unitPrice !== "string")
+      || (typeof candidate.monthlyQuantity === "string" && candidate.monthlyQuantity.length > 80)
+      || (typeof candidate.unitPrice === "string" && candidate.unitPrice.length > 80)
+      || (candidate.priceSource !== undefined && (typeof candidate.priceSource !== "string" || candidate.priceSource.length > 500))) {
+      throw new RequestProblem(`O item ${index + 1} da composição SEM_DEMO é inválido.`, 400);
+    }
+    return candidate as unknown as SemDemoCalculationInput["items"][number];
+  });
+  return {
+    regime: "SEM_DEMO",
+    calculationId: value.calculationId,
+    referenceDate: value.referenceDate,
+    durationMonths: value.durationMonths as number,
+    items,
+  };
+}
+
 function readTaxTransitionOptions(value: unknown): TaxTransitionOptions | undefined {
   if (value === undefined) return undefined;
   if (!isRecord(value)) throw new RequestProblem("As opções da revisão tributária são inválidas.", 400);
@@ -123,6 +170,27 @@ export async function POST(request: Request) {
   try {
     const body = await readJson(request);
     if (!body || typeof body !== "object" || Array.isArray(body) || !("snapshot" in body)) {
+      if (isRecord(body) && "semDemo" in body && !("snapshot" in body)) {
+        const semDemoInput = readSemDemoInput(body.semDemo);
+        const semDemoResult = calculateSemDemo(semDemoInput);
+        if (semDemoResult.status === "INVALID") {
+          return Response.json({ error: "Corrija os dados da composição SEM_DEMO.", validationErrors: semDemoResult.validationErrors }, { status: 422 });
+        }
+        const model = buildSemDemoExportWorkbookModel(semDemoInput, semDemoResult);
+        const bytes = serializeXlsx(model);
+        const bodyBytes = new ArrayBuffer(bytes.byteLength);
+        new Uint8Array(bodyBytes).set(bytes);
+        return new Response(bodyBytes, {
+          status: 200,
+          headers: {
+            "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "Content-Disposition": `attachment; filename="${model.filename}"`,
+            "Content-Length": String(bytes.byteLength),
+            "Cache-Control": "private, no-store, max-age=0",
+            "X-Content-Type-Options": "nosniff",
+          },
+        });
+      }
       throw new RequestProblem("Envie um snapshot de planilha válido.", 400);
     }
     const snapshot = asSnapshot(body.snapshot);
@@ -139,12 +207,16 @@ export async function POST(request: Request) {
     const renewal = projectRenewal(snapshot.input, renewalOptions ?? { year: 2 }, result);
     const linkedAccount = calculateLinkedAccount(snapshot.input, result);
     const repactuationOptions = readRepactuationOptions(adjustments.repactuation);
+    const readjustmentOptions = readReadjustmentOptions(adjustments.readjustment);
     const taxTransitionOptions = readTaxTransitionOptions(adjustments.taxTransition);
     if (taxTransitionOptions?.currentRegime && taxTransitionOptions.currentRegime !== snapshot.input.taxProfile.type) {
       throw new RequestProblem("O regime da revisão tributária deve corresponder ao perfil atual da planilha.", 400);
     }
     const repactuation = repactuationOptions
       ? calculateRepactuation(snapshot.input, repactuationOptions, result)
+      : undefined;
+    const readjustment = readjustmentOptions
+      ? calculateReadjustment(snapshot.input, readjustmentOptions, result)
       : undefined;
     const taxTransition = taxTransitionOptions
       ? simulateTaxTransition(snapshot.input, taxTransitionOptions, result)
@@ -153,6 +225,7 @@ export async function POST(request: Request) {
       renewal,
       linkedAccount,
       ...(repactuation ? { repactuation } : {}),
+      ...(readjustment ? { readjustment } : {}),
       ...(taxTransition ? { taxTransition } : {}),
     });
     const bytes = serializeXlsx(model);

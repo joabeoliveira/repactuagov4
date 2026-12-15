@@ -17,9 +17,11 @@ function d(value: DecimalValue): Decimal { return new Decimal(value); }
 export function calculateModule1(post: PostInput, ctx: Ctx): ModuleResult {
   const salary = d(post.salaryBase); const a = post.allowances; const rows: RubricResult[] = [rubric("M1_SALARY_BASE", "Salário-base", "M1", salary, undefined, money(salary), "salário-base")];
   addAllowance(rows, "M1_DANGER", "Periculosidade", salary, a.dangerRate, "salário-base × periculosidade");
-  addAllowance(rows, "M1_INSALUBRITY", "Insalubridade", a.insalubrityBase === undefined ? new Decimal(0) : d(a.insalubrityBase), a.insalubrityRate, "base configurada × insalubridade");
+  const insalubrityBase = a.insalubrityBase === undefined ? salary : d(a.insalubrityBase);
+  addAllowance(rows, "M1_INSALUBRITY", "Insalubridade", insalubrityBase, a.insalubrityRate,
+    a.insalubrityBase === undefined ? "salário-base padrão da simulação × insalubridade" : "base configurada × insalubridade");
   addAllowance(rows, "M1_NIGHT", "Adicional noturno", a.nightBase === undefined ? new Decimal(0) : d(a.nightBase), a.nightRate, "base noturna configurada × adicional noturno");
-  if (a.insalubrityBase === undefined && !d(a.insalubrityRate).isZero()) ctx.warnings.push({ code: "INSALUBRITY_BASE_MISSING", severity: "WARNING", message: "Base de insalubridade não informada.", entityId: post.id });
+  if (a.insalubrityBase === undefined && !d(a.insalubrityRate).isZero()) ctx.warnings.push({ code: "INSALUBRITY_BASE_DEFAULTED", severity: "INFO", message: "A simulação usou o salário-base como base da insalubridade. Confirme se a norma coletiva ou a regra aplicável ao posto prevê outra base.", entityId: post.id });
   if (a.nightBase === undefined && !d(a.nightRate).isZero()) ctx.warnings.push({ code: "NIGHT_BASE_MISSING", severity: "WARNING", message: "Base noturna não informada.", entityId: post.id });
   if (a.reducedNightHourValue) rows.push(rubric("M1_REDUCED_NIGHT_HOUR", "Hora noturna reduzida", "M1", d(a.reducedNightHourValue), undefined, d(a.reducedNightHourValue), "valor informado"));
   for (const item of a.other ?? []) rows.push(rubric(item.code, item.label, "M1", d(item.value), undefined, money(item.value), "valor informado"));
@@ -50,20 +52,25 @@ export function calculateModule22(module1: ModuleResult, module21: ModuleResult,
 
 export function calculateModule23(post: PostInput, contractDays: Decimal, ctx: Ctx): ModuleResult {
   const b: BenefitsInput = post.benefits;
-  const fare = d(b.transportFare);
-  const trips = d(b.transportTripsPerDay);
-  const gross = money(fare.times(trips).times(contractDays));
+  const gross = money((b.transportModes?.length
+    ? b.transportModes.reduce((sum, mode) => sum.plus(d(mode.fare).times(d(mode.tripsPerDay))), new Decimal(0))
+    : d(b.transportFare).times(d(b.transportTripsPerDay))).times(contractDays));
   const discountRate = param(ctx, "DESCONTO_VT");
-  const discount = money(d(post.salaryBase).times(discountRate.value));
+  const discount = Decimal.min(gross, money(d(post.salaryBase).times(discountRate.value)));
   const net = nonNegative(gross.minus(discount));
   if (gross.minus(discount).isNegative()) ctx.warnings.push({ code: "VT_NET_VALUE_CLAMPED_TO_ZERO", severity: "INFO", message: "O desconto de VT supera o valor bruto; líquido limitado a zero.", entityId: post.id });
   if (!discountRate.parameter) ctx.warnings.push({ code: "VT_DISCOUNT_MISSING", severity: "WARNING", message: "Parâmetro de desconto de VT ausente.", entityId: post.id });
-  const food = nonNegative(d(b.foodAllowance).minus(d(b.employeeCoparticipation)));
+  const coparticipation = b.employeeCoparticipationMode === "PERCENT"
+    ? d(b.foodAllowance).times(d(b.employeeCoparticipationRate ?? "0"))
+    : d(b.employeeCoparticipation);
+  const food = nonNegative(d(b.foodAllowance).minus(coparticipation));
   const rows = [
-    rubric("M23_VT_GROSS", "Vale-transporte bruto", "M2.3", gross, undefined, gross, "tarifa × viagens/dia × dias"),
+    rubric("M23_VT_GROSS", "Vale-transporte bruto", "M2.3", gross, undefined, gross, b.transportModes?.length ? "soma(modal × tarifa × viagens/dia) × dias" : "tarifa × viagens/dia × dias"),
     rubric("M23_VT_DISCOUNT", "Desconto de VT", "M2.3", d(post.salaryBase), discountRate.value, discount, "salário-base × desconto VT", discountRate.parameter),
     rubric("M23_VT_NET", "Vale-transporte líquido", "M2.3", gross.minus(discount), undefined, net, "max(0, bruto − desconto)"),
-    rubric("M23_FOOD", "Vale-alimentação", "M2.3", new Decimal(1), undefined, food, "benefício − coparticipação"),
+    rubric("M23_FOOD_GROSS", "Vale-alimentação bruto", "M2.3", new Decimal(1), undefined, d(b.foodAllowance), "valor mensal informado"),
+    rubric("M23_FOOD_COPART", "Coparticipação no vale-alimentação", "M2.3", d(b.employeeCoparticipationMode === "PERCENT" ? b.employeeCoparticipationRate ?? "0" : "1"), undefined, coparticipation, b.employeeCoparticipationMode === "PERCENT" ? "benefício × percentual" : "valor mensal informado"),
+    rubric("M23_FOOD", "Vale-alimentação líquido", "M2.3", new Decimal(1), undefined, food, "max(0, benefício bruto − coparticipação)"),
   ];
   let total = net.plus(food);
   for (const item of b.other ?? []) {

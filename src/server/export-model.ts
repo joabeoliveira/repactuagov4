@@ -1,5 +1,5 @@
 import { Decimal } from "../../dist/src/engine/decimal.js";
-import type { CalculationInput, CalculationResult, InputItem, LinkedAccountResult, RepactuationResult, RenewalProjection, TaxTransitionProjection } from "@/engine/types";
+import type { CalculationInput, CalculationResult, InputItem, LinkedAccountResult, ReadjustmentResult, RepactuationResult, RenewalProjection, SemDemoCalculationResult, TaxTransitionProjection } from "@/engine/types";
 
 export type ExportCell = string | number | boolean | null;
 
@@ -23,6 +23,7 @@ export type ExportAdjustments = {
   renewal?: RenewalProjection;
   linkedAccount?: LinkedAccountResult;
   repactuation?: RepactuationResult;
+  readjustment?: ReadjustmentResult;
   taxTransition?: TaxTransitionProjection;
 };
 
@@ -210,7 +211,7 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
     name: "Alertas",
     columns: ["Severidade", "Código", "Entidade", "Mensagem", "Justificativa no motor"],
     columnWidths: [18, 34, 28, 90, 72],
-    rows: [...result.warnings, ...(adjustments.renewal?.warnings ?? []), ...(adjustments.linkedAccount?.warnings ?? []), ...(adjustments.repactuation?.warnings ?? []), ...(adjustments.taxTransition?.warnings ?? [])]
+    rows: [...result.warnings, ...(adjustments.renewal?.warnings ?? []), ...(adjustments.linkedAccount?.warnings ?? []), ...(adjustments.repactuation?.warnings ?? []), ...(adjustments.readjustment?.warnings ?? []), ...(adjustments.taxTransition?.warnings ?? [])]
       .map((warning) => [warning.severity, warning.code, warning.entityId ?? "", warning.message, warning.justification ?? ""]),
   };
 
@@ -258,6 +259,22 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
       ],
     });
   }
+  if (adjustments.readjustment) {
+    const readjustment = adjustments.readjustment;
+    adjustmentSheets.push({
+      name: "Reajuste",
+      columns: ["Escopo", "Posto", "Premissa", "Atual mensal (R$)", "Reajustado mensal (R$)", "Variação mensal (R$)", "Variação anual (R$)", "Retroativo (R$)"],
+      columnWidths: [18, 18, 42, 22, 26, 24, 24, 22],
+      rows: [
+        ["Premissa", "", "Índice informado (%)", new Decimal(readjustment.indexRate).times(100).toFixed(4)],
+        ["Premissa", "", "Base aplicada", readjustment.base ?? "Não selecionada"],
+        ["Premissa", "", "Meses retroativos", readjustment.retroactiveMonths],
+        ["Contrato", "Total", "Variação total", readjustment.currentMonthlyTotal, readjustment.adjustedMonthlyTotal, readjustment.monthlyDifference, readjustment.annualDifference, readjustment.retroactiveDifference],
+        ...readjustment.posts.map((post) => ["Posto", post.code, "Variação por posto", post.currentMonthly, post.adjustedMonthly, post.monthlyDifference, "", post.retroactiveDifference]),
+        ...readjustment.warnings.map((warning) => ["Alerta", "", warning.code, "", warning.message]),
+      ],
+    });
+  }
   if (adjustments.taxTransition) {
     const transition = adjustments.taxTransition;
     adjustmentSheets.push({
@@ -288,5 +305,47 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
     engineVersion: result.engineVersion,
     parameterSnapshotId: result.parameterSnapshotId,
     sheets: [summary, posts, memory, ...postSheets, benefits, inputs, parameters, warnings, ...adjustmentSheets],
+  };
+}
+
+/** Standalone workbook for the deliberately limited SEM_DEMO composition. */
+export function buildSemDemoExportWorkbookModel(input: { calculationId: string; referenceDate: string; durationMonths: number }, result: SemDemoCalculationResult): ExportWorkbookModel {
+  const summary: ExportSheetModel = {
+    name: "Resumo SEM_DEMO",
+    columns: ["Campo", "Valor"],
+    columnWidths: [44, 80],
+    rows: [
+      ["PLANILHAGOV · COMPOSIÇÃO DIRETA SEM_DEMO", ""],
+      ["Classificação", "Estimativa orientativa. Não calcula mão de obra, encargos, BDI, tributos ou outras parcelas não informadas."],
+      ["Identificador da simulação", input.calculationId],
+      ["Data de referência", input.referenceDate],
+      ["Prazo do contrato (meses)", input.durationMonths],
+      ["Regime", "SEM_DEMO"],
+      ["Situação do cálculo", result.status],
+      ["Versão do motor", result.engineVersion],
+      ["Custo mensal direto (R$)", result.directMonthlyTotal],
+      ["Custo mensal estimado (R$)", result.monthlyTotal],
+      ["Total direto no prazo (R$)", result.contractTotal],
+      ["", ""],
+      ["Severidade", "Código", "Entidade", "Alerta"],
+      ...result.warnings.map((warning) => [warning.severity, warning.code, warning.entityId ?? "", warning.message]),
+    ],
+  };
+  const items: ExportSheetModel = {
+    name: "Itens SEM_DEMO",
+    columns: ["Identificador", "Descrição", "Unidade", "Quantidade mensal", "Preço unitário (R$)", "Custo mensal direto (R$)", "Fonte do preço"],
+    columnWidths: [24, 48, 20, 22, 24, 28, 56],
+    rows: [
+      ...result.items.map((item) => [item.id, item.description, item.unit, item.monthlyQuantity, item.unitPrice, item.directMonthlyCost, item.priceSource ?? ""]),
+      ["TOTAL", "", "", "", "", result.directMonthlyTotal, ""],
+    ],
+  };
+  return {
+    filename: `planilhagov-sem-demo-${input.referenceDate}.xlsx`,
+    title: "PlanilhaGov · Composição direta SEM_DEMO",
+    disclaimer: "ESTIMATIVA ORIENTATIVA · Soma apenas quantidade mensal × preço unitário informado. Não calcula módulos de mão de obra, encargos, BDI, tributos ou parcelas não fornecidas.",
+    engineVersion: result.engineVersion,
+    parameterSnapshotId: "sem-demo-no-parameter-snapshot",
+    sheets: [summary, items],
   };
 }

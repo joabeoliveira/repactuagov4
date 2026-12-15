@@ -11,7 +11,7 @@ function createAuth() {
     throw new Error("BETTER_AUTH_URL deve usar HTTPS em produção.");
   }
   return betterAuth({
-    database: new Pool({ connectionString: DATABASE_URL }),
+    database: new Pool({ connectionString: DATABASE_URL, max: 5, connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000, statement_timeout: 10000 }),
     secret: BETTER_AUTH_SECRET,
     baseURL: BETTER_AUTH_URL,
     emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: 12 },

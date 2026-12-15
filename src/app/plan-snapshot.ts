@@ -74,6 +74,9 @@ function isPost(value: unknown): boolean {
     !optional(allowances.other, (v) => boundedArray(v, 100, (item) => isRecord(item) && isText(item.code, 100) &&
       isText(item.label, 300) && isNumber(item.value) && optional(item.eligibleForCharges, (flag) => typeof flag === "boolean")))) return false;
   if (![benefits.transportFare, benefits.transportTripsPerDay, benefits.foodAllowance, benefits.employeeCoparticipation].every(isNumber)) return false;
+  if (!optional(benefits.employeeCoparticipationMode, (v) => v === "AMOUNT" || v === "PERCENT") ||
+    !optional(benefits.employeeCoparticipationRate, isNumber) ||
+    !optional(benefits.transportModes, (v) => boundedArray(v, 20, (mode) => isRecord(mode) && isText(mode.id, 100) && isText(mode.mode, 80) && isNumber(mode.fare) && isNumber(mode.tripsPerDay)))) return false;
   if (!optional(benefits.transportRoute, (v) => isText(v, 500)) || !optional(benefits.agreementReference, (v) => isText(v, 500)) ||
     !optional(benefits.other, (v) => boundedArray(v, 100, (item) => isRecord(item) && isText(item.code, 100) && isText(item.label, 300) && isNumber(item.value)))) return false;
   if (![replacement.vacationSubstitute, replacement.intradaySubstitute].every((v) => typeof v === "boolean") ||
@@ -140,6 +143,10 @@ export function isPlanSnapshot(value: unknown): value is PlanSnapshot {
   if (!isRecord(drafts.LUCRO_PRESUMIDO) || !isRecord(drafts.LUCRO_REAL) ||
     !isNumber(drafts.LUCRO_PRESUMIDO.pis) || !isNumber(drafts.LUCRO_PRESUMIDO.cofins) ||
     !isNumber(drafts.LUCRO_REAL.effectivePis) || !isNumber(drafts.LUCRO_REAL.effectiveCofins)) return false;
+  if (drafts.SIMPLES_ANEXO_IV !== undefined && (!isRecord(drafts.SIMPLES_ANEXO_IV) || drafts.SIMPLES_ANEXO_IV.type !== "SIMPLES_ANEXO_IV" ||
+    !isNumber(drafts.SIMPLES_ANEXO_IV.pis) || !isNumber(drafts.SIMPLES_ANEXO_IV.cofins))) return false;
+  if (drafts.DESONERADO_CPRB !== undefined && (!isRecord(drafts.DESONERADO_CPRB) || drafts.DESONERADO_CPRB.type !== "DESONERADO_CPRB" ||
+    !isNumber(drafts.DESONERADO_CPRB.cprb) || !isNumber(drafts.DESONERADO_CPRB.reoneration))) return false;
   return Object.keys(value.auditNotes).length <= 500 && Object.entries(value.auditNotes).every(([key, note]) => isText(key, 1000) && isAuditNote(note)) &&
     value.manuallyAdjustedCoverage.length <= 200 && value.expandedModules.length <= 200 &&
     Object.entries(value.benefitReferences).every(([key, reference]) => isText(key, 200) && isRecord(reference) &&
