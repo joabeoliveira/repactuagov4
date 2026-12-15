@@ -1,5 +1,5 @@
-import { calculate, calculateLinkedAccount, calculateRepactuation, calculateServicePlan, projectRenewal, simulateTaxTransition } from "../../../../../dist/src/engine/index.js";
-import type { ContractInput, LegalParameter, RepactuationOptions, RenewalOptions, ServiceItemInput, ServicePlanInput, TaxProfile, TaxTransitionOptions } from "@/engine/types";
+import { calculate, calculateLinkedAccount, calculateRepactuation, calculateServicePlan, calculateServiceReadjustment, calculateServiceReequilibrium, projectRenewal, simulateTaxTransition } from "../../../../../dist/src/engine/index.js";
+import type { ContractInput, LegalParameter, RepactuationOptions, RenewalOptions, ServiceItemInput, ServicePlanInput, ServiceReadjustmentOptions, ServiceReequilibriumOptions, TaxProfile, TaxTransitionOptions } from "@/engine/types";
 import { isPlanSnapshot } from "@/app/plan-snapshot";
 import { buildExportWorkbookModel } from "@/server/export-model";
 import type { ExportWorkbookModel } from "@/server/export-model";
@@ -136,6 +136,45 @@ function readServicePlan(value: unknown): ServicePlanInput {
   };
 }
 
+function isSignedDecimal(value: unknown): value is string | number {
+  if (typeof value === "number") return Number.isFinite(value);
+  return typeof value === "string" && /^-?\d+(?:\.\d+)?$/.test(value);
+}
+
+function readServiceReadjustmentOptions(value: unknown): ServiceReadjustmentOptions | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value) || !isNonNegativeDecimal(value.indexRate)
+    || typeof value.applicationDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.applicationDate)
+    || (value.baseDate !== undefined && (typeof value.baseDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.baseDate)))
+    || (value.retroactiveMonths !== undefined && (!Number.isSafeInteger(value.retroactiveMonths) || Number(value.retroactiveMonths) < 0))
+    || (value.indexName !== undefined && typeof value.indexName !== "string")) {
+    throw new RequestProblem("As opções de reajuste da planilha Sem DEMO são inválidas.", 400);
+  }
+  return value as unknown as ServiceReadjustmentOptions;
+}
+
+function readServiceReequilibriumOptions(value: unknown): ServiceReequilibriumOptions | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value) || !isSignedDecimal(value.variation) || Number(value.variation) <= -1
+    || (value.cause !== undefined && typeof value.cause !== "string")
+    || (value.justification !== undefined && (typeof value.justification !== "string" || value.justification.length > 2000))
+    || (value.retroactiveMonths !== undefined && (!Number.isSafeInteger(value.retroactiveMonths) || Number(value.retroactiveMonths) < 0))) {
+    throw new RequestProblem("As opções de reequilíbrio da planilha Sem DEMO são inválidas.", 400);
+  }
+  return value as unknown as ServiceReequilibriumOptions;
+}
+
+function serviceAdjustmentProblem(code: string): string {
+  switch (code) {
+    case "READJUSTMENT_INTERVAL_BELOW_12_MONTHS": return "A data de aplicação do reajuste precisa de pelo menos 12 meses contados da data-base.";
+    case "READJUSTMENT_APPLICATION_BEFORE_BASE": return "A data de aplicação do reajuste não pode ser anterior à data-base.";
+    case "READJUSTMENT_APPLICATION_DATE_INVALID": return "Informe a data de aplicação do reajuste.";
+    case "READJUSTMENT_INDEX_INVALID": return "Confira o índice de reajuste informado.";
+    case "REEQUILIBRIUM_VARIATION_INVALID": return "Informe uma variação de reequilíbrio maior que −100%.";
+    default: return "Não foi possível calcular o reajuste ou o reequilíbrio informado.";
+  }
+}
+
 async function readJson(request: Request): Promise<unknown> {
   const declaredLength = Number(request.headers.get("content-length") ?? 0);
   if (declaredLength > MAX_BODY_BYTES) throw new RequestProblem("A planilha excede o limite de 512 KB.", 413);
@@ -198,7 +237,21 @@ export async function POST(request: Request) {
       if (planResult.status === "INVALID") {
         return Response.json({ error: "Corrija os dados inválidos antes de exportar.", validationErrors: planResult.validationErrors }, { status: 422 });
       }
-      return xlsxResponse(buildServiceExportWorkbookModel(planInput, planResult));
+      const serviceAdjustments = isRecord(bodyRecord.serviceAdjustments) ? bodyRecord.serviceAdjustments : {};
+      const readjustOptions = readServiceReadjustmentOptions(serviceAdjustments.readjustment);
+      const reequilibriumOptions = readServiceReequilibriumOptions(serviceAdjustments.reequilibrium);
+      let readjustment;
+      let reequilibrium;
+      try {
+        readjustment = readjustOptions ? calculateServiceReadjustment(planInput, readjustOptions, planResult) : undefined;
+        reequilibrium = reequilibriumOptions ? calculateServiceReequilibrium(planInput, reequilibriumOptions, planResult) : undefined;
+      } catch (error) {
+        throw new RequestProblem(serviceAdjustmentProblem(error instanceof Error ? error.message : ""), 400);
+      }
+      return xlsxResponse(buildServiceExportWorkbookModel(planInput, planResult, {
+        ...(readjustment ? { readjustment } : {}),
+        ...(reequilibrium ? { reequilibrium } : {}),
+      }));
     }
     if (!("snapshot" in body)) {
       throw new RequestProblem("Envie um snapshot de planilha válido.", 400);

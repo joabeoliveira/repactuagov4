@@ -1,5 +1,5 @@
 import { Decimal } from "../../dist/src/engine/decimal.js";
-import type { ServicePlanInput, ServicePlanResult } from "@/engine/types";
+import type { ServicePlanInput, ServicePlanResult, ServiceReadjustmentResult, ServiceReequilibriumResult } from "@/engine/types";
 import type { ExportSheetModel, ExportWorkbookModel } from "./export-model";
 import { rateLabel } from "./export-model";
 
@@ -7,11 +7,19 @@ const DISCLAIMER = "AMBIENTE DEMONSTRATIVO · Valores e parâmetros não homolog
 
 const UNIT_LABELS: Record<string, string> = { HORA_TECNICA: "Hora técnica", M2: "m²", CHAMADO: "Chamado", UNIDADE: "Unidade", KM: "Km" };
 
+export type ServiceExportAdjustments = {
+  readjustment?: ServiceReadjustmentResult;
+  reequilibrium?: ServiceReequilibriumResult;
+};
+
+const ITEM_COLUMNS = ["ITEM", "Descrição", "Custo unitário atual (R$)", "Custo unitário ajustado (R$)", "Custo mensal atual (R$)", "Custo mensal ajustado (R$)", "Diferença mensal (R$)"];
+const ITEM_WIDTHS = [28, 46, 24, 26, 24, 26, 22];
+
 /**
  * Workbook do regime Sem DEMO: itens de serviço, BDI do Módulo 6, parâmetros e
  * alertas. Mesmo formato de abas do workbook DEMO, sem postos e insumos.
  */
-export function buildServiceExportWorkbookModel(input: ServicePlanInput, result: ServicePlanResult): ExportWorkbookModel {
+export function buildServiceExportWorkbookModel(input: ServicePlanInput, result: ServicePlanResult, adjustments: ServiceExportAdjustments = {}): ExportWorkbookModel {
   const monthly = result.totalMonthly;
   const global = new Decimal(monthly).times(input.contract.durationMonths).toFixed(2);
   const profile = rateLabel(input.taxProfile);
@@ -79,12 +87,60 @@ export function buildServiceExportWorkbookModel(input: ServicePlanInput, result:
     rows: result.warnings.map((warning) => [warning.severity, warning.code, warning.entityId ?? "", warning.message, warning.justification ?? ""]),
   };
 
+  const adjustmentSheets: ExportSheetModel[] = [];
+  if (adjustments.readjustment) {
+    const readjustment = adjustments.readjustment;
+    adjustmentSheets.push({
+      name: "Reajuste",
+      columns: ITEM_COLUMNS,
+      columnWidths: ITEM_WIDTHS,
+      rows: [
+        ["Índice", readjustment.indexName],
+        ["Taxa do índice", readjustment.indexRate],
+        ["Data-base", readjustment.baseDate],
+        ["Data de aplicação", readjustment.applicationDate],
+        ["Meses entre a data-base e a aplicação", readjustment.monthsBetween],
+        ["Meses retroativos", readjustment.retroactiveMonths],
+        ["Valor mensal atual (R$)", readjustment.currentMonthlyTotal],
+        ["Valor mensal reajustado (R$)", readjustment.readjustedMonthlyTotal],
+        ["Diferença mensal (R$)", readjustment.monthlyDifference],
+        ["Retroativo (R$)", readjustment.retroactiveDifference],
+        ["Diferença anual (R$)", readjustment.annualDifference],
+        ["", ""],
+        ITEM_COLUMNS,
+        ...readjustment.items.map((item) => [item.code, item.description, item.currentUnitCost, item.adjustedUnitCost, item.currentMonthly, item.adjustedMonthly, item.monthlyDifference]),
+      ],
+    });
+  }
+  if (adjustments.reequilibrium) {
+    const reequilibrium = adjustments.reequilibrium;
+    adjustmentSheets.push({
+      name: "Reequilíbrio",
+      columns: ITEM_COLUMNS,
+      columnWidths: ITEM_WIDTHS,
+      rows: [
+        ["Variação do custo direto", reequilibrium.variation],
+        ["Causa", reequilibrium.cause],
+        ["Memória / justificativa", reequilibrium.justification],
+        ["Meses retroativos", reequilibrium.retroactiveMonths],
+        ["Valor mensal atual (R$)", reequilibrium.currentMonthlyTotal],
+        ["Valor mensal revisado (R$)", reequilibrium.revisedMonthlyTotal],
+        ["Diferença mensal (R$)", reequilibrium.monthlyDifference],
+        ["Retroativo (R$)", reequilibrium.retroactiveDifference],
+        ["Diferença anual (R$)", reequilibrium.annualDifference],
+        ["", ""],
+        ITEM_COLUMNS,
+        ...reequilibrium.items.map((item) => [item.code, item.description, item.currentUnitCost, item.adjustedUnitCost, item.currentMonthly, item.adjustedMonthly, item.monthlyDifference]),
+      ],
+    });
+  }
+
   return {
     filename: `planilhagov-sem-demo-${input.referenceDate}.xlsx`,
     title: "PlanilhaGov · Formação de preços · Sem DEMO",
     disclaimer: DISCLAIMER,
     engineVersion: result.engineVersion,
     parameterSnapshotId: input.calculationId,
-    sheets: [summary, items, bdi, parameters, warnings],
+    sheets: [summary, items, bdi, parameters, warnings, ...adjustmentSheets],
   };
 }

@@ -172,3 +172,58 @@ test("rota XLSX recusa planilha Sem DEMO sem item de serviço", async () => {
     else process.env.BETTER_AUTH_URL = previousUrl;
   }
 });
+
+test("rota XLSX do Sem DEMO inclui as abas de reajuste e reequilíbrio", async () => {
+  const previousUrl = process.env.BETTER_AUTH_URL;
+  process.env.BETTER_AUTH_URL = "https://repactuagov.test";
+  try {
+    const base = createDemoInput();
+    const request = new Request("https://repactuagov.test/api/export/xlsx", {
+      method: "POST",
+      headers: { origin: "https://repactuagov.test", "content-type": "application/json" },
+      body: JSON.stringify({
+        servicePlan: {
+          calculationId: "sem-demo-teste", referenceDate: "2026-01-01", taxProfile: base.taxProfile, contract: base.contract, parameters: base.parameters,
+          items: [{ id: "sd-1", code: "HT-01", description: "Hora técnica de eletricista", unit: "HORA_TECNICA", monthlyQuantity: "40", directUnitCost: "120.00" }],
+        },
+        serviceAdjustments: {
+          readjustment: { indexName: "IPCA", indexRate: "0.05", baseDate: "2026-01-01", applicationDate: "2027-01-01", retroactiveMonths: 2 },
+          reequilibrium: { variation: "0.1", justification: "Alta documentada do aço", retroactiveMonths: 1 },
+        },
+      }),
+    });
+    const response = await exportXlsx(request);
+    assert.equal(response.status, 200);
+    const files = unzipLocalEntries(new Uint8Array(await response.arrayBuffer()));
+    const workbook = files.get("xl/workbook.xml") ?? "";
+    assert.match(workbook, /Reajuste/);
+    assert.match(workbook, /Reequil/);
+  } finally {
+    if (previousUrl === undefined) delete process.env.BETTER_AUTH_URL;
+    else process.env.BETTER_AUTH_URL = previousUrl;
+  }
+});
+
+test("rota XLSX do Sem DEMO recusa reajuste antes do interregno de 12 meses", async () => {
+  const previousUrl = process.env.BETTER_AUTH_URL;
+  process.env.BETTER_AUTH_URL = "https://repactuagov.test";
+  try {
+    const base = createDemoInput();
+    const request = new Request("https://repactuagov.test/api/export/xlsx", {
+      method: "POST",
+      headers: { origin: "https://repactuagov.test", "content-type": "application/json" },
+      body: JSON.stringify({
+        servicePlan: {
+          referenceDate: "2026-01-01", taxProfile: base.taxProfile, contract: base.contract, parameters: base.parameters,
+          items: [{ id: "sd-1", code: "HT-01", description: "Hora técnica de eletricista", unit: "HORA_TECNICA", monthlyQuantity: "40", directUnitCost: "120.00" }],
+        },
+        serviceAdjustments: { readjustment: { indexName: "IPCA", indexRate: "0.05", applicationDate: "2026-06-01" } },
+      }),
+    });
+    const response = await exportXlsx(request);
+    assert.equal(response.status, 400);
+  } finally {
+    if (previousUrl === undefined) delete process.env.BETTER_AUTH_URL;
+    else process.env.BETTER_AUTH_URL = previousUrl;
+  }
+});

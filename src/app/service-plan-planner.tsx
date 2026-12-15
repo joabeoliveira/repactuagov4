@@ -89,10 +89,25 @@ export function ServicePlanPlanner({ initialTemplateId }: { initialTemplateId?: 
       const response = await fetch("/api/export/xlsx", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ servicePlan: {
-          calculationId: "sem-demo-local", referenceDate: base.referenceDate, taxProfile: profiles[profileType],
-          contract: { ...base.contract, durationMonths }, parameters: base.parameters, items,
-        } }),
+        body: JSON.stringify({
+          servicePlan: {
+            calculationId: "sem-demo-local", referenceDate: base.referenceDate, taxProfile: profiles[profileType],
+            contract: { ...base.contract, durationMonths }, parameters: base.parameters, items,
+          },
+          serviceAdjustments: {
+            ...(readjustState.projection ? {
+              readjustment: {
+                indexName: readjustment.indexName, indexRate: readjustment.indexRate, baseDate: base.referenceDate,
+                applicationDate: readjustment.applicationDate, retroactiveMonths: readjustment.retroactiveMonths,
+              },
+            } : {}),
+            ...(reequilibriumState.projection ? {
+              reequilibrium: {
+                variation: reequilibrium.variation, justification: reequilibrium.justification, retroactiveMonths: reequilibrium.retroactiveMonths,
+              },
+            } : {}),
+          },
+        }),
       });
       if (!response.ok) {
         const payload: unknown = await response.json().catch(() => null);
