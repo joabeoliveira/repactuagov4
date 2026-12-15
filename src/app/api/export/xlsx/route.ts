@@ -1,7 +1,9 @@
-import { calculate, calculateLinkedAccount, calculateRepactuation, projectRenewal, simulateTaxTransition } from "../../../../../dist/src/engine/index.js";
-import type { RepactuationOptions, RenewalOptions, TaxTransitionOptions } from "@/engine/types";
+import { calculate, calculateLinkedAccount, calculateRepactuation, calculateServicePlan, projectRenewal, simulateTaxTransition } from "../../../../../dist/src/engine/index.js";
+import type { ContractInput, LegalParameter, RepactuationOptions, RenewalOptions, ServiceItemInput, ServicePlanInput, TaxProfile, TaxTransitionOptions } from "@/engine/types";
 import { isPlanSnapshot } from "@/app/plan-snapshot";
 import { buildExportWorkbookModel } from "@/server/export-model";
+import type { ExportWorkbookModel } from "@/server/export-model";
+import { buildServiceExportWorkbookModel } from "@/server/service-export-model";
 import { serializeXlsx } from "@/server/ooxml-xlsx";
 import { hasTrustedOrigin } from "@/server/plan-store";
 
@@ -86,6 +88,54 @@ function readTaxTransitionOptions(value: unknown): TaxTransitionOptions | undefi
   return value as unknown as TaxTransitionOptions;
 }
 
+const TAX_PROFILE_TYPES = ["LUCRO_PRESUMIDO", "LUCRO_REAL", "SIMPLES_ANEXO_IV", "DESONERADO_CPRB"];
+
+function readServicePlan(value: unknown): ServicePlanInput {
+  if (!isRecord(value)) throw new RequestProblem("Os dados da planilha Sem DEMO são inválidos.", 400);
+  const { referenceDate, items, taxProfile, contract, parameters, calculationId } = value;
+  if (typeof referenceDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(referenceDate)) {
+    throw new RequestProblem("Informe uma data de referência válida para a planilha Sem DEMO.", 400);
+  }
+  if (!Array.isArray(items) || items.length < 1 || items.length > MAX_ITEMS) {
+    throw new RequestProblem("A planilha Sem DEMO precisa de 1 a 1.000 itens de serviço.", 400);
+  }
+  const parsedItems: ServiceItemInput[] = items.map((entry, index) => {
+    if (!isRecord(entry) || typeof entry.description !== "string" || !entry.description.trim()
+      || !isNonNegativeDecimal(entry.monthlyQuantity) || !isNonNegativeDecimal(entry.directUnitCost)) {
+      throw new RequestProblem(`Confira descrição, quantidade e custo direto do item ${index + 1}.`, 400);
+    }
+    return {
+      id: typeof entry.id === "string" && entry.id ? entry.id.slice(0, 80) : `sd-item-${index + 1}`,
+      code: typeof entry.code === "string" ? entry.code.slice(0, 40) : `SD-${index + 1}`,
+      description: entry.description.trim().slice(0, 200),
+      unit: typeof entry.unit === "string" && entry.unit ? entry.unit.slice(0, 30) : "UNIDADE",
+      monthlyQuantity: String(entry.monthlyQuantity),
+      directUnitCost: String(entry.directUnitCost),
+    };
+  });
+  if (!isRecord(taxProfile) || typeof taxProfile.type !== "string" || !TAX_PROFILE_TYPES.includes(taxProfile.type)) {
+    throw new RequestProblem("Perfil tributário inválido para a planilha Sem DEMO.", 400);
+  }
+  if (!isRecord(contract) || typeof contract.municipalityId !== "string" || !isNonNegativeDecimal(contract.issRate)
+    || !isNonNegativeDecimal(contract.workingDaysPerMonth)) {
+    throw new RequestProblem("Confira os dados do contrato da planilha Sem DEMO.", 400);
+  }
+  const durationMonths = Number(contract.durationMonths);
+  if (!Number.isSafeInteger(durationMonths) || durationMonths < 1 || durationMonths > 360) {
+    throw new RequestProblem("O prazo do contrato deve ficar entre 1 e 360 meses.", 400);
+  }
+  if (!Array.isArray(parameters) || parameters.length > MAX_PARAMETERS) {
+    throw new RequestProblem("Informe os parâmetros legais usados na planilha Sem DEMO.", 400);
+  }
+  return {
+    calculationId: typeof calculationId === "string" && calculationId ? calculationId.slice(0, 80) : "sem-demo",
+    referenceDate, items: parsedItems,
+    taxProfile: taxProfile as unknown as TaxProfile,
+    contract: { ...(contract as unknown as ContractInput), durationMonths },
+    parameters: parameters as LegalParameter[],
+  };
+}
+
 async function readJson(request: Request): Promise<unknown> {
   const declaredLength = Number(request.headers.get("content-length") ?? 0);
   if (declaredLength > MAX_BODY_BYTES) throw new RequestProblem("A planilha excede o limite de 512 KB.", 413);
@@ -118,11 +168,39 @@ class RequestProblem extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
 
+function xlsxResponse(model: ExportWorkbookModel): Response {
+  const bytes = serializeXlsx(model);
+  const bodyBytes = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(bodyBytes).set(bytes);
+  return new Response(bodyBytes, {
+    status: 200,
+    headers: {
+      "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "Content-Disposition": `attachment; filename="${model.filename}"`,
+      "Content-Length": String(bytes.byteLength),
+      "Cache-Control": "private, no-store, max-age=0",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
 export async function POST(request: Request) {
   if (!hasTrustedOrigin(request)) return Response.json({ error: "Origem não autorizada." }, { status: 403 });
   try {
     const body = await readJson(request);
-    if (!body || typeof body !== "object" || Array.isArray(body) || !("snapshot" in body)) {
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      throw new RequestProblem("Envie um snapshot de planilha válido.", 400);
+    }
+    const bodyRecord = body as Record<string, unknown>;
+    if ("servicePlan" in bodyRecord) {
+      const planInput = readServicePlan(bodyRecord.servicePlan);
+      const planResult = calculateServicePlan(planInput);
+      if (planResult.status === "INVALID") {
+        return Response.json({ error: "Corrija os dados inválidos antes de exportar.", validationErrors: planResult.validationErrors }, { status: 422 });
+      }
+      return xlsxResponse(buildServiceExportWorkbookModel(planInput, planResult));
+    }
+    if (!("snapshot" in body)) {
       throw new RequestProblem("Envie um snapshot de planilha válido.", 400);
     }
     const snapshot = asSnapshot(body.snapshot);
@@ -133,7 +211,6 @@ export async function POST(request: Request) {
     if (result.status === "INVALID") {
       return Response.json({ error: "Corrija os dados inválidos antes de exportar.", validationErrors: result.validationErrors }, { status: 422 });
     }
-    const bodyRecord = body as Record<string, unknown>;
     const adjustments = isRecord(bodyRecord.adjustments) ? bodyRecord.adjustments : {};
     const renewalOptions = readRenewalOptions(adjustments.renewal);
     const renewal = projectRenewal(snapshot.input, renewalOptions ?? { year: 2 }, result);
@@ -155,19 +232,7 @@ export async function POST(request: Request) {
       ...(repactuation ? { repactuation } : {}),
       ...(taxTransition ? { taxTransition } : {}),
     });
-    const bytes = serializeXlsx(model);
-    const bodyBytes = new ArrayBuffer(bytes.byteLength);
-    new Uint8Array(bodyBytes).set(bytes);
-    return new Response(bodyBytes, {
-      status: 200,
-      headers: {
-        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": `attachment; filename="${model.filename}"`,
-        "Content-Length": String(bytes.byteLength),
-        "Cache-Control": "private, no-store, max-age=0",
-        "X-Content-Type-Options": "nosniff",
-      },
-    });
+    return xlsxResponse(model);
   } catch (error) {
     if (error instanceof RequestProblem) return Response.json({ error: error.message }, { status: error.status });
     console.error("Falha ao gerar exportação XLSX:", error instanceof Error ? error.name : "erro desconhecido");

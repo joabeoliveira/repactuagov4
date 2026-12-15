@@ -293,6 +293,15 @@ test("exibe simulacao de reajuste e de reequilibrio com memoria e alertas", () =
   assert.match(reequilibriumHtml, /exige demonstração do fato imprevisível/);
 });
 
+test("planilha Sem DEMO carrega o modelo de manutenção predial com itens zerados", () => {
+  const html = renderToStaticMarkup(<ServicePlanPlanner initialTemplateId="manutencao-predial" />);
+  assert.match(html, /Hora técnica de eletricista/);
+  assert.match(html, /Hora técnica de encanador/);
+  assert.match(html, /Hora técnica de pedreiro/);
+  assert.match(html, /Carregar modelo/);
+  assert.match(html, /Baixar Excel/);
+});
+
 test("planilha Sem DEMO lista itens de serviço e aplica o BDI do Módulo 6", () => {
   const html = renderToStaticMarkup(<ServicePlanPlanner />);
   assert.match(html, /Planilha por itens de serviço/);

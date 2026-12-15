@@ -135,6 +135,7 @@ export default function Home() {
   const [manuallyAdjustedCoverage, setManuallyAdjustedCoverage] = useState<Set<string>>(new Set());
   const [activeStep, setActiveStep] = useState<ActiveStep>(1);
   const [activeArea, setActiveArea] = useState<AppArea>("pcfp");
+  const [serviceTemplateId, setServiceTemplateId] = useState<string | null>(null);
   const [expandedModules, setExpandedModules] = useState<Set<string>>(new Set(["M1"]));
   const [auditNotes, setAuditNotes] = useState<AuditNotes>({});
   const [benefitReferences, setBenefitReferences] = useState<Record<string, BenefitReference>>({});
@@ -461,7 +462,7 @@ export default function Home() {
 
   function applyTemplate(templateId: string) {
     const template = PCFP_TEMPLATES.find((item) => item.id === templateId);
-    if (!template || template.status !== "DISPONIVEL") return;
+    if (!template || template.status !== "DISPONIVEL" || template.regime !== "DEMO") return;
     const hasChanges = JSON.stringify(input) !== JSON.stringify(createDemoInput()) ||
       selectedPlanId !== null || cctRecords.length > 0 || Object.keys(auditNotes).length > 0 ||
       Object.keys(benefitReferences).length > 0 || manuallyAdjustedCoverage.size > 0;
@@ -558,7 +559,7 @@ export default function Home() {
   return (
     <AccessShell activeArea={activeArea} onNavigate={setActiveArea}>
       {activeArea === "service-plan" ? (
-        <ServicePlanPlanner />
+        <ServicePlanPlanner initialTemplateId={serviceTemplateId} />
       ) : activeArea !== "pcfp" ? (
         <ContractTools
           area={activeArea}
@@ -652,14 +653,16 @@ export default function Home() {
                           <div>
                             <h3>{template.title}</h3>
                             <span className={template.status === "DISPONIVEL" ? "audit-badge audit-info" : "audit-badge audit-attention"}>
-                              {template.status === "DISPONIVEL" ? "Com DEMO" : "Em desenvolvimento"}
+                              {template.status === "DISPONIVEL" ? (template.regime === "SEM_DEMO" ? "Sem DEMO" : "Com DEMO") : "Em desenvolvimento"}
                             </span>
                           </div>
                         </div>
                         <p>{template.description}</p>
-                        {template.status === "DISPONIVEL" ? (
+                        {template.regime === "SEM_DEMO" && template.status === "DISPONIVEL" ? (
+                          <button className="button button-quiet" type="button" onClick={() => { setServiceTemplateId(template.id); setActiveArea("service-plan"); }}>Abrir planilha Sem DEMO</button>
+                        ) : template.status === "DISPONIVEL" ? (
                           <button className="button button-quiet" type="button" onClick={() => applyTemplate(template.id)}>Aplicar estrutura</button>
-                        ) : <button className="button button-quiet" type="button" disabled>Motor Sem DEMO pendente</button>}
+                        ) : <button className="button button-quiet" type="button" disabled>Em desenvolvimento</button>}
                       </article>
                     ))}
                   </div>

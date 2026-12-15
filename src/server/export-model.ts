@@ -1,5 +1,5 @@
 import { Decimal } from "../../dist/src/engine/decimal.js";
-import type { CalculationInput, CalculationResult, InputItem, LinkedAccountResult, RepactuationResult, RenewalProjection, TaxTransitionProjection } from "@/engine/types";
+import type { CalculationInput, CalculationResult, InputItem, LinkedAccountResult, RepactuationResult, RenewalProjection, TaxProfile, TaxTransitionProjection } from "@/engine/types";
 
 export type ExportCell = string | number | boolean | null;
 
@@ -28,8 +28,8 @@ export type ExportAdjustments = {
 
 const DISCLAIMER = "AMBIENTE DEMONSTRATIVO · Valores e parâmetros não homologados. Confira as fontes e revise os cálculos antes de qualquer uso.";
 
-function rateLabel(input: CalculationInput): string {
-  switch (input.taxProfile.type) {
+export function rateLabel(profile: TaxProfile): string {
+  switch (profile.type) {
     case "LUCRO_REAL": return "Lucro Real";
     case "LUCRO_PRESUMIDO": return "Lucro Presumido";
     case "SIMPLES_ANEXO_IV": return "Simples Nacional · Anexo IV";
@@ -81,7 +81,7 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
   const contract = result.contracts[0];
   const monthly = contract?.totalMonthly ?? "0.00";
   const global = new Decimal(monthly).times(input.contract.durationMonths).toFixed(2);
-  const profile = rateLabel(input);
+  const profile = rateLabel(input.taxProfile);
   const summary: ExportSheetModel = {
     name: "Resumo Geral",
     columns: ["Campo", "Valor"],

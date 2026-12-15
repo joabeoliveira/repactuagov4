@@ -1,4 +1,4 @@
-import type { CalculationInput, InputItem, PostInput } from "@/engine/types";
+import type { CalculationInput, InputItem, PostInput, ServiceItemInput } from "@/engine/types";
 import { createDemoInput } from "./demo-input";
 
 export type PcfpTemplate = {
@@ -7,6 +7,8 @@ export type PcfpTemplate = {
   description: string;
   regime: "DEMO" | "SEM_DEMO";
   roles: Array<{ code: string; role: string; schedule: string; coverageFactor: string }>;
+  /** Itens de serviço do modelo Sem DEMO (unidade, quantidade e custo direto unitário). */
+  serviceItems?: Array<Pick<ServiceItemInput, "code" | "description" | "unit" | "monthlyQuantity" | "directUnitCost">>;
   kit: Array<Pick<InputItem, "code" | "label" | "category" | "unit" | "usefulLifeMonths" | "replacementFrequencyMonths" | "technicalSpecification">>;
   status: "DISPONIVEL" | "EM_DESENVOLVIMENTO";
 };
@@ -114,11 +116,16 @@ export const PCFP_TEMPLATES: PcfpTemplate[] = [
   {
     id: "manutencao-predial",
     title: "Manutenção predial sob demanda",
-    description: "Regime sem dedicação exclusiva: usar a planilha Sem DEMO (itens de serviço). Carga automática de modelo ainda não integrada.",
+    description: "Regime sem dedicação exclusiva: hora técnica de eletricista, encanador e pedreiro sob demanda. Abra na planilha Sem DEMO.",
     regime: "SEM_DEMO",
     roles: [],
+    serviceItems: [
+      { code: "HT-ELET", description: "Hora técnica de eletricista", unit: "HORA_TECNICA", monthlyQuantity: "1", directUnitCost: "0.00" },
+      { code: "HT-ENCAN", description: "Hora técnica de encanador", unit: "HORA_TECNICA", monthlyQuantity: "1", directUnitCost: "0.00" },
+      { code: "HT-PEDR", description: "Hora técnica de pedreiro", unit: "HORA_TECNICA", monthlyQuantity: "1", directUnitCost: "0.00" },
+    ],
     kit: [],
-    status: "EM_DESENVOLVIMENTO",
+    status: "DISPONIVEL",
   },
 ];
 
@@ -153,11 +160,20 @@ function createPost(templateId: string, index: number, role: PcfpTemplate["roles
 export function buildTemplateInput(templateId: string): CalculationInput {
   const template = PCFP_TEMPLATES.find((item) => item.id === templateId);
   if (!template || template.status !== "DISPONIVEL" || template.regime !== "DEMO") {
-    throw new Error("Este modelo ainda não está disponível.");
+    throw new Error(template?.regime === "SEM_DEMO" ? "Este modelo usa a planilha Sem DEMO." : "Este modelo ainda não está disponível.");
   }
   const input = createDemoInput();
   input.calculationId = `modelo-${template.id}`;
   input.posts = template.roles.map((role, index) => createPost(template.id, index, role, template.kit));
   input.globalInputs = [];
   return input;
+}
+
+/** Itens de serviço do modelo Sem DEMO. Quantidade inicial 1 e custo direto zerado. */
+export function buildServiceTemplate(templateId: string): ServiceItemInput[] {
+  const template = PCFP_TEMPLATES.find((item) => item.id === templateId);
+  if (!template || template.status !== "DISPONIVEL" || template.regime !== "SEM_DEMO" || !template.serviceItems?.length) {
+    throw new Error("Este modelo ainda não está disponível.");
+  }
+  return template.serviceItems.map((item, index) => ({ id: `sd-${template.id}-${index + 1}`, ...item }));
 }

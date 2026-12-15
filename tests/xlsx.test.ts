@@ -122,3 +122,53 @@ test("rota XLSX recalcula e inclui Revisão Tributária quando as opções vêm 
     else process.env.BETTER_AUTH_URL = previousUrl;
   }
 });
+
+test("rota XLSX gera o workbook do regime Sem DEMO com itens de serviço e BDI", async () => {
+  const previousUrl = process.env.BETTER_AUTH_URL;
+  process.env.BETTER_AUTH_URL = "https://repactuagov.test";
+  try {
+    const base = createDemoInput();
+    const request = new Request("https://repactuagov.test/api/export/xlsx", {
+      method: "POST",
+      headers: { origin: "https://repactuagov.test", "content-type": "application/json" },
+      body: JSON.stringify({ servicePlan: {
+        calculationId: "sem-demo-teste",
+        referenceDate: base.referenceDate,
+        taxProfile: base.taxProfile,
+        contract: base.contract,
+        parameters: base.parameters,
+        items: [{ id: "sd-1", code: "HT-01", description: "Hora técnica de eletricista", unit: "HORA_TECNICA", monthlyQuantity: "40", directUnitCost: "120.00" }],
+      } }),
+    });
+    const response = await exportXlsx(request);
+    assert.equal(response.status, 200);
+    const files = unzipLocalEntries(new Uint8Array(await response.arrayBuffer()));
+    const workbook = files.get("xl/workbook.xml") ?? "";
+    assert.match(workbook, /Itens de Servi/);
+    assert.match(workbook, /BDI/);
+    assert.ok([...files.entries()].some(([name, xml]) => name.startsWith("xl/worksheets/sheet") && xml.includes("Hora t") && xml.includes("4800.00")));
+  } finally {
+    if (previousUrl === undefined) delete process.env.BETTER_AUTH_URL;
+    else process.env.BETTER_AUTH_URL = previousUrl;
+  }
+});
+
+test("rota XLSX recusa planilha Sem DEMO sem item de serviço", async () => {
+  const previousUrl = process.env.BETTER_AUTH_URL;
+  process.env.BETTER_AUTH_URL = "https://repactuagov.test";
+  try {
+    const base = createDemoInput();
+    const request = new Request("https://repactuagov.test/api/export/xlsx", {
+      method: "POST",
+      headers: { origin: "https://repactuagov.test", "content-type": "application/json" },
+      body: JSON.stringify({ servicePlan: {
+        referenceDate: base.referenceDate, taxProfile: base.taxProfile, contract: base.contract, parameters: base.parameters, items: [],
+      } }),
+    });
+    const response = await exportXlsx(request);
+    assert.equal(response.status, 400);
+  } finally {
+    if (previousUrl === undefined) delete process.env.BETTER_AUTH_URL;
+    else process.env.BETTER_AUTH_URL = previousUrl;
+  }
+});

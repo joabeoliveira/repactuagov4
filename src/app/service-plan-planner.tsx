@@ -5,6 +5,7 @@ import { calculateServicePlan } from "../../dist/src/engine/index.js";
 import type { ServiceItemInput } from "../../dist/src/engine/types.js";
 import { formatCurrency } from "./currency-input";
 import { createDemoInput } from "./demo-input";
+import { buildServiceTemplate, PCFP_TEMPLATES } from "./template-catalog";
 import { createTaxProfileDrafts, updateCprbRate, updateProfileRate, updateSimplesDas, type AvailableTaxProfileType } from "./tax-profiles";
 
 const UNITS = ["HORA_TECNICA", "M2", "CHAMADO", "UNIDADE", "KM"] as const;
@@ -31,11 +32,19 @@ function newItem(index: number): ServiceItemInput {
   return { id: `sd-item-${index + 1}-${Date.now()}`, code: `SD-${String(index + 1).padStart(2, "0")}`, description: "", unit: "HORA_TECNICA", monthlyQuantity: "1", directUnitCost: "0.00" };
 }
 
-export function ServicePlanPlanner() {
+export function ServicePlanPlanner({ initialTemplateId }: { initialTemplateId?: string | null } = {}) {
   const base = useMemo(() => createDemoInput(), []);
-  const [items, setItems] = useState<ServiceItemInput[]>([
-    { id: "sd-item-1", code: "HT-01", description: "Hora técnica de eletricista", unit: "HORA_TECNICA", monthlyQuantity: "40", directUnitCost: "120.00" },
-  ]);
+  const serviceTemplates = useMemo(() => PCFP_TEMPLATES.filter((template) => template.regime === "SEM_DEMO" && template.status === "DISPONIVEL" && template.serviceItems?.length), []);
+  const [items, setItems] = useState<ServiceItemInput[]>(() => {
+    if (initialTemplateId) {
+      try { return buildServiceTemplate(initialTemplateId); } catch { /* usa o item padrão */ }
+    }
+    return [{ id: "sd-item-1", code: "HT-01", description: "Hora técnica de eletricista", unit: "HORA_TECNICA", monthlyQuantity: "40", directUnitCost: "120.00" }];
+  });
+  const [templateChoice, setTemplateChoice] = useState(initialTemplateId ?? serviceTemplates[0]?.id ?? "");
+  const [templateError, setTemplateError] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
   const [durationMonths, setDurationMonths] = useState(base.contract.durationMonths);
   const [profileType, setProfileType] = useState<AvailableTaxProfileType>("LUCRO_PRESUMIDO");
   const [profiles, setProfiles] = useState(() => createTaxProfileDrafts());
@@ -43,6 +52,50 @@ export function ServicePlanPlanner() {
   const updateItem = (index: number, patch: Partial<ServiceItemInput>) => setItems((current) => current.map((item, position) => (position === index ? { ...item, ...patch } : item)));
   const addItem = () => setItems((current) => [...current, newItem(current.length)]);
   const removeItem = (index: number) => setItems((current) => current.filter((_, position) => position !== index));
+
+  const applyTemplate = () => {
+    try {
+      setItems(buildServiceTemplate(templateChoice));
+      setTemplateError("");
+    } catch (error) {
+      setTemplateError(error instanceof Error ? error.message : "Não foi possível carregar o modelo.");
+    }
+  };
+
+  async function exportXlsx() {
+    setExporting(true);
+    setExportError("");
+    try {
+      const response = await fetch("/api/export/xlsx", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ servicePlan: {
+          calculationId: "sem-demo-local", referenceDate: base.referenceDate, taxProfile: profiles[profileType],
+          contract: { ...base.contract, durationMonths }, parameters: base.parameters, items,
+        } }),
+      });
+      if (!response.ok) {
+        const payload: unknown = await response.json().catch(() => null);
+        const message = payload && typeof payload === "object" && "error" in payload && typeof (payload as { error?: unknown }).error === "string"
+          ? (payload as { error: string }).error
+          : "Não foi possível gerar o Excel.";
+        throw new Error(message);
+      }
+      const file = await response.blob();
+      const url = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `planilhagov-sem-demo-${base.referenceDate}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : "Não foi possível gerar o Excel.");
+    } finally {
+      setExporting(false);
+    }
+  }
 
   const plan = useMemo(() => calculateServicePlan({
     calculationId: "sem-demo-local",
@@ -104,6 +157,19 @@ export function ServicePlanPlanner() {
         <button className="button button-primary" type="button" onClick={addItem}><span aria-hidden="true">＋</span> Adicionar item</button>
       </div>
       <p className="section-lead">Unidades usuais: hora técnica, m², chamado, unidade e km. Use o custo direto unitário já pesquisado (ex.: composição própria, SINAPI ou cotação).</p>
+      {serviceTemplates.length > 0 && <div className="form-grid tax-fields">
+        <label className="field">
+          <span>Modelo</span>
+          <select value={templateChoice} onChange={(event) => setTemplateChoice(event.target.value)}>
+            {serviceTemplates.map((template) => <option key={template.id} value={template.id}>{template.title}</option>)}
+          </select>
+        </label>
+        <div className="field">
+          <span>&nbsp;</span>
+          <button className="button button-quiet" type="button" onClick={applyTemplate}>Carregar modelo</button>
+        </div>
+      </div>}
+      {templateError && <p className="field-error" role="alert">{templateError}</p>}
       <div className="table-scroll">
         <table>
           <thead>
@@ -134,7 +200,11 @@ export function ServicePlanPlanner() {
         <span className={`calculation-status ${plan.status === "INVALID" ? "status-invalid" : plan.status === "VALID_WITH_WARNINGS" ? "status-warning" : "status-valid"}`}>
           {plan.status === "INVALID" ? "Verifique dados" : plan.status === "VALID_WITH_WARNINGS" ? "Orientativo" : "Motor válido"}
         </span>
+        <button className="button button-primary" type="button" onClick={() => void exportXlsx()} disabled={exporting || plan.status === "INVALID"}>
+          {exporting ? "Gerando Excel…" : "Baixar Excel"}
+        </button>
       </div>
+      {exportError && <p className="field-error" role="alert">{exportError}</p>}
       {plan.validationErrors.length > 0 && <div className="result-messages error-messages" role="alert">
         <strong>Não foi possível calcular:</strong>
         <ul>{plan.validationErrors.map((error, index) => <li key={`${error.code}-${index}`}>{error.message}</li>)}</ul>
