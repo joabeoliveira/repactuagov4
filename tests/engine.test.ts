@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculate, calculateByCompetence, calculateLinkedAccount, calculateReadjustment, calculateReequilibrium, calculateRepactuation, calculateServicePlan, decimalString, projectRenewal, simulateTaxTransition, Decimal } from "../src/engine/index.js";
+import { calculate, calculateByCompetence, calculateLinkedAccount, calculateReadjustment, calculateReequilibrium, calculateRepactuation, calculateServicePlan, calculateServiceReadjustment, calculateServiceReequilibrium, decimalString, projectRenewal, simulateTaxTransition, Decimal } from "../src/engine/index.js";
 import type { CalculationInput, LegalParameter, ServicePlanInput, TaxProfile } from "../src/engine/types.js";
 
 const parameter = (code: string, value: string, base?: LegalParameter["base"]): LegalParameter => ({
@@ -496,4 +496,44 @@ test("regime Sem DEMO calcula itens de serviço com BDI e tributos", () => {
   const invalido = calculateServicePlan({ ...scenario, items: [] });
   assert.equal(invalido.status, "INVALID");
   assert.ok(invalido.validationErrors.some((error) => error.code === "SERVICE_ITEMS_REQUIRED"));
+});
+
+function serviceScenario(): ServicePlanInput {
+  return {
+    calculationId: "sem-demo-1",
+    referenceDate: "2026-01-01",
+    taxProfile: { type: "LUCRO_PRESUMIDO", pis: "0.0065", cofins: "0.03" },
+    contract: { municipalityId: "BR-TEST", issRate: "0.05", durationMonths: 12, workingDaysPerMonth: "22" },
+    parameters: baseParameters,
+    items: [
+      { id: "i1", code: "HT-ELET", description: "Hora técnica de eletricista", unit: "HORA_TECNICA", monthlyQuantity: "40", directUnitCost: "120.00" },
+      { id: "i2", code: "M2-PINT", description: "Pintura por m²", unit: "M2", monthlyQuantity: "100", directUnitCost: "15.50" },
+    ],
+  };
+}
+
+test("reajuste dos itens Sem DEMO incide no custo direto e exige 12 meses", () => {
+  const scenario = serviceScenario();
+  const result = calculateServiceReadjustment(scenario, {
+    indexName: "IPCA", indexRate: "0.05", baseDate: "2026-01-01", applicationDate: "2027-01-01", retroactiveMonths: 2,
+  });
+  assert.equal(result.monthsBetween, 12);
+  assert.equal(result.items[0]!.adjustedUnitCost, "126.00");
+  assert.equal(result.items[1]!.adjustedUnitCost, "16.28");
+  assert.ok(new Decimal(result.monthlyDifference).gt(0));
+  assert.equal(result.retroactiveDifference, decimalString(new Decimal(result.monthlyDifference).times(2)));
+  assert.ok(result.warnings.some((warning) => warning.code === "READJUSTMENT_SERVICE_DIRECT_COSTS"));
+  assert.throws(() => calculateServiceReadjustment(scenario, {
+    indexName: "IPCA", indexRate: "0.05", baseDate: "2026-01-01", applicationDate: "2026-12-01",
+  }), /READJUSTMENT_INTERVAL_BELOW_12_MONTHS/);
+});
+
+test("reequilíbrio dos itens Sem DEMO quantifica a variação e alerta sobre comprovação", () => {
+  const scenario = serviceScenario();
+  const result = calculateServiceReequilibrium(scenario, { variation: "0.1", retroactiveMonths: 3 });
+  assert.equal(result.items[1]!.adjustedUnitCost, "17.05");
+  assert.ok(new Decimal(result.monthlyDifference).gt(0));
+  assert.ok(result.warnings.some((warning) => warning.code === "REEQUILIBRIUM_JUSTIFICATION_MISSING"));
+  assert.ok(result.warnings.some((warning) => warning.code === "REEQUILIBRIUM_REQUIRES_EVIDENCE"));
+  assert.throws(() => calculateServiceReequilibrium(scenario, { variation: "-1.5" }), /REEQUILIBRIUM_VARIATION_INVALID/);
 });

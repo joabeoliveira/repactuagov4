@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { calculateServicePlan } from "../../dist/src/engine/index.js";
-import type { ServiceItemInput } from "../../dist/src/engine/types.js";
+import { calculateServicePlan, calculateServiceReadjustment, calculateServiceReequilibrium } from "../../dist/src/engine/index.js";
+import type { ServiceItemInput, ServicePlanInput, ServiceReadjustmentResult, ServiceReequilibriumResult } from "../../dist/src/engine/types.js";
 import { formatCurrency } from "./currency-input";
 import { createDemoInput } from "./demo-input";
 import { buildServiceTemplate, PCFP_TEMPLATES } from "./template-catalog";
@@ -32,6 +32,24 @@ function newItem(index: number): ServiceItemInput {
   return { id: `sd-item-${index + 1}-${Date.now()}`, code: `SD-${String(index + 1).padStart(2, "0")}`, description: "", unit: "HORA_TECNICA", monthlyQuantity: "1", directUnitCost: "0.00" };
 }
 
+function adjustmentErrorMessage(error: unknown): string {
+  const code = error instanceof Error ? error.message : "";
+  switch (code) {
+    case "READJUSTMENT_INTERVAL_BELOW_12_MONTHS":
+      return "A data de aplicação precisa ter pelo menos 12 meses contados da data-base (art. 25, § 7º, da Lei nº 14.133/2021).";
+    case "READJUSTMENT_APPLICATION_DATE_INVALID":
+      return "Informe a data de aplicação no formato AAAA-MM-DD.";
+    case "READJUSTMENT_APPLICATION_BEFORE_BASE":
+      return "A data de aplicação não pode ser anterior à data-base.";
+    case "READJUSTMENT_INDEX_INVALID":
+      return "Confira o índice de reajuste informado.";
+    case "REEQUILIBRIUM_VARIATION_INVALID":
+      return "Informe uma variação maior que −100%.";
+    default:
+      return "Confira os dados informados para a simulação.";
+  }
+}
+
 export function ServicePlanPlanner({ initialTemplateId }: { initialTemplateId?: string | null } = {}) {
   const base = useMemo(() => createDemoInput(), []);
   const serviceTemplates = useMemo(() => PCFP_TEMPLATES.filter((template) => template.regime === "SEM_DEMO" && template.status === "DISPONIVEL" && template.serviceItems?.length), []);
@@ -45,6 +63,8 @@ export function ServicePlanPlanner({ initialTemplateId }: { initialTemplateId?: 
   const [templateError, setTemplateError] = useState("");
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
+  const [readjustment, setReadjustment] = useState({ enabled: false, indexName: "IPCA", indexRate: "0", applicationDate: "", retroactiveMonths: 0 });
+  const [reequilibrium, setReequilibrium] = useState({ enabled: false, variation: "0", justification: "", retroactiveMonths: 0 });
   const [durationMonths, setDurationMonths] = useState(base.contract.durationMonths);
   const [profileType, setProfileType] = useState<AvailableTaxProfileType>("LUCRO_PRESUMIDO");
   const [profiles, setProfiles] = useState(() => createTaxProfileDrafts());
@@ -97,7 +117,7 @@ export function ServicePlanPlanner({ initialTemplateId }: { initialTemplateId?: 
     }
   }
 
-  const plan = useMemo(() => calculateServicePlan({
+  const planInput = useMemo<ServicePlanInput>(() => ({
     calculationId: "sem-demo-local",
     referenceDate: base.referenceDate,
     taxProfile: profiles[profileType],
@@ -105,6 +125,36 @@ export function ServicePlanPlanner({ initialTemplateId }: { initialTemplateId?: 
     parameters: base.parameters,
     items,
   }), [base, profiles, profileType, durationMonths, items]);
+  const plan = useMemo(() => calculateServicePlan(planInput), [planInput]);
+
+  const readjustState = useMemo(() => {
+    if (!readjustment.enabled || plan.status === "INVALID") return { projection: undefined as ServiceReadjustmentResult | undefined, error: undefined as string | undefined };
+    try {
+      return {
+        projection: calculateServiceReadjustment(planInput, {
+          indexName: readjustment.indexName, indexRate: readjustment.indexRate, baseDate: base.referenceDate,
+          applicationDate: readjustment.applicationDate, retroactiveMonths: readjustment.retroactiveMonths,
+        }, plan),
+        error: undefined,
+      };
+    } catch (error) {
+      return { projection: undefined, error: adjustmentErrorMessage(error) };
+    }
+  }, [base.referenceDate, plan, planInput, readjustment]);
+
+  const reequilibriumState = useMemo(() => {
+    if (!reequilibrium.enabled || plan.status === "INVALID") return { projection: undefined as ServiceReequilibriumResult | undefined, error: undefined as string | undefined };
+    try {
+      return {
+        projection: calculateServiceReequilibrium(planInput, {
+          variation: reequilibrium.variation, justification: reequilibrium.justification, retroactiveMonths: reequilibrium.retroactiveMonths,
+        }, plan),
+        error: undefined,
+      };
+    } catch (error) {
+      return { projection: undefined, error: adjustmentErrorMessage(error) };
+    }
+  }, [plan, planInput, reequilibrium]);
 
   const m6 = plan.modules.find((module) => module.code === "M6");
   const totalPeriod = Number(plan.totalMonthly) * Math.max(1, durationMonths);
@@ -234,6 +284,58 @@ export function ServicePlanPlanner({ initialTemplateId }: { initialTemplateId?: 
         <summary>{plan.warnings.length} alertas orientativos</summary>
         <ul>{plan.warnings.map((warning, index) => <li key={`${warning.code}-${index}`}>{warning.message}</li>)}</ul>
       </details>}
+    </section>
+
+    <section className="panel contract-tool-panel">
+      <div className="panel-heading">
+        <div><p className="eyebrow">RECOMPOSIÇÃO DE CUSTOS</p><h2>Reajuste e reequilíbrio dos itens</h2></div>
+        <span className="draft-tag">Simulação · não homologada</span>
+      </div>
+      <p className="field-note">As simulações partem do cenário atual (itens e BDI) e não reconhecem direito a reajuste ou reequilíbrio. No regime Sem DEMO o índice e a variação incidem sobre o custo direto unitário; o BDI repercute automaticamente.</p>
+
+      <label className="toggle-field"><input type="checkbox" checked={readjustment.enabled} onChange={(event) => setReadjustment((current) => ({ ...current, enabled: event.target.checked }))} /><span>Simular reajuste por índice</span></label>
+      {readjustment.enabled && <>
+        <div className="form-grid tax-fields">
+          <label className="field"><span>Índice</span><input value={readjustment.indexName} onChange={(event) => setReadjustment((current) => ({ ...current, indexName: event.target.value }))} /></label>
+          <label className="field"><span>Índice (%)</span><input type="number" min="0" max="100" step="0.01" value={Number(readjustment.indexRate) * 100} onChange={(event) => setReadjustment((current) => ({ ...current, indexRate: String(Math.max(0, Number(event.target.value)) / 100) }))} /></label>
+          <label className="field"><span>Data de aplicação</span><input type="date" value={readjustment.applicationDate} onChange={(event) => setReadjustment((current) => ({ ...current, applicationDate: event.target.value }))} /></label>
+          <label className="field"><span>Meses retroativos</span><input type="number" min="0" step="1" value={readjustment.retroactiveMonths} onChange={(event) => setReadjustment((current) => ({ ...current, retroactiveMonths: Math.max(0, Math.floor(Number(event.target.value) || 0)) }))} /></label>
+        </div>
+        <p className="field-hint">Data-base considerada: {base.referenceDate} (data de referência do orçamento).</p>
+        {readjustState.error && <p className="field-error" role="alert">{readjustState.error}</p>}
+        {readjustState.projection && <>
+          <div className="tool-result-grid">
+            <div><span>Atual por mês</span><strong>{formatCurrency(readjustState.projection.currentMonthlyTotal)}</strong></div>
+            <div><span>Reajustado por mês</span><strong>{formatCurrency(readjustState.projection.readjustedMonthlyTotal)}</strong></div>
+            <div><span>Diferença mensal</span><strong>{formatCurrency(readjustState.projection.monthlyDifference)}</strong></div>
+            <div><span>Retroativo</span><strong>{formatCurrency(readjustState.projection.retroactiveDifference)}</strong></div>
+            <div><span>Diferença anual</span><strong>{formatCurrency(readjustState.projection.annualDifference)}</strong></div>
+            <div><span>Meses desde a data-base</span><strong>{readjustState.projection.monthsBetween}</strong></div>
+          </div>
+          <details className="parameter-editor"><summary>Detalhar itens reajustados</summary><div className="table-scroll"><table><thead><tr><th>Item</th><th>Descrição</th><th>Custo unitário atual</th><th>Custo unitário reajustado</th><th>Diferença/mês</th></tr></thead><tbody>{readjustState.projection.items.map((item) => <tr key={item.id}><th>{item.code}</th><td>{item.description}</td><td>{formatCurrency(item.currentUnitCost)}</td><td>{formatCurrency(item.adjustedUnitCost)}</td><td>{formatCurrency(item.monthlyDifference)}</td></tr>)}</tbody></table></div></details>
+        </>}
+      </>}
+
+      <label className="toggle-field"><input type="checkbox" checked={reequilibrium.enabled} onChange={(event) => setReequilibrium((current) => ({ ...current, enabled: event.target.checked }))} /><span>Simular reequilíbrio / revisão</span></label>
+      {reequilibrium.enabled && <>
+        <div className="form-grid tax-fields">
+          <label className="field"><span>Variação do custo direto (%)</span><input type="number" step="0.01" value={Number(reequilibrium.variation) * 100} onChange={(event) => setReequilibrium((current) => ({ ...current, variation: String(Number(event.target.value) / 100) }))} /></label>
+          <label className="field"><span>Meses retroativos</span><input type="number" min="0" step="1" value={reequilibrium.retroactiveMonths} onChange={(event) => setReequilibrium((current) => ({ ...current, retroactiveMonths: Math.max(0, Math.floor(Number(event.target.value) || 0)) }))} /></label>
+        </div>
+        <label className="field"><span>Memória / justificativa (fato, data e documentos)</span><textarea rows={2} value={reequilibrium.justification} onChange={(event) => setReequilibrium((current) => ({ ...current, justification: event.target.value }))} /></label>
+        {reequilibriumState.error && <p className="field-error" role="alert">{reequilibriumState.error}</p>}
+        {reequilibriumState.projection && <>
+          <div className="tool-result-grid">
+            <div><span>Atual por mês</span><strong>{formatCurrency(reequilibriumState.projection.currentMonthlyTotal)}</strong></div>
+            <div><span>Revisado por mês</span><strong>{formatCurrency(reequilibriumState.projection.revisedMonthlyTotal)}</strong></div>
+            <div><span>Diferença mensal</span><strong>{formatCurrency(reequilibriumState.projection.monthlyDifference)}</strong></div>
+            <div><span>Retroativo</span><strong>{formatCurrency(reequilibriumState.projection.retroactiveDifference)}</strong></div>
+            <div><span>Diferença anual</span><strong>{formatCurrency(reequilibriumState.projection.annualDifference)}</strong></div>
+          </div>
+          <details className="parameter-editor"><summary>Detalhar itens revisados</summary><div className="table-scroll"><table><thead><tr><th>Item</th><th>Descrição</th><th>Custo unitário atual</th><th>Custo unitário revisado</th><th>Diferença/mês</th></tr></thead><tbody>{reequilibriumState.projection.items.map((item) => <tr key={item.id}><th>{item.code}</th><td>{item.description}</td><td>{formatCurrency(item.currentUnitCost)}</td><td>{formatCurrency(item.adjustedUnitCost)}</td><td>{formatCurrency(item.monthlyDifference)}</td></tr>)}</tbody></table></div></details>
+          {reequilibriumState.projection.warnings.filter((warning) => warning.code.startsWith("REEQUILIBRIUM")).length > 0 && <details className="result-messages warning-messages"><summary>Alertas do reequilíbrio</summary><ul>{reequilibriumState.projection.warnings.filter((warning) => warning.code.startsWith("REEQUILIBRIUM")).map((warning, index) => <li key={`${warning.code}-${index}`}>{warning.message}</li>)}</ul></details>}
+        </>}
+      </>}
     </section>
   </main>;
 }

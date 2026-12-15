@@ -485,4 +485,64 @@ export interface ServicePlanResult {
   validationErrors: ValidationError[];
 }
 
+export interface ServiceReadjustmentOptions {
+  indexName?: string;
+  indexRate: DecimalString;
+  baseDate?: string;
+  applicationDate: string;
+  retroactiveMonths?: number;
+}
+
+export interface ServiceAdjustmentItemResult {
+  id: string;
+  code: string;
+  description: string;
+  currentUnitCost: DecimalString;
+  adjustedUnitCost: DecimalString;
+  currentMonthly: DecimalString;
+  adjustedMonthly: DecimalString;
+  monthlyDifference: DecimalString;
+}
+
+export interface ServiceReadjustmentResult {
+  indexName: string;
+  indexRate: DecimalString;
+  baseDate: string;
+  applicationDate: string;
+  monthsBetween: number;
+  retroactiveMonths: number;
+  currentMonthlyTotal: DecimalString;
+  readjustedMonthlyTotal: DecimalString;
+  monthlyDifference: DecimalString;
+  retroactiveDifference: DecimalString;
+  annualDifference: DecimalString;
+  items: ServiceAdjustmentItemResult[];
+  readjustedInput: ServicePlanInput;
+  readjustedResult: ServicePlanResult;
+  warnings: Warning[];
+}
+
+export interface ServiceReequilibriumOptions {
+  variation: DecimalString;
+  cause?: string;
+  justification?: string;
+  retroactiveMonths?: number;
+}
+
+export interface ServiceReequilibriumResult {
+  variation: DecimalString;
+  cause: string;
+  justification: string;
+  retroactiveMonths: number;
+  currentMonthlyTotal: DecimalString;
+  revisedMonthlyTotal: DecimalString;
+  monthlyDifference: DecimalString;
+  retroactiveDifference: DecimalString;
+  annualDifference: DecimalString;
+  items: ServiceAdjustmentItemResult[];
+  revisedInput: ServicePlanInput;
+  revisedResult: ServicePlanResult;
+  warnings: Warning[];
+}
+
 export type Money = DecimalInstance;

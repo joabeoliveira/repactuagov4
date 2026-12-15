@@ -311,3 +311,10 @@ test("planilha Sem DEMO lista itens de serviço e aplica o BDI do Módulo 6", ()
   assert.match(html, /Subtotal dos custos diretos/);
   assert.match(html, /Valor mensal estimado/);
 });
+
+test("planilha Sem DEMO oferece simulação de reajuste e reequilíbrio dos itens", () => {
+  const html = renderToStaticMarkup(<ServicePlanPlanner />);
+  assert.match(html, /Reajuste e reequilíbrio dos itens/);
+  assert.match(html, /Simular reajuste por índice/);
+  assert.match(html, /Simular reequilíbrio \/ revisão/);
+});
