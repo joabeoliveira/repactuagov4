@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculate, calculateByCompetence, calculateLinkedAccount, calculateReadjustment, calculateReequilibrium, calculateRepactuation, calculateServicePlan, calculateServiceReadjustment, calculateServiceReequilibrium, decimalString, getTaxTransitionYearRule, listTaxTransitionSchedule, projectRenewal, projectServiceRenewal, simulateTaxTransition, Decimal } from "../src/engine/index.js";
+import { calculate, calculateByCompetence, calculateLinkedAccount, calculateReadjustment, calculateReequilibrium, calculateRepactuation, calculateServicePlan, calculateServiceReadjustment, calculateServiceReequilibrium, decimalString, getTaxTransitionYearRule, listTaxTransitionSchedule, projectRenewal, projectServiceRenewal, projectTaxScheduleByCompetence, simulateTaxTransition, Decimal } from "../src/engine/index.js";
 import type { CalculationInput, LegalParameter, ServicePlanInput, TaxProfile } from "../src/engine/types.js";
 
 const parameter = (code: string, value: string, base?: LegalParameter["base"]): LegalParameter => ({
@@ -641,4 +641,74 @@ test("ano pendente sem referência não lança e year fora da faixa ou referênc
   assert.throws(() => getTaxTransitionYearRule(2034), /TAX_CALENDAR_YEAR_OUT_OF_RANGE/);
   assert.throws(() => getTaxTransitionYearRule(2029, { ibsReferenceRate: "1.5" }), /TAX_CALENDAR_IBS_REFERENCE_INVALID/);
   assert.throws(() => getTaxTransitionYearRule(2029, { cbsReferenceRate: "-0.1" }), /TAX_CALENDAR_CBS_REFERENCE_INVALID/);
+});
+
+test("projeção plurianual aplica 0,010 em 2026 e 0,105 em 2027 mês a mês (Cenário 5)", () => {
+  const scenario = input({ contract: { ...input().contract, durationMonths: 24 } });
+  const projection = projectTaxScheduleByCompetence(scenario);
+  assert.equal(projection.totalMonths, 24);
+  assert.equal(projection.months.length, 24);
+  const y2026 = projection.months.filter((month) => month.year === 2026);
+  const y2027 = projection.months.filter((month) => month.year === 2027);
+  assert.equal(y2026.length, 12);
+  assert.equal(y2027.length, 12);
+  assert.ok(y2026.every((month) => new Decimal(month.combinedRate!).eq("0.010")));
+  assert.ok(y2027.every((month) => new Decimal(month.combinedRate!).eq("0.105")));
+  assert.ok(y2026.every((month) => month.cbsRate === "0.009" && month.ibsRate === "0.001"));
+  assert.ok(y2027.every((month) => month.cbsRate === "0.104" && month.ibsRate === "0.001"));
+  assert.equal(projection.years.length, 2);
+  assert.equal(projection.years[0]!.year, 2026);
+  assert.equal(projection.years[1]!.year, 2027);
+  assert.ok(projection.years.every((year) => year.resolvable && !year.pending));
+  assert.ok(new Decimal(projection.years[1]!.simulatedMonthly!).gt(projection.years[1]!.currentMonthly));
+  assert.equal(projection.pendingMonths, 0);
+});
+
+test("projeção em ano pendente marca meses sem alíquota e acumula warnings sem lançar", () => {
+  const scenario = input({ referenceDate: "2029-01-01", contract: { ...input().contract, durationMonths: 12 } });
+  const projection = projectTaxScheduleByCompetence(scenario);
+  assert.equal(projection.pendingMonths, 12);
+  assert.deepEqual(projection.pendingYears, [2029]);
+  assert.equal(projection.simulatedPeriodTotal, null);
+  assert.equal(projection.periodDifference, null);
+  assert.ok(projection.months.every((month) => month.pending && month.combinedRate === null && month.simulatedMonthly === null && month.cbsRate === null && month.ibsRate === null));
+  assert.ok(projection.warnings.some((warning) => warning.code === "TAX_TRANSITION_CALENDAR_REFERENCE_PENDING"));
+  assert.ok(projection.warnings.some((warning) => warning.code === "TAX_TRANSITION_CALENDAR_PENDING_SINCE_2028"));
+  assert.ok(projection.warnings.some((warning) => warning.code === "TAX_TRANSITION_CALENDAR_NOT_HOMOLOGATED"));
+});
+
+test("referência de IBS de 2029 aplica coeficiente de 10% e referência de CBS resolve a pendência", () => {
+  const scenario = input({ referenceDate: "2029-01-01", contract: { ...input().contract, durationMonths: 12 } });
+  const pending = projectTaxScheduleByCompetence(scenario);
+  assert.equal(pending.pendingMonths, 12);
+  const onlyIbs = projectTaxScheduleByCompetence(scenario, { ibsReferenceRate: "0.18" });
+  assert.ok(onlyIbs.pendingMonths > 0);
+  assert.equal(onlyIbs.pendingMonths, pending.pendingMonths);
+  const resolved = projectTaxScheduleByCompetence(scenario, { cbsReferenceRate: "0.12", ibsReferenceRate: "0.18" });
+  assert.equal(resolved.pendingMonths, 0);
+  assert.ok(resolved.pendingMonths < pending.pendingMonths);
+  const y2029 = resolved.years[0]!;
+  assert.equal(y2029.resolvable, true);
+  assert.ok(new Decimal(y2029.cbsRate!).eq("0.12"));
+  assert.ok(new Decimal(y2029.ibsRate!).eq("0.018"));
+  assert.ok(new Decimal(y2029.combinedRate!).eq("0.138"));
+  assert.ok(y2029.simulatedMonthly !== null && y2029.simulatedPeriodTotal !== null);
+  assert.equal(resolved.months[0]!.combinedRate, y2029.combinedRate);
+});
+
+test("variesByCompetence sinaliza mudança entre anos e permanece false em vigência só de 2026", () => {
+  const plurianual = projectTaxScheduleByCompetence(input({ contract: { ...input().contract, durationMonths: 24 } }));
+  assert.equal(plurianual.variesByCompetence, true);
+  const anual = projectTaxScheduleByCompetence(input({ contract: { ...input().contract, durationMonths: 12 } }));
+  assert.equal(anual.variesByCompetence, false);
+});
+
+test("projeção plurianual valida months e referências informadas", () => {
+  const scenario = input();
+  assert.throws(() => projectTaxScheduleByCompetence(scenario, { months: 0 }), /TAX_PROJECTION_MONTHS_INVALID/);
+  assert.throws(() => projectTaxScheduleByCompetence(scenario, { months: -3 }), /TAX_PROJECTION_MONTHS_INVALID/);
+  assert.throws(() => projectTaxScheduleByCompetence(scenario, { months: 361 }), /TAX_PROJECTION_MONTHS_INVALID/);
+  assert.throws(() => projectTaxScheduleByCompetence(scenario, { months: 12.5 }), /TAX_PROJECTION_MONTHS_INVALID/);
+  assert.throws(() => projectTaxScheduleByCompetence(scenario, { cbsReferenceRate: "1.2" }), /TAX_PROJECTION_CBS_REFERENCE_INVALID/);
+  assert.throws(() => projectTaxScheduleByCompetence(scenario, { ibsReferenceRate: "-0.1" }), /TAX_PROJECTION_IBS_REFERENCE_INVALID/);
 });
