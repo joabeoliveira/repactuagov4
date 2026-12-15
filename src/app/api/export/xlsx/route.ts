@@ -1,5 +1,5 @@
-import { calculate, calculateLinkedAccount, calculateRepactuation, calculateServicePlan, calculateServiceReadjustment, calculateServiceReequilibrium, projectRenewal, simulateTaxTransition } from "../../../../../dist/src/engine/index.js";
-import type { ContractInput, LegalParameter, RepactuationOptions, RenewalOptions, ServiceItemInput, ServicePlanInput, ServiceReadjustmentOptions, ServiceReequilibriumOptions, TaxProfile, TaxTransitionOptions } from "@/engine/types";
+import { calculate, calculateLinkedAccount, calculateRepactuation, calculateServicePlan, calculateServiceReadjustment, calculateServiceReequilibrium, projectRenewal, projectServiceRenewal, simulateTaxTransition } from "../../../../../dist/src/engine/index.js";
+import type { ContractInput, LegalParameter, RepactuationOptions, RenewalOptions, ServiceItemInput, ServicePlanInput, ServiceReadjustmentOptions, ServiceReequilibriumOptions, ServiceRenewalOptions, TaxProfile, TaxTransitionOptions } from "@/engine/types";
 import { isPlanSnapshot } from "@/app/plan-snapshot";
 import { buildExportWorkbookModel } from "@/server/export-model";
 import type { ExportWorkbookModel } from "@/server/export-model";
@@ -164,6 +164,17 @@ function readServiceReequilibriumOptions(value: unknown): ServiceReequilibriumOp
   return value as unknown as ServiceReequilibriumOptions;
 }
 
+function readServiceRenewalOptions(value: unknown): ServiceRenewalOptions | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)
+    || (value.extensionMonths !== undefined && (!Number.isSafeInteger(value.extensionMonths) || Number(value.extensionMonths) < 1 || Number(value.extensionMonths) > 120))
+    || (value.indexRate !== undefined && !isNonNegativeDecimal(value.indexRate))
+    || (value.indexName !== undefined && typeof value.indexName !== "string")) {
+    throw new RequestProblem("As opções de renovação da planilha Sem DEMO são inválidas.", 400);
+  }
+  return value as unknown as ServiceRenewalOptions;
+}
+
 function serviceAdjustmentProblem(code: string): string {
   switch (code) {
     case "READJUSTMENT_INTERVAL_BELOW_12_MONTHS": return "A data de aplicação do reajuste precisa de pelo menos 12 meses contados da data-base.";
@@ -240,17 +251,21 @@ export async function POST(request: Request) {
       const serviceAdjustments = isRecord(bodyRecord.serviceAdjustments) ? bodyRecord.serviceAdjustments : {};
       const readjustOptions = readServiceReadjustmentOptions(serviceAdjustments.readjustment);
       const reequilibriumOptions = readServiceReequilibriumOptions(serviceAdjustments.reequilibrium);
+      const renewalOptions = readServiceRenewalOptions(serviceAdjustments.renewal);
       let readjustment;
       let reequilibrium;
+      let renewal;
       try {
         readjustment = readjustOptions ? calculateServiceReadjustment(planInput, readjustOptions, planResult) : undefined;
         reequilibrium = reequilibriumOptions ? calculateServiceReequilibrium(planInput, reequilibriumOptions, planResult) : undefined;
+        renewal = renewalOptions ? projectServiceRenewal(planInput, renewalOptions, planResult) : undefined;
       } catch (error) {
         throw new RequestProblem(serviceAdjustmentProblem(error instanceof Error ? error.message : ""), 400);
       }
       return xlsxResponse(buildServiceExportWorkbookModel(planInput, planResult, {
         ...(readjustment ? { readjustment } : {}),
         ...(reequilibrium ? { reequilibrium } : {}),
+        ...(renewal ? { renewal } : {}),
       }));
     }
     if (!("snapshot" in body)) {

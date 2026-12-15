@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { calculateServicePlan, calculateServiceReadjustment, calculateServiceReequilibrium } from "../../dist/src/engine/index.js";
-import type { ServiceItemInput, ServicePlanInput, ServiceReadjustmentResult, ServiceReequilibriumResult } from "../../dist/src/engine/types.js";
+import { calculateServicePlan, calculateServiceReadjustment, calculateServiceReequilibrium, projectServiceRenewal } from "../../dist/src/engine/index.js";
+import type { ServiceItemInput, ServicePlanInput, ServiceReadjustmentResult, ServiceReequilibriumResult, ServiceRenewalResult } from "../../dist/src/engine/types.js";
 import { formatCurrency } from "./currency-input";
 import { createDemoInput } from "./demo-input";
 import { buildServiceTemplate, PCFP_TEMPLATES } from "./template-catalog";
@@ -45,6 +45,10 @@ function adjustmentErrorMessage(error: unknown): string {
       return "Confira o índice de reajuste informado.";
     case "REEQUILIBRIUM_VARIATION_INVALID":
       return "Informe uma variação maior que −100%.";
+    case "RENEWAL_EXTENSION_INVALID":
+      return "Informe uma prorrogação entre 1 e 120 meses.";
+    case "RENEWAL_INDEX_INVALID":
+      return "Confira o índice anual de renovação informado.";
     default:
       return "Confira os dados informados para a simulação.";
   }
@@ -65,6 +69,7 @@ export function ServicePlanPlanner({ initialTemplateId }: { initialTemplateId?: 
   const [exportError, setExportError] = useState("");
   const [readjustment, setReadjustment] = useState({ enabled: false, indexName: "IPCA", indexRate: "0", applicationDate: "", retroactiveMonths: 0 });
   const [reequilibrium, setReequilibrium] = useState({ enabled: false, variation: "0", justification: "", retroactiveMonths: 0 });
+  const [renewal, setRenewal] = useState({ enabled: false, extensionMonths: 12, indexName: "IPCA", indexRate: "0" });
   const [durationMonths, setDurationMonths] = useState(base.contract.durationMonths);
   const [profileType, setProfileType] = useState<AvailableTaxProfileType>("LUCRO_PRESUMIDO");
   const [profiles, setProfiles] = useState(() => createTaxProfileDrafts());
@@ -104,6 +109,11 @@ export function ServicePlanPlanner({ initialTemplateId }: { initialTemplateId?: 
             ...(reequilibriumState.projection ? {
               reequilibrium: {
                 variation: reequilibrium.variation, justification: reequilibrium.justification, retroactiveMonths: reequilibrium.retroactiveMonths,
+              },
+            } : {}),
+            ...(renewalState.projection ? {
+              renewal: {
+                extensionMonths: renewal.extensionMonths, indexName: renewal.indexName, indexRate: renewal.indexRate,
               },
             } : {}),
           },
@@ -170,6 +180,18 @@ export function ServicePlanPlanner({ initialTemplateId }: { initialTemplateId?: 
       return { projection: undefined, error: adjustmentErrorMessage(error) };
     }
   }, [plan, planInput, reequilibrium]);
+
+  const renewalState = useMemo(() => {
+    if (!renewal.enabled || plan.status === "INVALID") return { projection: undefined as ServiceRenewalResult | undefined, error: undefined as string | undefined };
+    try {
+      return {
+        projection: projectServiceRenewal(planInput, { extensionMonths: renewal.extensionMonths, indexName: renewal.indexName, indexRate: renewal.indexRate }, plan),
+        error: undefined,
+      };
+    } catch (error) {
+      return { projection: undefined, error: adjustmentErrorMessage(error) };
+    }
+  }, [plan, planInput, renewal]);
 
   const m6 = plan.modules.find((module) => module.code === "M6");
   const totalPeriod = Number(plan.totalMonthly) * Math.max(1, durationMonths);
@@ -349,6 +371,23 @@ export function ServicePlanPlanner({ initialTemplateId }: { initialTemplateId?: 
           </div>
           <details className="parameter-editor"><summary>Detalhar itens revisados</summary><div className="table-scroll"><table><thead><tr><th>Item</th><th>Descrição</th><th>Custo unitário atual</th><th>Custo unitário revisado</th><th>Diferença/mês</th></tr></thead><tbody>{reequilibriumState.projection.items.map((item) => <tr key={item.id}><th>{item.code}</th><td>{item.description}</td><td>{formatCurrency(item.currentUnitCost)}</td><td>{formatCurrency(item.adjustedUnitCost)}</td><td>{formatCurrency(item.monthlyDifference)}</td></tr>)}</tbody></table></div></details>
           {reequilibriumState.projection.warnings.filter((warning) => warning.code.startsWith("REEQUILIBRIUM")).length > 0 && <details className="result-messages warning-messages"><summary>Alertas do reequilíbrio</summary><ul>{reequilibriumState.projection.warnings.filter((warning) => warning.code.startsWith("REEQUILIBRIUM")).map((warning, index) => <li key={`${warning.code}-${index}`}>{warning.message}</li>)}</ul></details>}
+        </>}
+      </>}
+
+      <label className="toggle-field"><input type="checkbox" checked={renewal.enabled} onChange={(event) => setRenewal((current) => ({ ...current, enabled: event.target.checked }))} /><span>Simular renovação / prorrogação</span></label>
+      {renewal.enabled && <>
+        <div className="form-grid tax-fields">
+          <label className="field"><span>Prorrogação (meses)</span><input type="number" min="1" max="120" step="1" value={renewal.extensionMonths} onChange={(event) => setRenewal((current) => ({ ...current, extensionMonths: Math.max(1, Math.floor(Number(event.target.value) || 1)) }))} /></label>
+          <label className="field"><span>Índice anual (%)</span><input type="number" min="0" max="100" step="0.01" value={Number(renewal.indexRate) * 100} onChange={(event) => setRenewal((current) => ({ ...current, indexRate: String(Math.max(0, Number(event.target.value)) / 100) }))} /></label>
+        </div>
+        <p className="field-hint">No regime Sem DEMO não há provisões de rescisão a expurgar: a prorrogação mantém custo direto e BDI. O índice, se informado, incide a cada aniversário.</p>
+        {renewalState.error && <p className="field-error" role="alert">{renewalState.error}</p>}
+        {renewalState.projection && <>
+          <div className="tool-result-grid">
+            <div><span>Mensal atual</span><strong>{formatCurrency(renewalState.projection.baseMonthlyTotal)}</strong></div>
+            <div><span>Total da prorrogação · {renewalState.projection.extensionMonths} meses</span><strong>{formatCurrency(renewalState.projection.extensionTotal)}</strong></div>
+          </div>
+          <details className="parameter-editor" open><summary>Projeção por ano</summary><div className="table-scroll"><table><thead><tr><th>Ano</th><th>Meses</th><th>Valor mensal</th><th>Total do ano</th></tr></thead><tbody>{renewalState.projection.years.map((item) => <tr key={item.year}><th>Ano {item.year}</th><td>{item.months}</td><td>{formatCurrency(item.monthlyTotal)}</td><td>{formatCurrency(item.annualTotal)}</td></tr>)}</tbody></table></div></details>
         </>}
       </>}
     </section>

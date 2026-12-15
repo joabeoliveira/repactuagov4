@@ -545,4 +545,29 @@ export interface ServiceReequilibriumResult {
   warnings: Warning[];
 }
 
+export interface ServiceRenewalOptions {
+  /** Meses adicionais à vigência original (o primeiro ano projetado é o "ano 2"). */
+  extensionMonths?: number;
+  indexName?: string;
+  /** Índice anual aplicado a cada aniversário (0 = repete o valor mensal atual). */
+  indexRate?: DecimalString;
+}
+
+export interface ServiceRenewalYearResult {
+  year: number;
+  months: number;
+  monthlyTotal: DecimalString;
+  annualTotal: DecimalString;
+}
+
+export interface ServiceRenewalResult {
+  indexName: string;
+  indexRate: DecimalString;
+  extensionMonths: number;
+  baseMonthlyTotal: DecimalString;
+  years: ServiceRenewalYearResult[];
+  extensionTotal: DecimalString;
+  warnings: Warning[];
+}
+
 export type Money = DecimalInstance;

@@ -317,4 +317,5 @@ test("planilha Sem DEMO oferece simulação de reajuste e reequilíbrio dos iten
   assert.match(html, /Reajuste e reequilíbrio dos itens/);
   assert.match(html, /Simular reajuste por índice/);
   assert.match(html, /Simular reequilíbrio \/ revisão/);
+  assert.match(html, /Simular renovação \/ prorrogação/);
 });

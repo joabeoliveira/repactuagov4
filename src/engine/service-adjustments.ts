@@ -9,6 +9,9 @@ import type {
   ServiceReadjustmentResult,
   ServiceReequilibriumOptions,
   ServiceReequilibriumResult,
+  ServiceRenewalOptions,
+  ServiceRenewalResult,
+  ServiceRenewalYearResult,
   Warning,
 } from "./types.js";
 
@@ -164,6 +167,67 @@ export function calculateServiceReequilibrium(
     items: adjustedItems(current, revised),
     revisedInput,
     revisedResult: revised,
+    warnings,
+  };
+}
+
+/**
+ * Renovação (prorrogação) no regime Sem DEMO. Não há provisões de rescisão a
+ * expurgar: a prorrogação mantém custo direto e BDI e, se informado, aplica o
+ * índice anual a cada aniversário. A projeção é orientativa e não reconhece
+ * direito à prorrogação.
+ */
+export function projectServiceRenewal(
+  input: ServicePlanInput,
+  options: ServiceRenewalOptions = {},
+  currentResult?: ServicePlanResult,
+): ServiceRenewalResult {
+  const extensionMonths = Math.floor(options.extensionMonths ?? 12);
+  if (!Number.isFinite(extensionMonths) || extensionMonths < 1 || extensionMonths > 120) throw new Error("RENEWAL_EXTENSION_INVALID");
+  const indexRate = d(options.indexRate ?? 0);
+  if (!indexRate.isFinite() || indexRate.lt(0)) throw new Error("RENEWAL_INDEX_INVALID");
+
+  const current = currentResult ?? calculateServicePlan(input);
+  requireValid(current, "RENEWAL_BASE_RESULT_INVALID");
+  const baseMonthly = d(current.totalMonthly);
+
+  const years: ServiceRenewalYearResult[] = [];
+  let remaining = extensionMonths;
+  let year = 2;
+  let factor = new Decimal(1);
+  let extensionTotal = new Decimal(0);
+  while (remaining > 0) {
+    const months = Math.min(12, remaining);
+    factor = factor.times(new Decimal(1).plus(indexRate));
+    const monthly = baseMonthly.times(factor);
+    const annual = monthly.times(months);
+    years.push({ year, months, monthlyTotal: decimalString(monthly), annualTotal: decimalString(annual) });
+    extensionTotal = extensionTotal.plus(annual);
+    remaining -= months;
+    year += 1;
+  }
+
+  const warnings: Warning[] = [...current.warnings];
+  addWarning(warnings, {
+    code: "RENEWAL_SERVICE_NO_PROVISIONS",
+    severity: "INFO",
+    message: "No regime Sem DEMO não há provisões de rescisão a expurgar: a prorrogação mantém custo direto e BDI, com o índice informado aplicado a cada aniversário.",
+  });
+  if (indexRate.isZero()) {
+    addWarning(warnings, {
+      code: "RENEWAL_SERVICE_WITHOUT_INDEX",
+      severity: "INFO",
+      message: "Nenhum índice foi informado; os anos projetados repetem o valor mensal atual.",
+    });
+  }
+
+  return {
+    indexName: options.indexName?.trim() || "Índice",
+    indexRate: decimalString(indexRate),
+    extensionMonths,
+    baseMonthlyTotal: decimalString(baseMonthly),
+    years,
+    extensionTotal: decimalString(extensionTotal),
     warnings,
   };
 }

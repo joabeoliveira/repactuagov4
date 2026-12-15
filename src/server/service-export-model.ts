@@ -1,5 +1,5 @@
 import { Decimal } from "../../dist/src/engine/decimal.js";
-import type { ServicePlanInput, ServicePlanResult, ServiceReadjustmentResult, ServiceReequilibriumResult } from "@/engine/types";
+import type { ServicePlanInput, ServicePlanResult, ServiceReadjustmentResult, ServiceReequilibriumResult, ServiceRenewalResult } from "@/engine/types";
 import type { ExportSheetModel, ExportWorkbookModel } from "./export-model";
 import { rateLabel } from "./export-model";
 
@@ -10,6 +10,7 @@ const UNIT_LABELS: Record<string, string> = { HORA_TECNICA: "Hora técnica", M2:
 export type ServiceExportAdjustments = {
   readjustment?: ServiceReadjustmentResult;
   reequilibrium?: ServiceReequilibriumResult;
+  renewal?: ServiceRenewalResult;
 };
 
 const ITEM_COLUMNS = ["ITEM", "Descrição", "Custo unitário atual (R$)", "Custo unitário ajustado (R$)", "Custo mensal atual (R$)", "Custo mensal ajustado (R$)", "Diferença mensal (R$)"];
@@ -131,6 +132,24 @@ export function buildServiceExportWorkbookModel(input: ServicePlanInput, result:
         ["", ""],
         ITEM_COLUMNS,
         ...reequilibrium.items.map((item) => [item.code, item.description, item.currentUnitCost, item.adjustedUnitCost, item.currentMonthly, item.adjustedMonthly, item.monthlyDifference]),
+      ],
+    });
+  }
+
+  if (adjustments.renewal) {
+    const renewal = adjustments.renewal;
+    adjustmentSheets.push({
+      name: "Renovação",
+      columns: ["Campo / Ano", "Meses", "Valor mensal (R$)", "Total do ano (R$)"],
+      columnWidths: [30, 12, 24, 24],
+      rows: [
+        ["Prorrogação (meses)", renewal.extensionMonths],
+        ["Índice anual", renewal.indexRate],
+        ["Mensal atual (R$)", renewal.baseMonthlyTotal],
+        ["Total da prorrogação (R$)", renewal.extensionTotal],
+        ["", ""],
+        ["Ano", "Meses", "Valor mensal (R$)", "Total do ano (R$)"],
+        ...renewal.years.map((item) => [`Ano ${item.year}`, item.months, item.monthlyTotal, item.annualTotal]),
       ],
     });
   }

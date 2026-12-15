@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculate, calculateByCompetence, calculateLinkedAccount, calculateReadjustment, calculateReequilibrium, calculateRepactuation, calculateServicePlan, calculateServiceReadjustment, calculateServiceReequilibrium, decimalString, projectRenewal, simulateTaxTransition, Decimal } from "../src/engine/index.js";
+import { calculate, calculateByCompetence, calculateLinkedAccount, calculateReadjustment, calculateReequilibrium, calculateRepactuation, calculateServicePlan, calculateServiceReadjustment, calculateServiceReequilibrium, decimalString, projectRenewal, projectServiceRenewal, simulateTaxTransition, Decimal } from "../src/engine/index.js";
 import type { CalculationInput, LegalParameter, ServicePlanInput, TaxProfile } from "../src/engine/types.js";
 
 const parameter = (code: string, value: string, base?: LegalParameter["base"]): LegalParameter => ({
@@ -536,4 +536,20 @@ test("reequilíbrio dos itens Sem DEMO quantifica a variação e alerta sobre co
   assert.ok(result.warnings.some((warning) => warning.code === "REEQUILIBRIUM_JUSTIFICATION_MISSING"));
   assert.ok(result.warnings.some((warning) => warning.code === "REEQUILIBRIUM_REQUIRES_EVIDENCE"));
   assert.throws(() => calculateServiceReequilibrium(scenario, { variation: "-1.5" }), /REEQUILIBRIUM_VARIATION_INVALID/);
+});
+
+test("renovação dos itens Sem DEMO projeta anos com índice anual e sem provisões", () => {
+  const scenario = serviceScenario();
+  const result = projectServiceRenewal(scenario, { extensionMonths: 18, indexName: "IPCA", indexRate: "0.05" });
+  assert.equal(result.years.length, 2);
+  assert.equal(result.years[0]!.year, 2);
+  assert.equal(result.years[0]!.months, 12);
+  assert.equal(result.years[1]!.months, 6);
+  const base = new Decimal(calculateServicePlan(scenario).totalMonthly);
+  assert.equal(result.years[0]!.monthlyTotal, decimalString(base.times("1.05")));
+  assert.equal(result.years[1]!.monthlyTotal, decimalString(base.times("1.05").times("1.05")));
+  assert.ok(result.warnings.some((warning) => warning.code === "RENEWAL_SERVICE_NO_PROVISIONS"));
+  const semIndice = projectServiceRenewal(scenario, { extensionMonths: 12 });
+  assert.ok(semIndice.warnings.some((warning) => warning.code === "RENEWAL_SERVICE_WITHOUT_INDEX"));
+  assert.throws(() => projectServiceRenewal(scenario, { extensionMonths: 200 }), /RENEWAL_EXTENSION_INVALID/);
 });

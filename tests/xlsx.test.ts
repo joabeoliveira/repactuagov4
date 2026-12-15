@@ -227,3 +227,31 @@ test("rota XLSX do Sem DEMO recusa reajuste antes do interregno de 12 meses", as
     else process.env.BETTER_AUTH_URL = previousUrl;
   }
 });
+
+test("rota XLSX do Sem DEMO inclui a aba de renovação", async () => {
+  const previousUrl = process.env.BETTER_AUTH_URL;
+  process.env.BETTER_AUTH_URL = "https://repactuagov.test";
+  try {
+    const base = createDemoInput();
+    const request = new Request("https://repactuagov.test/api/export/xlsx", {
+      method: "POST",
+      headers: { origin: "https://repactuagov.test", "content-type": "application/json" },
+      body: JSON.stringify({
+        servicePlan: {
+          referenceDate: "2026-01-01", taxProfile: base.taxProfile, contract: base.contract, parameters: base.parameters,
+          items: [{ id: "sd-1", code: "HT-01", description: "Hora técnica de eletricista", unit: "HORA_TECNICA", monthlyQuantity: "40", directUnitCost: "120.00" }],
+        },
+        serviceAdjustments: { renewal: { extensionMonths: 24, indexName: "IPCA", indexRate: "0.05" } },
+      }),
+    });
+    const response = await exportXlsx(request);
+    assert.equal(response.status, 200);
+    const files = unzipLocalEntries(new Uint8Array(await response.arrayBuffer()));
+    const workbook = files.get("xl/workbook.xml") ?? "";
+    assert.match(workbook, /Renova/);
+    assert.ok([...files.entries()].some(([name, xml]) => name.startsWith("xl/worksheets/sheet") && xml.includes("Ano 3")));
+  } finally {
+    if (previousUrl === undefined) delete process.env.BETTER_AUTH_URL;
+    else process.env.BETTER_AUTH_URL = previousUrl;
+  }
+});
