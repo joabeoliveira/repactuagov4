@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AuditPanel } from "../src/app/audit-panel";
 import { AccessShell } from "../src/app/access-shell";
+import { ContractTools } from "../src/app/contract-tools";
 import { createDemoInput } from "../src/app/demo-input";
 import { rubricRateNotes } from "../src/app/module-rates";
-import { calculate, calculateLinkedAccount, calculateRepactuation, projectRenewal, simulateTaxTransition } from "../src/engine/index";
+import { calculate, calculateLinkedAccount, calculateReadjustment, calculateReequilibrium, calculateRepactuation, projectRenewal, simulateTaxTransition } from "../src/engine/index";
 import { createTaxProfileDrafts, updateProfileRate } from "../src/app/tax-profiles";
 import Home from "../src/app/page";
 import { describeCoverage, updatePostSchedule } from "../src/app/coverage";
@@ -127,12 +128,12 @@ test("mantém a precisão das taxas tributárias na memória e no resumo", () =>
   }
 });
 
-test("identifica perfis tributários que ainda não podem ser calculados", () => {
+test("permite selecionar os quatro perfis tributários, incluindo Simples e CPRB", () => {
   const html = renderToStaticMarkup(<Home />);
-  assert.match(html, /Simples Nacional · Anexo IV \(em desenvolvimento\)/);
-  assert.match(html, /Desonerado · CPRB \(em desenvolvimento\)/);
-  assert.match(html, /value="SIMPLES_ANEXO_IV" disabled|disabled="" value="SIMPLES_ANEXO_IV"/);
-  assert.match(html, /value="DESONERADO_CPRB" disabled|disabled="" value="DESONERADO_CPRB"/);
+  assert.match(html, /<option value="SIMPLES_ANEXO_IV">Simples Nacional · Anexo IV<\/option>/);
+  assert.match(html, /<option value="DESONERADO_CPRB">Desonerado · CPRB<\/option>/);
+  assert.doesNotMatch(html, /value="SIMPLES_ANEXO_IV" disabled|disabled="" value="SIMPLES_ANEXO_IV"/);
+  assert.doesNotMatch(html, /value="DESONERADO_CPRB" disabled|disabled="" value="DESONERADO_CPRB"/);
 });
 
 test("mantem a area selecionada no menu e a planilha montada no conteudo de apoio", () => {
@@ -141,7 +142,8 @@ test("mantem a area selecionada no menu e a planilha montada no conteudo de apoi
   assert.match(html, /aria-current="page"/);
   assert.match(html, /id="planilha-em-sessao">conteudo do cenario/);
   assert.match(html, /Reajuste/);
-  assert.match(html, /Em breve \u00b7 motor pr\u00f3prio pendente/);
+  assert.match(html, /Reequilíbrio\/Revisão/);
+  assert.doesNotMatch(html, /Em breve \u00b7 motor pr\u00f3prio pendente/);
 });
 
 test("sugere cobertura por escala e preserva ajustes manuais e escala personalizada", () => {
@@ -244,4 +246,48 @@ test("audita as simulacoes de repactuacao e Conta-Deposito Vinculada", () => {
   assert.match(html, /retroativo estimado/);
   assert.match(html, /Conta-Dep\u00f3sito Vinculada/);
   assert.match(html, /Composi\u00e7\u00e3o por posto/);
+});
+
+test("exibe simulacao de reajuste e de reequilibrio com memoria e alertas", () => {
+  const scenario = {
+    ...createDemoInput(),
+    globalInputs: [{ id: "mat-1", category: "MATERIAIS", quantity: "2", unitValue: "50", priceSource: "fixture" }],
+  };
+  const calculation = calculate(scenario);
+  const readjustmentProjection = calculateReadjustment(scenario, { indexName: "IPCA", indexRate: "0.05", applicationDate: "2027-01-01", retroactiveMonths: 1 }, calculation);
+  const reequilibriumProjection = calculateReequilibrium(scenario, { variations: { labor: "0.1" }, retroactiveMonths: 2, justification: "Fato documentado" }, calculation);
+  const common = {
+    input: scenario, result: calculation, taxOptions: {}, onTaxOptionsChange: () => {},
+    renewalOptions: {}, onRenewalOptionsChange: () => {},
+    repactuationDraft: { enabled: false, retroactiveMonths: 0, inputIndex: "0", inputIndexByPost: {}, newSalaryBaseByPost: {}, newBenefitsByPost: {} },
+    onRepactuationChange: () => {}, formatCurrency,
+  };
+  const readjustmentHtml = renderToStaticMarkup(
+    <ContractTools
+      {...common}
+      area="readjustment"
+      readjustmentDraft={{ enabled: true, indexName: "IPCA", indexRate: "5", applicationDate: "2027-01-01", applyToLabor: false, retroactiveMonths: 1 }}
+      readjustmentProjection={readjustmentProjection}
+      onReadjustmentChange={() => {}}
+      reequilibriumDraft={{ enabled: false, laborVariation: "0", benefitsVariation: "0", inputsVariation: "0", retroactiveMonths: 0, cause: "FATO_IMPREVISIVEL", justification: "" }}
+      onReequilibriumChange={() => {}}
+    />,
+  );
+  assert.match(readjustmentHtml, /Reajuste em sentido estrito/);
+  assert.match(readjustmentHtml, /Interregno apurado/);
+  assert.match(readjustmentHtml, /somente aos insumos do Módulo 5/);
+  const reequilibriumHtml = renderToStaticMarkup(
+    <ContractTools
+      {...common}
+      area="rebalance"
+      readjustmentDraft={{ enabled: false, indexName: "IPCA", indexRate: "0", applicationDate: "", applyToLabor: false, retroactiveMonths: 0 }}
+      onReadjustmentChange={() => {}}
+      reequilibriumDraft={{ enabled: true, laborVariation: "10", benefitsVariation: "0", inputsVariation: "0", retroactiveMonths: 2, cause: "FATO_IMPREVISIVEL", justification: "Fato documentado" }}
+      reequilibriumProjection={reequilibriumProjection}
+      onReequilibriumChange={() => {}}
+    />,
+  );
+  assert.match(reequilibriumHtml, /Reequilíbrio econômico-financeiro/);
+  assert.match(reequilibriumHtml, /Variação da mão de obra/);
+  assert.match(reequilibriumHtml, /exige demonstração do fato imprevisível/);
 });

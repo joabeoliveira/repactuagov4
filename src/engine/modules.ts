@@ -40,9 +40,9 @@ export function calculateModule22(module1: ModuleResult, module21: ModuleResult,
     const result = param(ctx, code);
     const actualBase = result.parameter?.base === "SALARY_BASE" ? d(post.salaryBase) : result.parameter?.base === "MODULE1_PLUS_21" ? base.plus(module21.total) : base;
     const exemptByProfile = profile.type === "SIMPLES_ANEXO_IV" && ["SALARIO_EDUCACAO", "SISTEMA_S", "INCRA"].includes(code);
-    const cprbExemption = profile.type === "DESONERADO_CPRB" && code === "INSS";
-    const rate = exemptByProfile || cprbExemption ? new Decimal(0) : code === "RAT" ? result.value.times(param(ctx, "FAP").value) : result.value;
-    const formula = exemptByProfile ? "zerado pelo Simples Nacional — Anexo IV" : cprbExemption ? "zerado pela desoneração da CPRB" : code === "RAT" ? "base RAT × SAT × FAP" : "base configurada × percentual";
+    const cprbReplacement = profile.type === "DESONERADO_CPRB" && code === "INSS";
+    const rate = exemptByProfile || cprbReplacement ? (cprbReplacement ? d(profile.reoneration) : new Decimal(0)) : code === "RAT" ? result.value.times(param(ctx, "FAP").value) : result.value;
+    const formula = exemptByProfile ? "zerado pelo Simples Nacional — Anexo IV" : cprbReplacement ? (d(profile.reoneration).isZero() ? "zerado pela desoneração da CPRB" : "percentual de reoneração da folha informado no perfil") : code === "RAT" ? "base RAT × SAT × FAP" : "base configurada × percentual";
     return rubric(`M22_${code}`, label, "M2.2", actualBase, rate, actualBase.times(rate), formula, result.parameter);
   });
   return module("M2.2", "Encargos sociais", rows);

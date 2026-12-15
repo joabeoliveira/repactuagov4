@@ -346,4 +346,83 @@ export interface TaxTransitionProjection {
   warnings: Warning[];
 }
 
+/**
+ * Reajuste em sentido estrito (art. 25, § 7º, da Lei nº 14.133/2021): índice
+ * aplicado após o interregno mínimo de 12 meses contado da data-base.
+ */
+export interface ReadjustmentOptions {
+  /** Nome do índice aplicado (IPCA, INPC, IGP-M, setorial...). */
+  indexName?: string;
+  /** Índice acumulado no período, como fração (ex.: 0.0453 = 4,53%). */
+  indexRate: DecimalString | number;
+  /** Data-base do reajuste (padrão: data do orçamento estimado). */
+  baseDate?: string;
+  /** Competência da aplicação do índice (YYYY-MM-DD). */
+  applicationDate: string;
+  /** Estende o índice à mão de obra (padrão false em DEMO — evita bis in idem). */
+  applyToLabor?: boolean;
+  retroactiveMonths?: number;
+}
+
+export interface ReadjustmentPostResult {
+  postId: string;
+  code: string;
+  currentMonthly: DecimalString;
+  readjustedMonthly: DecimalString;
+  monthlyDifference: DecimalString;
+  retroactiveDifference: DecimalString;
+}
+
+export interface ReadjustmentResult {
+  indexName: string;
+  indexRate: DecimalString;
+  baseDate: string;
+  applicationDate: string;
+  monthsBetween: number;
+  applyToLabor: boolean;
+  retroactiveMonths: number;
+  currentMonthlyTotal: DecimalString;
+  readjustedMonthlyTotal: DecimalString;
+  monthlyDifference: DecimalString;
+  retroactiveDifference: DecimalString;
+  annualDifference: DecimalString;
+  posts: ReadjustmentPostResult[];
+  currentResult: CalculationResult;
+  readjustedResult: CalculationResult;
+  readjustedInput: CalculationInput;
+  warnings: Warning[];
+}
+
+/** Variações documentadas por componente no reequilíbrio/revisão. */
+export interface ReequilibriumVariations {
+  labor?: DecimalString | number;
+  benefits?: DecimalString | number;
+  inputs?: DecimalString | number;
+}
+
+export interface ReequilibriumOptions {
+  variations: ReequilibriumVariations;
+  retroactiveMonths?: number;
+  cause?: string;
+  justification?: string;
+}
+
+export interface ReequilibriumResult {
+  retroactiveMonths: number;
+  cause: string;
+  justification: string;
+  laborVariation: DecimalString;
+  benefitsVariation: DecimalString;
+  inputsVariation: DecimalString;
+  currentMonthlyTotal: DecimalString;
+  revisedMonthlyTotal: DecimalString;
+  monthlyDifference: DecimalString;
+  retroactiveDifference: DecimalString;
+  posts: RepactuationPostResult[];
+  currentResult: CalculationResult;
+  revisedResult: CalculationResult;
+  revisedInput: CalculationInput;
+  warnings: Warning[];
+}
+
 export type Money = DecimalInstance;

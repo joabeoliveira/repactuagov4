@@ -4,6 +4,8 @@ import type {
   CalculationInput,
   CalculationResult,
   LinkedAccountResult,
+  ReadjustmentResult,
+  ReequilibriumResult,
   RepactuationResult,
   RenewalOptions,
   RenewalProjection,
@@ -20,6 +22,25 @@ export type RepactuationDraft = {
   inputIndexByPost: Record<string, string>;
   newSalaryBaseByPost: Record<string, string>;
   newBenefitsByPost: Record<string, { transportFare?: string; transportTripsPerDay?: string; foodAllowance?: string; employeeCoparticipation?: string }>;
+};
+
+export type ReadjustmentDraft = {
+  enabled: boolean;
+  indexName: string;
+  indexRate: string;
+  applicationDate: string;
+  applyToLabor: boolean;
+  retroactiveMonths: number;
+};
+
+export type ReequilibriumDraft = {
+  enabled: boolean;
+  laborVariation: string;
+  benefitsVariation: string;
+  inputsVariation: string;
+  retroactiveMonths: number;
+  cause: string;
+  justification: string;
 };
 
 type Props = {
@@ -39,12 +60,22 @@ type Props = {
   repactuationProjection?: RepactuationResult;
   repactuationError?: string;
   onRepactuationChange: (patch: Partial<RepactuationDraft>) => void;
+  readjustmentDraft: ReadjustmentDraft;
+  readjustmentProjection?: ReadjustmentResult;
+  readjustmentError?: string;
+  onReadjustmentChange: (patch: Partial<ReadjustmentDraft>) => void;
+  reequilibriumDraft: ReequilibriumDraft;
+  reequilibriumProjection?: ReequilibriumResult;
+  reequilibriumError?: string;
+  onReequilibriumChange: (patch: Partial<ReequilibriumDraft>) => void;
   formatCurrency: (value: string) => string;
 };
 
 const labels: Record<Exclude<AppArea, "pcfp">, { title: string; description: string }> = {
   "tax-transition": { title: "Revisão Tributária CBS/IBS", description: "Compare o cenário atual com premissas editáveis de transição, sem alterar o cálculo base." },
   repactuation: { title: "Simulação de Repactuação", description: "Atualize salários, benefícios e insumos por índices informados e examine diferenças mensais e retroativas." },
+  readjustment: { title: "Reajuste em sentido estrito", description: "Aplique índice de preços após o interregno de 12 meses contado da data-base (art. 25, § 7º, da Lei nº 14.133/2021)." },
+  rebalance: { title: "Reequilíbrio econômico-financeiro · revisão", description: "Quantifique a variação documentada de custos por componente e registre a memória da revisão (art. 25, § 5º, da Lei nº 14.133/2021)." },
   renewal: { title: "Renovação contratual · Ano 2+", description: "Projete a composição de custos para um ano de renovação com os expurgos configurados." },
   "linked-account": { title: "Conta-Depósito Vinculada", description: "Consulte a provisão orientativa por posto com base nos módulos e percentuais do cenário atual." },
 };
@@ -58,7 +89,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   return <label className="field"><span>{label}</span>{children}{hint && <small className="field-hint">{hint}</small>}</label>;
 }
 
-export function ContractTools({ area, input, result, taxOptions, taxProjection, taxError, onTaxOptionsChange, renewalOptions, renewalProjection, renewalError, onRenewalOptionsChange, linkedAccount, repactuationDraft, repactuationProjection, repactuationError, onRepactuationChange, formatCurrency }: Props) {
+export function ContractTools({ area, input, result, taxOptions, taxProjection, taxError, onTaxOptionsChange, renewalOptions, renewalProjection, renewalError, onRenewalOptionsChange, linkedAccount, repactuationDraft, repactuationProjection, repactuationError, onRepactuationChange, readjustmentDraft, readjustmentProjection, readjustmentError, onReadjustmentChange, reequilibriumDraft, reequilibriumProjection, reequilibriumError, onReequilibriumChange, formatCurrency }: Props) {
   const heading = labels[area];
   return <main className="app-shell contract-tools-page">
     <section className="intro"><p className="eyebrow">APOIO CONTRATUAL E AUDITORIA</p><h1>{heading.title}</h1><p>{heading.description}</p></section>
@@ -108,6 +139,93 @@ export function ContractTools({ area, input, result, taxOptions, taxProjection, 
         </div></fieldset>)}
         {repactuationProjection && <><div className="tool-result-grid" aria-live="polite"><div><span>Total vigente por mês</span><strong>{formatCurrency(repactuationProjection.currentMonthlyTotal)}</strong></div><div><span>Total revisado por mês</span><strong>{formatCurrency(repactuationProjection.revisedMonthlyTotal)}</strong></div><div><span>Variação mensal</span><strong>{formatCurrency(repactuationProjection.monthlyDifference)}</strong></div><div><span>Retroativo estimado ({repactuationProjection.retroactiveMonths} meses)</span><strong>{formatCurrency(repactuationProjection.retroactiveDifference)}</strong></div></div><div className="table-scroll"><table><thead><tr><th>Posto</th><th>Atual/mês</th><th>Revisado/mês</th><th>Variação/mês</th><th>Retroativo</th></tr></thead><tbody>{repactuationProjection.posts.map((post) => <tr key={post.postId}><th>{post.code}</th><td>{formatCurrency(post.currentMonthly)}</td><td>{formatCurrency(post.revisedMonthly)}</td><td>{formatCurrency(post.monthlyDifference)}</td><td>{formatCurrency(post.retroactiveDifference)}</td></tr>)}</tbody></table></div><WarningList warnings={repactuationProjection.warnings} /></>}
         {repactuationError && <p className="field-error" role="alert">{repactuationError}</p>}
+      </>}
+    </section>}
+
+    {area === "readjustment" && <section className="panel contract-tool-panel" aria-labelledby="readjustment-heading">
+      <div className="panel-heading"><div><p className="eyebrow">RECOMPOSIÇÃO DE CUSTOS</p><h2 id="readjustment-heading">Reajuste em sentido estrito</h2></div><span className="draft-tag">Simulação · não homologada</span></div>
+      <p className="field-note">Índice de preços aplicado após o interregno mínimo de 12 meses contado da data-base (art. 25, § 7º, da Lei nº 14.133/2021). Em contratos DEMO o índice incide somente sobre os insumos do Módulo 5, com repercussão em custos indiretos, lucro e tributos (BDI).</p>
+      <label className="toggle-field"><input type="checkbox" checked={readjustmentDraft.enabled} onChange={(event) => onReadjustmentChange({ enabled: event.target.checked })} /><span>Ativar simulação de reajuste</span></label>
+      {readjustmentDraft.enabled && <>
+        <div className="form-grid">
+          <Field label="Índice aplicado">
+            <select value={readjustmentDraft.indexName} onChange={(event) => onReadjustmentChange({ indexName: event.target.value })}>
+              <option value="IPCA">IPCA</option>
+              <option value="INPC">INPC</option>
+              <option value="IGP-M">IGP-M</option>
+              <option value="SETORIAL">Setorial / específico</option>
+            </select>
+          </Field>
+          <Field label="Índice acumulado no período (%)" hint="Índice acumulado nos 12 meses contados da data-base.">
+            <div className="input-suffix"><input type="number" min="0" step="0.01" value={readjustmentDraft.indexRate} onChange={(event) => onReadjustmentChange({ indexRate: event.target.value })} /><span>%</span></div>
+          </Field>
+          <Field label="Data-base (orçamento estimado)" hint="Marco inicial do interregno; vem do cenário base.">
+            <input type="date" value={input.referenceDate} readOnly disabled />
+          </Field>
+          <Field label="Competência da aplicação" hint="Precisa observar ao menos 12 meses completos desde a data-base.">
+            <input type="date" value={readjustmentDraft.applicationDate} onChange={(event) => onReadjustmentChange({ applicationDate: event.target.value })} />
+          </Field>
+          <Field label="Meses retroativos">
+            <input type="number" min="0" step="1" value={readjustmentDraft.retroactiveMonths} onChange={(event) => onReadjustmentChange({ retroactiveMonths: Math.max(0, Math.floor(Number(event.target.value) || 0)) })} />
+          </Field>
+        </div>
+        <label className="toggle-field"><input type="checkbox" checked={readjustmentDraft.applyToLabor} onChange={(event) => onReadjustmentChange({ applyToLabor: event.target.checked })} /><span>Aplicar o índice também à mão de obra · risco de bis in idem com a repactuação</span></label>
+        {readjustmentProjection && <>
+          <div className="tool-result-grid" aria-live="polite">
+            <div><span>Interregno apurado</span><strong>{readjustmentProjection.monthsBetween} meses</strong></div>
+            <div><span>Total vigente por mês</span><strong>{formatCurrency(readjustmentProjection.currentMonthlyTotal)}</strong></div>
+            <div><span>Total reajustado por mês</span><strong>{formatCurrency(readjustmentProjection.readjustedMonthlyTotal)}</strong></div>
+            <div><span>Variação mensal</span><strong>{formatCurrency(readjustmentProjection.monthlyDifference)}</strong></div>
+            <div><span>Variação anual</span><strong>{formatCurrency(readjustmentProjection.annualDifference)}</strong></div>
+            <div><span>Retroativo estimado ({readjustmentProjection.retroactiveMonths} meses)</span><strong>{formatCurrency(readjustmentProjection.retroactiveDifference)}</strong></div>
+          </div>
+          <div className="table-scroll"><table><thead><tr><th>Posto</th><th>Atual/mês</th><th>Reajustado/mês</th><th>Variação/mês</th><th>Retroativo</th></tr></thead><tbody>{readjustmentProjection.posts.map((post) => <tr key={post.postId}><th>{post.code}</th><td>{formatCurrency(post.currentMonthly)}</td><td>{formatCurrency(post.readjustedMonthly)}</td><td>{formatCurrency(post.monthlyDifference)}</td><td>{formatCurrency(post.retroactiveDifference)}</td></tr>)}</tbody></table></div>
+          <WarningList warnings={readjustmentProjection.warnings} />
+        </>}
+        {readjustmentError && <p className="field-error" role="alert">{readjustmentError}</p>}
+      </>}
+    </section>}
+
+    {area === "rebalance" && <section className="panel contract-tool-panel" aria-labelledby="rebalance-heading">
+      <div className="panel-heading"><div><p className="eyebrow">RECOMPOSIÇÃO DE CUSTOS</p><h2 id="rebalance-heading">Reequilíbrio econômico-financeiro · revisão</h2></div><span className="draft-tag">Simulação · não homologada</span></div>
+      <p className="field-note">Quantifica a variação documentada de custos por componente (art. 25, § 5º, da Lei nº 14.133/2021). O motor não reconhece o direito: registre o fato imprevisível, a data e os documentos que instruem o processo.</p>
+      <label className="toggle-field"><input type="checkbox" checked={reequilibriumDraft.enabled} onChange={(event) => onReequilibriumChange({ enabled: event.target.checked })} /><span>Ativar simulação de reequilíbrio/revisão</span></label>
+      {reequilibriumDraft.enabled && <>
+        <div className="form-grid">
+          <Field label="Variação da mão de obra (%)" hint="Incide sobre o salário-base e as bases de adicionais informadas.">
+            <div className="input-suffix"><input type="number" min="-100" step="0.01" value={reequilibriumDraft.laborVariation} onChange={(event) => onReequilibriumChange({ laborVariation: event.target.value })} /><span>%</span></div>
+          </Field>
+          <Field label="Variação dos benefícios (%)" hint="Incide sobre VT, VA e coparticipação.">
+            <div className="input-suffix"><input type="number" min="-100" step="0.01" value={reequilibriumDraft.benefitsVariation} onChange={(event) => onReequilibriumChange({ benefitsVariation: event.target.value })} /><span>%</span></div>
+          </Field>
+          <Field label="Variação dos insumos (%)" hint="Incide sobre os preços unitários do Módulo 5.">
+            <div className="input-suffix"><input type="number" min="-100" step="0.01" value={reequilibriumDraft.inputsVariation} onChange={(event) => onReequilibriumChange({ inputsVariation: event.target.value })} /><span>%</span></div>
+          </Field>
+          <Field label="Meses retroativos">
+            <input type="number" min="0" step="1" value={reequilibriumDraft.retroactiveMonths} onChange={(event) => onReequilibriumChange({ retroactiveMonths: Math.max(0, Math.floor(Number(event.target.value) || 0)) })} />
+          </Field>
+          <Field label="Causa declarada">
+            <select value={reequilibriumDraft.cause} onChange={(event) => onReequilibriumChange({ cause: event.target.value })}>
+              <option value="FATO_IMPREVISIVEL">Fato imprevisível</option>
+              <option value="ALTERACAO_LEGAL">Alteração legal ou tributária</option>
+              <option value="OUTRA">Outra causa documentada</option>
+            </select>
+          </Field>
+        </div>
+        <Field label="Memória / justificativa da revisão" hint="Registre o fato, a data e os documentos; o texto fica apenas nesta sessão.">
+          <textarea rows={3} value={reequilibriumDraft.justification} onChange={(event) => onReequilibriumChange({ justification: event.target.value })} placeholder="Ex.: majoração de tributo pela LC nº 214/2025 a partir de 01/2027; documentos fiscais anexados." />
+        </Field>
+        {reequilibriumProjection && <>
+          <div className="tool-result-grid" aria-live="polite">
+            <div><span>Total vigente por mês</span><strong>{formatCurrency(reequilibriumProjection.currentMonthlyTotal)}</strong></div>
+            <div><span>Total revisado por mês</span><strong>{formatCurrency(reequilibriumProjection.revisedMonthlyTotal)}</strong></div>
+            <div><span>Variação mensal</span><strong>{formatCurrency(reequilibriumProjection.monthlyDifference)}</strong></div>
+            <div><span>Retroativo estimado ({reequilibriumProjection.retroactiveMonths} meses)</span><strong>{formatCurrency(reequilibriumProjection.retroactiveDifference)}</strong></div>
+          </div>
+          <div className="table-scroll"><table><thead><tr><th>Posto</th><th>Atual/mês</th><th>Revisado/mês</th><th>Variação/mês</th><th>Retroativo</th></tr></thead><tbody>{reequilibriumProjection.posts.map((post) => <tr key={post.postId}><th>{post.code}</th><td>{formatCurrency(post.currentMonthly)}</td><td>{formatCurrency(post.revisedMonthly)}</td><td>{formatCurrency(post.monthlyDifference)}</td><td>{formatCurrency(post.retroactiveDifference)}</td></tr>)}</tbody></table></div>
+          <WarningList warnings={reequilibriumProjection.warnings} />
+        </>}
+        {reequilibriumError && <p className="field-error" role="alert">{reequilibriumError}</p>}
       </>}
     </section>}
 

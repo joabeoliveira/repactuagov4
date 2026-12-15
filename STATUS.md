@@ -106,7 +106,7 @@ Os passos 1 a 3 e verificações iniciais no passo 4 estão disponíveis. O usu�
 - ✅ Criar aplicação Next.js + TypeScript e shell inicial.
 - 🔄 Implementar assistente de quatro passos; a auditoria do passo 4 agora confere campos e datas de insumos, benefícios e referências de CCT com avisos não bloqueantes, mas não cobre todas as verificações do PRD.
 - ✅ Implementar resumo financeiro em tempo real conectado a `calculate`.
-- 🔄 Perfis tributários: Lucro Presumido e Lucro Real apresentam percentuais iniciais editáveis e não homologados; os cálculos específicos de Simples Nacional e CPRB continuam pendentes.
+- ✅ Perfis tributários: Lucro Presumido, Lucro Real, Simples Nacional (Anexo IV) e Desonerado · CPRB selecionáveis, com percentuais iniciais editáveis e não homologados (simulação do DAS e reoneração da folha; ver 15/12/2026).
 - ✅ Implementar criação, duplicação, edição e remoção de postos.
 - ✅ Mostrar profissionais equivalentes por quantidade de postos e oferecer sugestões editáveis de cobertura por escala.
 - ✅ Formatar campos monetários dos postos e insumos em reais durante o preenchimento.
@@ -265,5 +265,15 @@ docker build -t planilhagov .
 - A área Apoio contratual concentra Revisão Tributária CBS/IBS, Renovação (Ano 2+) e Conta-Depósito Vinculada; a planilha mantém seus quatro passos e os ajustes não são gravados no PlanSnapshot.
 - Repactuação tem formulário de sessão, projeção por posto/global, alertas na Auditoria e aba condicional XLSX.
 - Renovação e Conta Vinculada têm resumos orientativos na tela e na Auditoria e continuam nas abas XLSX.
-- Reajuste em sentido estrito e Reequilíbrio/Revisão seguem indisponíveis: não há motor e fluxo próprios para esses instrumentos.
+- Reajuste em sentido estrito e Reequilíbrio/Revisão estavam indisponíveis nesta data; foram implementados em 15/12/2026 (ver seção seguinte).
 - Foram executadas as verificações desta rodada: testes, typecheck, build e diff check.
+
+## Reajuste, reequilíbrio e perfis tributários (15/12/2026)
+
+- ✅ Motor: `calculateReadjustment` (reajuste em sentido estrito, art. 25, § 7º, da Lei nº 14.133/2021). Aplica o índice aos insumos do Módulo 5 com repercussão em custos indiretos, lucro e tributos; exige interregno de 12 meses contados da data-base; extensão à mão de obra é manual e gera alerta de bis in idem; apura retroativo e anual.
+- ✅ Motor: `calculateReequilibrium` (reequilíbrio/revisão, art. 25, § 5º). Quantifica variações documentadas de mão de obra, benefícios e insumos, com retroativo e alertas de comprovação e de justificativa ausente; não reconhece o direito.
+- ✅ Menu e telas ativos: Reajuste e Reequilíbrio/Revisão com painel de sessão, grade por posto e alertas. A pendência de 14/12/2026 fica superada.
+- ✅ Perfis tributários Simples Nacional (Anexo IV) e Desonerado · CPRB passam a ser selecionáveis: DAS informado (Anexo IV zera terceiros e mantém INSS/RAT; Módulo 6 restrito a ISS e DAS) e CPRB com campo de reoneração da folha refletido no Módulo 2.2.
+- ✅ Critérios de aceite do PRD (Seção 6) mapeados em `tests/acceptance.test.ts`: cenários 2, 3, 4, 8 e 9 verificados; 1, 5 e 6 registrados como `todo` até a fonte oficial/tabela por competência/fórmulas no XLSX.
+- ✅ Verificações desta rodada em Node 26.13.1: `npm run typecheck`, `npm test` (27 testes do motor + 63 da suíte, sendo 60 aprovados e 3 todos de aceite) e `npm run build`.
+- ⏳ Permanecem pendentes: regime Sem DEMO, tributação por vigência/competência, fixtures oficiais dos Cadernos Técnicos, fórmulas dinâmicas no XLSX e exportação dos novos simuladores.

@@ -1,11 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { calculate, calculateLinkedAccount, calculateRepactuation, Decimal, projectRenewal, simulateTaxTransition } from "../../dist/src/engine/index.js";
+import { calculate, calculateLinkedAccount, calculateReadjustment, calculateReequilibrium, calculateRepactuation, Decimal, projectRenewal, simulateTaxTransition } from "../../dist/src/engine/index.js";
 import type {
   CalculationInput,
   LinkedAccountResult,
   PostInput,
+  ReadjustmentResult,
+  ReequilibriumResult,
   RepactuationOptions,
   RepactuationResult,
   RenewalOptions,
@@ -20,14 +22,14 @@ import { AiFieldAssistance } from "./ai-field-assistance";
 import { AuditPanel } from "./audit-panel";
 import type { AuditNotes } from "./audit-panel";
 import { rubricRateNotes } from "./module-rates";
-import { createTaxProfileDrafts, updateProfileRate } from "./tax-profiles";
+import { createTaxProfileDrafts, simplesDasRate, updateCprbRate, updateProfileRate, updateSimplesDas } from "./tax-profiles";
 import type { AvailableTaxProfileType } from "./tax-profiles";
 import { describeCoverage, updatePostSchedule } from "./coverage";
 import { CurrencyInput, formatCurrency } from "./currency-input";
 import { AccessShell } from "./access-shell";
 import type { AppArea } from "./access-shell";
 import { ContractTools } from "./contract-tools";
-import type { RepactuationDraft } from "./contract-tools";
+import type { ReadjustmentDraft, ReequilibriumDraft, RepactuationDraft } from "./contract-tools";
 import { PlanManager } from "./plan-manager";
 import type { PlanSnapshot } from "./plan-snapshot";
 import { CctLibraryPanel } from "./cct-library-panel";
@@ -78,6 +80,13 @@ function toMoneyInput(value: string): string {
 function toPositiveInteger(value: string): number {
   const parsed = Number.parseInt(value, 10);
   return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+}
+
+function addMonthsIso(date: string, months: number): string {
+  const parsed = new Date(`${date}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return "";
+  parsed.setUTCMonth(parsed.getUTCMonth() + months);
+  return parsed.toISOString().slice(0, 10);
 }
 
 function taxRate(profile: TaxProfile, field: TaxRateField): string {
@@ -156,6 +165,23 @@ export default function Home() {
     newSalaryBaseByPost: {},
     newBenefitsByPost: {},
   });
+  const [readjustmentDraft, setReadjustmentDraft] = useState<ReadjustmentDraft>({
+    enabled: false,
+    indexName: "IPCA",
+    indexRate: "0",
+    applicationDate: "",
+    applyToLabor: false,
+    retroactiveMonths: 0,
+  });
+  const [reequilibriumDraft, setReequilibriumDraft] = useState<ReequilibriumDraft>({
+    enabled: false,
+    laborVariation: "0",
+    benefitsVariation: "0",
+    inputsVariation: "0",
+    retroactiveMonths: 0,
+    cause: "FATO_IMPREVISIVEL",
+    justification: "",
+  });
   const result = useMemo(() => calculate(input), [input]);
   const renewalState = useMemo(() => {
     if (result.status === "INVALID") return { projection: undefined, error: undefined };
@@ -188,6 +214,46 @@ export default function Home() {
       return { projection: undefined, options: undefined, error: "Confira os valores de salário, benefícios, índices e meses retroativos." };
     }
   }, [input, result, repactuationDraft]);
+  const defaultApplicationDate = addMonthsIso(input.referenceDate, 12);
+  const readjustmentState = useMemo(() => {
+    if (!readjustmentDraft.enabled || result.status === "INVALID") return { projection: undefined as ReadjustmentResult | undefined, error: undefined as string | undefined };
+    try {
+      const applicationDate = readjustmentDraft.applicationDate || defaultApplicationDate;
+      const projection = calculateReadjustment(input, {
+        indexName: readjustmentDraft.indexName,
+        indexRate: new Decimal(readjustmentDraft.indexRate.trim() || "0").div(100).toString(),
+        applicationDate,
+        applyToLabor: readjustmentDraft.applyToLabor,
+        retroactiveMonths: readjustmentDraft.retroactiveMonths,
+      }, result);
+      return { projection, error: undefined };
+    } catch (reason) {
+      const code = reason instanceof Error ? reason.message : "";
+      const message = code.includes("INTERVAL_BELOW_12_MONTHS")
+        ? "O reajuste exige interregno mínimo de 12 meses contados da data-base (art. 25, § 7º, da Lei nº 14.133/2021). Ajuste a competência da aplicação."
+        : "Confira o índice acumulado e a competência da aplicação.";
+      return { projection: undefined, error: message };
+    }
+  }, [input, result, readjustmentDraft, defaultApplicationDate]);
+  const reequilibriumState = useMemo(() => {
+    if (!reequilibriumDraft.enabled || result.status === "INVALID") return { projection: undefined as ReequilibriumResult | undefined, error: undefined as string | undefined };
+    try {
+      const rate = (value: string) => new Decimal(value.trim() || "0").div(100).toString();
+      const projection = calculateReequilibrium(input, {
+        variations: {
+          labor: rate(reequilibriumDraft.laborVariation),
+          benefits: rate(reequilibriumDraft.benefitsVariation),
+          inputs: rate(reequilibriumDraft.inputsVariation),
+        },
+        retroactiveMonths: reequilibriumDraft.retroactiveMonths,
+        cause: reequilibriumDraft.cause,
+        justification: reequilibriumDraft.justification,
+      }, result);
+      return { projection, error: undefined };
+    } catch {
+      return { projection: undefined, error: "Confira as variações informadas (use percentuais; a variação não pode ser inferior a −100%)." };
+    }
+  }, [input, result, reequilibriumDraft]);
   const taxTransitionState = useMemo(() => {
     if (taxTransitionOptions.enabled !== true || result.status === "INVALID") return { projection: undefined, error: undefined };
     try {
@@ -239,16 +305,27 @@ export default function Home() {
   function updateProfileType(value: AvailableTaxProfileType) {
     setInput((current) => ({
       ...current,
-      taxProfile: taxProfileDrafts[value],
+      taxProfile: taxProfileDrafts[value] ?? createTaxProfileDrafts()[value],
     }));
   }
 
   function updateTaxRate(field: TaxRateField, value: string) {
-    const rate = toRate(value);
     const type = input.taxProfile.type;
     if (type !== "LUCRO_REAL" && type !== "LUCRO_PRESUMIDO") return;
-    const profile = updateProfileRate(taxProfileDrafts[type], field, rate);
+    const profile = updateProfileRate(taxProfileDrafts[type], field, toRate(value));
     setTaxProfileDrafts((current) => ({ ...current, [type]: profile }));
+    setInput((current) => ({ ...current, taxProfile: profile }));
+  }
+
+  function updateSimplesDasRate(value: string) {
+    const profile = updateSimplesDas(input.taxProfile, toRate(value));
+    setTaxProfileDrafts((current) => ({ ...current, SIMPLES_ANEXO_IV: profile }));
+    setInput((current) => ({ ...current, taxProfile: profile }));
+  }
+
+  function updateCprbField(field: "cprb" | "reoneration", value: string) {
+    const profile = updateCprbRate(input.taxProfile, field, toRate(value));
+    setTaxProfileDrafts((current) => ({ ...current, DESONERADO_CPRB: profile }));
     setInput((current) => ({ ...current, taxProfile: profile }));
   }
 
@@ -394,12 +471,14 @@ export default function Home() {
     setExpandedModules(new Set(["M1"]));
     setTaxTransitionOptions({ enabled: false, targetRate: "0.063", includeInIssBase: false, creditableInputShare: "0", effectiveCreditRate: "0", hybridRegime: false, hybridRetainedTaxRate: "0" });
     setRepactuationDraft({ enabled: false, retroactiveMonths: 0, inputIndex: "0", inputIndexByPost: {}, newSalaryBaseByPost: {}, newBenefitsByPost: {} });
+    setReadjustmentDraft({ enabled: false, indexName: "IPCA", indexRate: "0", applicationDate: "", applyToLabor: false, retroactiveMonths: 0 });
+    setReequilibriumDraft({ enabled: false, laborVariation: "0", benefitsVariation: "0", inputsVariation: "0", retroactiveMonths: 0, cause: "FATO_IMPREVISIVEL", justification: "" });
     setRenewalOptions({ year: 2, zeroWorkedNotice: true, zeroWorkedNoticeReflexes: true, residualIndemnifiedNoticeFactor: "0.1", zeroAmortizableInputs: true });
   }
 
   function loadPlan(snapshot: PlanSnapshot) {
     setInput(snapshot.input);
-    setTaxProfileDrafts(snapshot.taxProfileDrafts);
+    setTaxProfileDrafts({ ...createTaxProfileDrafts(), ...snapshot.taxProfileDrafts });
     setManuallyAdjustedCoverage(new Set(snapshot.manuallyAdjustedCoverage));
     setActiveStep(snapshot.activeStep);
     setExpandedModules(new Set(snapshot.expandedModules));
@@ -487,6 +566,14 @@ export default function Home() {
           repactuationProjection={repactuationState.projection}
           repactuationError={repactuationState.error}
           onRepactuationChange={(patch) => setRepactuationDraft((current) => ({ ...current, ...patch }))}
+          readjustmentDraft={readjustmentDraft}
+          readjustmentProjection={readjustmentState.projection}
+          readjustmentError={readjustmentState.error}
+          onReadjustmentChange={(patch) => setReadjustmentDraft((current) => ({ ...current, ...patch }))}
+          reequilibriumDraft={reequilibriumDraft}
+          reequilibriumProjection={reequilibriumState.projection}
+          reequilibriumError={reequilibriumState.error}
+          onReequilibriumChange={(patch) => setReequilibriumDraft((current) => ({ ...current, ...patch }))}
           formatCurrency={formatCurrency}
         />
       ) : (
@@ -604,25 +691,39 @@ export default function Home() {
                       value={input.taxProfile.type}
                       onChange={(event) => {
                         const value = event.target.value;
-                        if (value === "LUCRO_REAL" || value === "LUCRO_PRESUMIDO") updateProfileType(value);
+                        if (value === "LUCRO_REAL" || value === "LUCRO_PRESUMIDO" || value === "SIMPLES_ANEXO_IV" || value === "DESONERADO_CPRB") updateProfileType(value);
                       }}
                     >
                       <option value="LUCRO_PRESUMIDO">Lucro presumido</option>
                       <option value="LUCRO_REAL">Lucro real</option>
-                      <option value="SIMPLES_ANEXO_IV" disabled>Simples Nacional · Anexo IV (em desenvolvimento)</option>
-                      <option value="DESONERADO_CPRB" disabled>Desonerado · CPRB (em desenvolvimento)</option>
+                      <option value="SIMPLES_ANEXO_IV">Simples Nacional · Anexo IV</option>
+                      <option value="DESONERADO_CPRB">Desonerado · CPRB</option>
                     </select>
                   </Field>
-                  <TaxPercentField key={`${input.taxProfile.type}-${taxFieldsVersion}-pis`} label="PIS" id="tax-pis" value={toPercentInput(taxRate(input.taxProfile, "pis"))} onChange={(value) => updateTaxRate("pis", value)} />
-                  <TaxPercentField key={`${input.taxProfile.type}-${taxFieldsVersion}-cofins`} label="COFINS" id="tax-cofins" value={toPercentInput(taxRate(input.taxProfile, "cofins"))} onChange={(value) => updateTaxRate("cofins", value)} />
+                  {input.taxProfile.type === "SIMPLES_ANEXO_IV" ? (
+                    <TaxPercentField key={`simples-${taxFieldsVersion}`} label="DAS (%)" id="tax-das" value={toPercentInput(simplesDasRate(input.taxProfile))} onChange={updateSimplesDasRate} />
+                  ) : input.taxProfile.type === "DESONERADO_CPRB" ? (
+                    <>
+                      <TaxPercentField key={`cprb-${taxFieldsVersion}`} label="CPRB (%)" id="tax-cprb" value={toPercentInput(input.taxProfile.cprb)} onChange={(value) => updateCprbField("cprb", value)} />
+                      <TaxPercentField key={`reoneration-${taxFieldsVersion}`} label="Reoneração da folha · INSS (%)" id="tax-reoneration" value={toPercentInput(input.taxProfile.reoneration)} onChange={(value) => updateCprbField("reoneration", value)} />
+                    </>
+                  ) : (
+                    <>
+                      <TaxPercentField key={`${input.taxProfile.type}-${taxFieldsVersion}-pis`} label="PIS" id="tax-pis" value={toPercentInput(taxRate(input.taxProfile, "pis"))} onChange={(value) => updateTaxRate("pis", value)} />
+                      <TaxPercentField key={`${input.taxProfile.type}-${taxFieldsVersion}-cofins`} label="COFINS" id="tax-cofins" value={toPercentInput(taxRate(input.taxProfile, "cofins"))} onChange={(value) => updateTaxRate("cofins", value)} />
+                    </>
+                  )}
                 </div>
                 <p className="field-note">
                   {input.taxProfile.type === "LUCRO_REAL"
                     ? "Referência nominal sem desconto de créditos. Informe as alíquotas efetivas aplicáveis ao cenário."
-                    : "Valores de referência do regime cumulativo; confira sua aplicação ao cenário."}
+                    : input.taxProfile.type === "SIMPLES_ANEXO_IV"
+                      ? "Simples Nacional (Anexo IV): terceiros zerados e INSS patronal/RAT mantidos; o DAS informado entra no Módulo 6 junto com o ISS. Confira a alíquota efetiva e as parcelas aplicáveis."
+                      : input.taxProfile.type === "DESONERADO_CPRB"
+                        ? "Desoneração da folha: o INSS patronal é substituído pela CPRB; a reoneração indica a parcela de INSS que voltou a incidir. Confira alíquotas e vigência."
+                        : "Valores de referência do regime cumulativo; confira sua aplicação ao cenário."}
                   {" "}As alíquotas são demonstrativas e não homologadas.
                 </p>
-                <p className="field-note">Simples Nacional e CPRB ainda não podem ser selecionados: o cálculo específico desses perfis está em desenvolvimento.</p>
               </fieldset>
 
               <details className="parameter-editor">

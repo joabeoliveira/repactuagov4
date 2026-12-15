@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculate, calculateLinkedAccount, calculateRepactuation, decimalString, projectRenewal, simulateTaxTransition, Decimal } from "../src/engine/index.js";
+import { calculate, calculateLinkedAccount, calculateReadjustment, calculateReequilibrium, calculateRepactuation, decimalString, projectRenewal, simulateTaxTransition, Decimal } from "../src/engine/index.js";
 import type { CalculationInput, LegalParameter, TaxProfile } from "../src/engine/types.js";
 
 const parameter = (code: string, value: string, base?: LegalParameter["base"]): LegalParameter => ({
@@ -398,4 +398,57 @@ test("simula perfis Lucro Presumido, Lucro Real, Simples híbrido e CPRB", () =>
     assert.equal(projection.currentRegime, taxProfile.type);
     assert.ok(new Decimal(projection.simulatedMonthlyTotal).gt(0));
   }
+});
+
+test("reajuste em sentido estrito incide só sobre o Módulo 5 e exige 12 meses", () => {
+  const scenario = input({
+    globalInputs: [{ id: "insumo-1", category: "MATERIAIS", quantity: "10", unitValue: "20", priceSource: "fixture" }],
+  });
+  const base = calculate(scenario);
+  const baseM5 = moduleOf(base, "M5").total;
+  const projection = calculateReadjustment(scenario, {
+    indexName: "IPCA", indexRate: "0.05", applicationDate: "2027-01-01", retroactiveMonths: 2,
+  }, base);
+  assert.equal(projection.monthsBetween, 12);
+  assert.equal(moduleOf(projection.readjustedResult, "M5").total, decimalString(new Decimal(baseM5).times("1.05")));
+  assert.equal(moduleOf(projection.readjustedResult, "M1").total, moduleOf(base, "M1").total);
+  assert.ok(new Decimal(projection.monthlyDifference).gt(0));
+  assert.equal(projection.retroactiveDifference, decimalString(new Decimal(projection.monthlyDifference).times(2)));
+  assert.ok(projection.warnings.some((warning) => warning.code === "READJUSTMENT_INPUTS_ONLY"));
+  assert.throws(
+    () => calculateReadjustment(scenario, { indexRate: "0.05", applicationDate: "2026-12-31" }, base),
+    /READJUSTMENT_INTERVAL_BELOW_12_MONTHS/,
+  );
+});
+
+test("reajuste com extensão à mão de obra alerta sobre bis in idem", () => {
+  const scenario = input();
+  const base = calculate(scenario);
+  const projection = calculateReadjustment(scenario, {
+    indexRate: "0.05", applicationDate: "2027-01-01", applyToLabor: true,
+  }, base);
+  assert.equal(projection.readjustedInput.posts[0]!.salaryBase, "1050.00");
+  assert.ok(projection.warnings.some((warning) => warning.code === "READJUSTMENT_LABOR_BIS_IN_IDEM"));
+});
+
+test("reequilíbrio quantifica variação documentada e retroativo", () => {
+  const scenario = input();
+  const base = calculate(scenario);
+  const projection = calculateReequilibrium(scenario, {
+    variations: { labor: "0.10", inputs: "0.05" }, retroactiveMonths: 3, justification: "Fato imprevisível documentado",
+  }, base);
+  assert.equal(projection.revisedInput.posts[0]!.salaryBase, "1100.00");
+  assert.ok(new Decimal(projection.monthlyDifference).gt(0));
+  assert.equal(projection.retroactiveDifference, decimalString(new Decimal(projection.monthlyDifference).times(3)));
+  assert.ok(projection.warnings.some((warning) => warning.code === "REEQUILIBRIUM_REQUIRES_EVIDENCE"));
+  assert.ok(!projection.warnings.some((warning) => warning.code === "REEQUILIBRIUM_JUSTIFICATION_MISSING"));
+  const semJustificativa = calculateReequilibrium(scenario, { variations: { labor: "0.10" } }, base);
+  assert.ok(semJustificativa.warnings.some((warning) => warning.code === "REEQUILIBRIUM_JUSTIFICATION_MISSING"));
+});
+
+test("perfil CPRB com reoneração parcial mantém a parcela de INSS informada", () => {
+  const scenario = input({ taxProfile: { type: "DESONERADO_CPRB", cprb: "0.01", reoneration: "0.05" } });
+  const result = calculate(scenario);
+  assert.equal(rubricOf(result, "M2.2", "M22_INSS").rate, "0.05");
+  assert.ok(new Decimal(rubricOf(result, "M2.2", "M22_INSS").value).gt(0));
 });
