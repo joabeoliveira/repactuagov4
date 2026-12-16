@@ -412,7 +412,7 @@ export function AuditPanel({ input, result, notes, onNoteChange, onGoToStep, ben
       )}
       <div className="panel-actions">
         <button className="button button-secondary" type="button" onClick={() => onGoToStep(3)}>← Voltar aos insumos</button>
-        <span className="autosave-note">Exportação XLSX inicial disponível no resumo; PDF/A e visão analítica pendentes.</span>
+        <span className="autosave-note">Exportação XLSX e PDF disponíveis no resumo; visão analítica e alertas orientativos ampliados no menu e nesta auditoria.</span>
       </div>
     </section>
   );
