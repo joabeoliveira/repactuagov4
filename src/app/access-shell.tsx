@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 export type AccessUser = { id: string; email: string; name: string; role?: string | null };
 
 type Panel = "login" | "account" | "admin";
-export type AppArea = "pcfp" | "service-plan" | "repactuation" | "readjustment" | "rebalance" | "tax-transition" | "renewal" | "linked-account";
+export type AppArea = "pcfp" | "service-plan" | "analytics" | "repactuation" | "readjustment" | "rebalance" | "tax-transition" | "renewal" | "linked-account";
 type AccessContextValue = {
   user: AccessUser | null;
   loading: boolean;
@@ -40,6 +40,7 @@ function areaLabel(area: AppArea): string {
   switch (area) {
     case "pcfp": return "Forma\u00e7\u00e3o de pre\u00e7os";
     case "service-plan": return "Sem DEMO \u00b7 itens de servi\u00e7o";
+    case "analytics": return "Vis\u00e3o anal\u00edtica";
     case "repactuation": return "Repactua\u00e7\u00e3o";
     case "readjustment": return "Reajuste em sentido estrito";
     case "rebalance": return "Reequil\u00edbrio / revis\u00e3o";
@@ -229,13 +230,16 @@ export function AccessShell({ children, activeArea, onNavigate }: { children: Re
               </button>
             </details>
             <details className="sidebar-menu-group" open>
-              <summary className="sidebar-section-trigger"><span>PCFP</span><span className="sidebar-count">4</span><SidebarChevron /></summary>
+              <summary className="sidebar-section-trigger"><span>PCFP</span><span className="sidebar-count">5</span><SidebarChevron /></summary>
               <div className="sidebar-subnav">
                 <button className={`sidebar-link ${activeArea === "pcfp" ? "sidebar-link-active" : ""}`} type="button" aria-current={activeArea === "pcfp" ? "page" : undefined} onClick={() => { setMobileNavOpen(false); onNavigate("pcfp"); }}>
                   <NavigationIcon name="tender" /><span>{"Licita\u00e7\u00e3o"}</span>
                 </button>
                 <button className={`sidebar-link ${activeArea === "service-plan" ? "sidebar-link-active" : ""}`} type="button" aria-current={activeArea === "service-plan" ? "page" : undefined} onClick={() => { setMobileNavOpen(false); onNavigate("service-plan"); }}>
                   <NavigationIcon name="direct" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Sem DEMO</span><small className="sidebar-item-status">Itens de serviço</small></span>
+                </button>
+                <button className={`sidebar-link ${activeArea === "analytics" ? "sidebar-link-active" : ""}`} type="button" aria-current={activeArea === "analytics" ? "page" : undefined} onClick={() => { setMobileNavOpen(false); onNavigate("analytics"); }}>
+                  <NavigationIcon name="registry" /><span className="sidebar-link-copy"><span className="sidebar-link-label">{"Vis\u00e3o anal\u00edtica"}</span><small className="sidebar-item-status">Módulos 1 a 6</small></span>
                 </button>
                 <span className="sidebar-link sidebar-link-disabled" aria-disabled="true">
                   <NavigationIcon name="direct" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Dispensa de licitação</span><small className="sidebar-item-status">Em breve</small></span>
@@ -298,7 +302,7 @@ export function AccessShell({ children, activeArea, onNavigate }: { children: Re
                 </div>
               </details>
               <svg className="topbar-breadcrumb-separator" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 3.5 5 4.5-5 4.5" /></svg>
-              <nav className="shell-breadcrumb" aria-label="Localiza\u00e7\u00e3o atual"><span>{activeArea === "pcfp" || activeArea === "service-plan" ? "Licita\u00e7\u00e3o" : activeArea === "repactuation" || activeArea === "readjustment" || activeArea === "rebalance" ? "Recomposi\u00e7\u00e3o de custos" : "Apoio contratual"}</span><svg className="topbar-breadcrumb-separator" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 3.5 5 4.5-5 4.5" /></svg><strong>{areaLabel(activeArea)}</strong></nav>
+              <nav className="shell-breadcrumb" aria-label="Localiza\u00e7\u00e3o atual"><span>{activeArea === "pcfp" || activeArea === "service-plan" || activeArea === "analytics" ? "Licita\u00e7\u00e3o" : activeArea === "repactuation" || activeArea === "readjustment" || activeArea === "rebalance" ? "Recomposi\u00e7\u00e3o de custos" : "Apoio contratual"}</span><svg className="topbar-breadcrumb-separator" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 3.5 5 4.5-5 4.5" /></svg><strong>{areaLabel(activeArea)}</strong></nav>
             </div>
             <div className="shell-topbar-actions">
               <details className="topbar-account-menu" ref={accountMenuRef}>

@@ -5,6 +5,7 @@ import { AuditPanel } from "../src/app/audit-panel";
 import { AccessShell } from "../src/app/access-shell";
 import { ContractTools } from "../src/app/contract-tools";
 import { ServicePlanPlanner } from "../src/app/service-plan-planner";
+import { AnalyticsPanel } from "../src/app/analytics-panel";
 import { createDemoInput } from "../src/app/demo-input";
 import { rubricRateNotes } from "../src/app/module-rates";
 import { calculate, calculateLinkedAccount, calculateReadjustment, calculateReequilibrium, calculateRepactuation, projectRenewal, simulateTaxTransition } from "../src/engine/index";
@@ -349,4 +350,61 @@ test("planilha Sem DEMO oferece simulação de reajuste e reequilíbrio dos iten
   assert.match(html, /Simular reajuste por índice/);
   assert.match(html, /Simular reequilíbrio \/ revisão/);
   assert.match(html, /Simular renovação \/ prorrogação/);
+});
+
+test("visao analitica exibe grade dos modulos 1 a 6, filtro de posto e memoria por rubrica", () => {
+  const scenario = createDemoInput();
+  const calculation = calculate(scenario);
+  const contract = calculation.contracts[0]!;
+  const html = renderToStaticMarkup(<AnalyticsPanel input={scenario} result={calculation} />);
+  assert.match(html, /Visão analítica da planilha/);
+  assert.match(html, /Todos os postos/);
+  assert.match(html, /LIM-44 · Servente de limpeza/);
+  assert.match(html, /<label for="[^"]+">Posto<\/label>/);
+  for (const title of [
+    /Módulo 1 · Remuneração/,
+    /Submódulo 2\.1 · 13º e férias/,
+    /Submódulo 2\.2 · Encargos sociais/,
+    /Submódulo 2\.3 · Benefícios/,
+    /Módulo 3 · Rescisão/,
+    /Módulo 4 · Reposição/,
+    /Módulo 5 · Insumos/,
+    /Módulo 6 · Custos indiretos, lucro e tributos/,
+  ]) {
+    assert.match(html, title);
+  }
+  assert.match(html, /M1_SALARY_BASE/);
+  assert.match(html, /Salário-base/);
+  assert.match(html, /Base de cálculo/);
+  assert.match(html, /Taxa/);
+  assert.match(html, /Total do módulo M1/);
+  assert.match(html, /Total geral do contrato/);
+  assert.match(html, /Memória de cálculo · M1_SALARY_BASE · Salário-base/);
+  assert.match(html, /Memória \/ fórmula/);
+  assert.match(html, /consolidação por posto/);
+  assert.match(html, /scope="col"/);
+  assert.ok(html.includes(formatCurrency(contract.totalMonthly)));
+});
+
+test("visao analitica informa calculo invalido sem renderizar tabelas", () => {
+  const scenario = createDemoInput();
+  const calculation = calculate(scenario);
+  const invalid = {
+    ...calculation,
+    status: "INVALID" as const,
+    contracts: [],
+    validationErrors: [{ code: "ERROR", message: "Corrija os dados do contrato." }],
+  };
+  const html = renderToStaticMarkup(<AnalyticsPanel input={scenario} result={invalid} />);
+  assert.match(html, /o cálculo está inválido/);
+  assert.match(html, /Corrija os dados do contrato/);
+  assert.doesNotMatch(html, /<table/);
+  assert.doesNotMatch(html, /Módulo 1 · Remuneração/);
+});
+
+test("menu e breadcrumb reconhecem a area Visao analitica", () => {
+  const html = renderToStaticMarkup(<AccessShell activeArea="analytics" onNavigate={() => {}}><div /></AccessShell>);
+  assert.match(html, /Visão analítica/);
+  assert.match(html, /Licitação/);
+  assert.match(html, /aria-current="page"/);
 });
