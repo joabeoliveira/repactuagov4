@@ -30,6 +30,7 @@ import { AccessShell } from "./access-shell";
 import type { AppArea } from "./access-shell";
 import { ContractTools } from "./contract-tools";
 import { ServicePlanPlanner } from "./service-plan-planner";
+import { AnalyticsPanel } from "./analytics-panel";
 import type { ReadjustmentDraft, ReequilibriumDraft, RepactuationDraft } from "./contract-tools";
 import { PlanManager } from "./plan-manager";
 import type { PlanSnapshot } from "./plan-snapshot";
@@ -561,6 +562,8 @@ export default function Home() {
     <AccessShell activeArea={activeArea} onNavigate={setActiveArea}>
       {activeArea === "service-plan" ? (
         <ServicePlanPlanner initialTemplateId={serviceTemplateId} />
+      ) : activeArea === "analytics" ? (
+        <AnalyticsPanel input={input} result={result} />
       ) : activeArea !== "pcfp" ? (
         <ContractTools
           area={activeArea}
@@ -957,7 +960,7 @@ export default function Home() {
               <h2>Etapas ainda não disponíveis</h2>
               <p>A planilha pode ser salva por versão na sua conta. A exportação Excel traz os totais com fórmulas (e o valor em cache da fotografia do cenário) e a exportação PDF gera o relatório do mesmo cálculo.</p>
             </div>
-            <div className="next-step-chips"><span>Visão analítica</span><span>PDF/A pendente</span></div>
+            <div className="next-step-chips"><span>PDF/A pendente</span></div>
           </section>
         </section>
 
