@@ -1,5 +1,5 @@
 import { Decimal } from "./decimal.js";
-import type { CalculationInput, InputItem, TaxTransitionOptions, ValidationError, Warning } from "./types.js";
+import type { CalculationInput, InputItem, PostInput, TaxTransitionOptions, ValidationError, Warning } from "./types.js";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -29,9 +29,19 @@ export function validateInput(input: CalculationInput): ValidationError[] {
 /** Compliance-oriented findings that should not block a calculation. */
 export function auditInput(input: CalculationInput): Warning[] {
   const warnings: Warning[] = [];
-  for (const post of input.posts) {
-    if (isNumeric(post.allowances.insalubrityRate) && isNumeric(post.allowances.dangerRate)
-      && new Decimal(post.allowances.insalubrityRate).gt(0) && new Decimal(post.allowances.dangerRate).gt(0)) {
+  if (!input) return warnings;
+  const posts = Array.isArray(input.posts) ? input.posts : [];
+  const parameters = Array.isArray(input.parameters) ? input.parameters : [];
+  const globalInputs = Array.isArray(input.globalInputs) ? input.globalInputs : [];
+  const referenceDate = input.referenceDate;
+  const profile = input.taxProfile?.type;
+
+  for (const rawPost of posts) {
+    if (!rawPost) continue;
+    const post = rawPost;
+    const allowances = post.allowances;
+    if (allowances && isNumeric(allowances.insalubrityRate) && isNumeric(allowances.dangerRate)
+      && new Decimal(allowances.insalubrityRate).gt(0) && new Decimal(allowances.dangerRate).gt(0)) {
       warnings.push({
         code: "ADDITIONALS_CUMULATION_REQUIRES_REVIEW",
         severity: "WARNING",
@@ -39,25 +49,252 @@ export function auditInput(input: CalculationInput): Warning[] {
         entityId: post.id,
       });
     }
+    auditBenefits(post, warnings);
+    auditCctReference(post, warnings);
+    const inputs = Array.isArray(post.inputs) ? post.inputs : [];
+    for (const [itemIndex, item] of inputs.entries()) {
+      if (!item) continue;
+      auditInputItem(item, `posts[${posts.indexOf(post)}].inputs[${itemIndex}]`, referenceDate, warnings);
+    }
   }
-  for (const parameter of input.parameters) {
-    const profile = input.taxProfile.type;
-    const appliedCodes = profile === "SIMPLES_ANEXO_IV"
-      ? new Set(["ISS", "DAS"])
-      : profile === "DESONERADO_CPRB"
-        ? new Set(["ISS", "PIS", "COFINS", "CPRB"])
-        : new Set(["ISS", "PIS", "COFINS"]);
-    if (isNumeric(parameter.value) && new Decimal(parameter.value).gt(0)
-      && (["IRPJ", "CSLL"].includes(parameter.code) || ["DAS", "CPRB", "PIS", "COFINS"].includes(parameter.code) && !appliedCodes.has(parameter.code))) {
+  for (const [index, item] of globalInputs.entries()) {
+    if (!item) continue;
+    auditInputItem(item, `globalInputs[${index}]`, referenceDate, warnings);
+  }
+  auditContractDays(input.contract, warnings);
+
+  const parametersWithoutUnit: string[] = [];
+  for (const [index, parameter] of parameters.entries()) {
+    if (!parameter) continue;
+    const entityId = typeof parameter.id === "string" && parameter.id ? parameter.id : undefined;
+    if (profile) {
+      const appliedCodes = profile === "SIMPLES_ANEXO_IV"
+        ? new Set(["ISS", "DAS"])
+        : profile === "DESONERADO_CPRB"
+          ? new Set(["ISS", "PIS", "COFINS", "CPRB"])
+          : new Set(["ISS", "PIS", "COFINS"]);
+      if (isNumeric(parameter.value) && new Decimal(parameter.value).gt(0)
+        && (["IRPJ", "CSLL"].includes(parameter.code) || ["DAS", "CPRB", "PIS", "COFINS"].includes(parameter.code) && !appliedCodes.has(parameter.code))) {
+        warnings.push({
+          code: "TAX_PROFILE_PARAMETER_MISMATCH",
+          severity: "WARNING",
+          message: `O parâmetro ${parameter.code} não é aplicado pelo perfil ${profile}; confirme se o tributo é devido e evite sua inclusão indevida.`,
+          justification: "O motor aplica somente os tributos compatíveis com o perfil tributário no Módulo 6.",
+        });
+      }
+    }
+    const ref = `Parâmetro no índice ${index + 1}`;
+    if (!nonEmpty(parameter.unit)) {
+      parametersWithoutUnit.push(`${parameter.code} (índice ${index + 1})`);
+    }
+    if (!nonEmpty(parameter.legalReference)) {
       warnings.push({
-        code: "TAX_PROFILE_PARAMETER_MISMATCH",
+        code: "AUDIT_PARAMETER_LEGAL_REFERENCE_MISSING",
         severity: "WARNING",
-        message: `O parâmetro ${parameter.code} não é aplicado pelo perfil ${profile}; confirme se o tributo é devido e evite sua inclusão indevida.`,
-        justification: "O motor aplica somente os tributos compatíveis com o perfil tributário no Módulo 6.",
+        message: `${ref} sem fundamento legal informado (legalReference); registre a norma ou o ato de origem do parâmetro.`,
+        entityId,
+      });
+    }
+    if (!nonEmpty(parameter.source)) {
+      warnings.push({
+        code: "AUDIT_PARAMETER_SOURCE_MISSING",
+        severity: "WARNING",
+        message: `${ref} sem fonte informada (source); identifique o documento ou a tabela de onde vem o valor.`,
+        entityId,
+      });
+    }
+    if (!isValidIsoDate(parameter.effectiveFrom)) {
+      warnings.push({
+        code: "AUDIT_PARAMETER_EFFECTIVE_FROM_MISSING",
+        severity: "WARNING",
+        message: `${ref} sem vigência inicial (effectiveFrom) válida; informe o início da vigência em AAAA-MM-DD.`,
+        entityId,
+      });
+    } else if (nonEmpty(parameter.effectiveTo)) {
+      if (!isValidIsoDate(parameter.effectiveTo)) {
+        warnings.push({
+          code: "AUDIT_PARAMETER_EFFECTIVE_TO_INVALID",
+          severity: "WARNING",
+          message: `${ref} com vigência final (effectiveTo) inválida; use o formato AAAA-MM-DD.`,
+          entityId,
+        });
+      } else if (parameter.effectiveTo < parameter.effectiveFrom) {
+        warnings.push({
+          code: "AUDIT_PARAMETER_VIGENCY_INVERTED",
+          severity: "WARNING",
+          message: `${ref} com vigência invertida: effectiveTo anterior a effectiveFrom; confira o período cadastrado.`,
+          entityId,
+        });
+      }
+    }
+  }
+  if (parametersWithoutUnit.length > 0) {
+    const listed = parametersWithoutUnit.slice(0, 5).join(", ");
+    warnings.push({
+      code: "AUDIT_PARAMETER_UNIT_MISSING",
+      severity: "INFO",
+      message: `${parametersWithoutUnit.length} parâmetro(s) sem unidade informada (unit): ${listed}${parametersWithoutUnit.length > 5 ? ", …" : ""}. Confira a unidade do valor cadastrado antes de reutilizar o parâmetro.`,
+    });
+  }
+  return warnings;
+}
+
+function auditInputItem(item: InputItem, path: string, referenceDate: string | undefined, warnings: Warning[]) {
+  const label = nonEmpty(item.label) ? item.label.trim() : nonEmpty(item.code) ? item.code.trim() : `índice em ${path}`;
+  const ref = `${label} (${path})`;
+  const quantity = numericOrNull(item.quantity);
+  const unitValue = numericOrNull(item.unitValue);
+  if (quantity && quantity.isZero()) {
+    warnings.push({
+      code: "AUDIT_INPUT_QUANTITY_ZERO",
+      severity: "INFO",
+      message: `Insumo ${ref} com quantidade zerada; confira se o item deve compor o custo.`,
+    });
+  }
+  if (unitValue && unitValue.isZero() && (!quantity || quantity.gt(0))) {
+    warnings.push({
+      code: "AUDIT_INPUT_ZERO_VALUE",
+      severity: "WARNING",
+      message: `Insumo ${ref} com valor unitário zerado; confira a fonte do preço aplicável antes de manter o item.`,
+    });
+  }
+  if (!nonEmpty(item.priceSource)) {
+    warnings.push({
+      code: "INSUMO_WITHOUT_PRICE_SOURCE",
+      severity: "WARNING",
+      message: `Insumo ${item.label ?? item.id ?? 0} sem fonte de preço.`,
+    });
+  } else {
+    if (!nonEmpty(item.sourceDate)) {
+      warnings.push({
+        code: "AUDIT_INPUT_SOURCE_DATE_MISSING",
+        severity: "INFO",
+        message: `Insumo ${ref} sem data indicada pela fonte (sourceDate); se o documento trouxer uma data, registre-a para conferência.`,
+      });
+    }
+    if (!nonEmpty(item.researchedAt)) {
+      warnings.push({
+        code: "AUDIT_INPUT_RESEARCH_DATE_MISSING",
+        severity: "INFO",
+        message: `Insumo ${ref} sem data de consulta da fonte (researchedAt); registre quando o preço foi conferido.`,
       });
     }
   }
-  return warnings;
+  if (nonEmpty(item.sourceDate)) {
+    if (!isValidIsoDate(item.sourceDate)) {
+      warnings.push({
+        code: "AUDIT_INPUT_SOURCE_DATE_INVALID",
+        severity: "WARNING",
+        message: `Insumo ${ref} com data indicada pela fonte inválida (sourceDate); use o formato AAAA-MM-DD.`,
+      });
+    } else if (isValidIsoDate(referenceDate) && item.sourceDate > referenceDate) {
+      warnings.push({
+        code: "AUDIT_INPUT_SOURCE_DATE_AFTER_REFERENCE",
+        severity: "INFO",
+        message: `Insumo ${ref} com data indicada pela fonte posterior à data de referência; confira se a data é adequada ao cenário.`,
+      });
+    }
+  }
+  if (nonEmpty(item.researchedAt) && !isValidIsoDate(item.researchedAt)) {
+    warnings.push({
+      code: "AUDIT_INPUT_RESEARCH_DATE_INVALID",
+      severity: "WARNING",
+      message: `Insumo ${ref} com data de consulta da fonte inválida (researchedAt); use o formato AAAA-MM-DD.`,
+    });
+  }
+}
+
+function auditBenefits(post: PostInput, warnings: Warning[]) {
+  const benefits = post.benefits;
+  if (!benefits) return;
+  const postRef = `posto ${post.code || post.id || "sem identificação"}`;
+  const entityId = typeof post.id === "string" && post.id ? post.id : undefined;
+  const fare = numericOrNull(benefits.transportFare);
+  const trips = numericOrNull(benefits.transportTripsPerDay);
+  if ((trips && (trips.isNegative() || trips.gt(31))) || (fare && fare.gt(0) && !trips)) {
+    warnings.push({
+      code: "AUDIT_BENEFIT_TRANSPORT_TRIPS_INCOHERENT",
+      severity: "WARNING",
+      message: `${postRef}: transportTripsPerDay fora do intervalo esperado (até 31 viagens por dia); confira a quantidade de deslocamentos usada no vale-transporte.`,
+      entityId,
+    });
+  }
+  if (fare && fare.gt(0) && !nonEmpty(benefits.transportRoute)) {
+    warnings.push({
+      code: "AUDIT_BENEFIT_TRANSPORT_ROUTE_MISSING",
+      severity: "INFO",
+      message: `${postRef}: vale-transporte informado sem trajeto (transportRoute); registre o trajeto usado para conferir tarifa e deslocamentos.`,
+      entityId,
+    });
+  }
+  const food = numericOrNull(benefits.foodAllowance);
+  const other = Array.isArray(benefits.other) ? benefits.other : [];
+  const hasOtherWithValue = other.some((entry) => entry && Boolean(numericOrNull(entry.value)?.gt(0)));
+  if (((food && food.gt(0)) || hasOtherWithValue) && !nonEmpty(benefits.agreementReference)) {
+    warnings.push({
+      code: "AUDIT_BENEFIT_AGREEMENT_REFERENCE_MISSING",
+      severity: "INFO",
+      message: `${postRef}: benefício de alimentação ou adicional sem referência coletiva (agreementReference); indique a CCT, o acordo ou o documento aplicável.`,
+      entityId,
+    });
+  }
+  for (const [index, entry] of other.entries()) {
+    if (!entry) continue;
+    const value = numericOrNull(entry.value);
+    if (!value || value.lte(0)) {
+      const entryLabel = nonEmpty(entry.label) ? entry.label.trim() : nonEmpty(entry.code) ? entry.code.trim() : `índice ${index + 1}`;
+      warnings.push({
+        code: "AUDIT_BENEFIT_WITHOUT_VALUE",
+        severity: "WARNING",
+        message: `${postRef}: benefício adicional ${entryLabel} (other[${index}]) sem valor positivo; confira o valor aplicável ou remova o item.`,
+        entityId,
+      });
+    }
+  }
+}
+
+function auditCctReference(post: PostInput, warnings: Warning[]) {
+  if (nonEmpty(post.cctId)) return;
+  const entityId = typeof post.id === "string" && post.id ? post.id : undefined;
+  warnings.push({
+    code: "AUDIT_CCT_REFERENCE_MISSING",
+    severity: "INFO",
+    message: `O posto ${post.code || post.id || "sem identificação"} não informa CCT ou acordo coletivo vinculado (cctId); se houver instrumento coletivo aplicável à categoria, registre a referência para conferência.`,
+    entityId,
+  });
+}
+
+function auditContractDays(contract: CalculationInput["contract"] | undefined, warnings: Warning[]) {
+  if (!contract) return;
+  const raw = contract.workingDaysPerMonth;
+  const days = numericOrNull(raw);
+  if (raw !== undefined && raw !== null && (!days || days.lte(0) || days.gt(31))) {
+    warnings.push({
+      code: "AUDIT_CONTRACT_WORKING_DAYS_INCOHERENT",
+      severity: "WARNING",
+      message: "contract.workingDaysPerMonth deve ser numérico e ficar entre 1 e 31 dias por mês; confira os dias trabalhados usados no vale-transporte.",
+    });
+  }
+}
+
+function nonEmpty(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function numericOrNull(value: unknown): Decimal | null {
+  if (!isNumeric(value)) return null;
+  try {
+    const parsed = new Decimal(value);
+    return parsed.isFinite() ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function isValidIsoDate(value: unknown): value is string {
+  if (typeof value !== "string" || !DATE.test(value)) return false;
+  const time = Date.parse(`${value}T00:00:00Z`);
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
 }
 
 /** Non-blocking findings for an estimated CBS/IBS transition scenario. */
