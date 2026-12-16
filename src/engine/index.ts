@@ -9,4 +9,5 @@ export * from "./service-plan.js";
 export * from "./service-adjustments.js";
 export * from "./tax-transition.js";
 export * from "./tax-calendar.js";
+export * from "./tax-projection.js";
 export * from "./validation.js";

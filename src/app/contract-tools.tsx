@@ -15,7 +15,7 @@ import type {
   TaxTransitionYearRule,
   Warning,
 } from "@/engine/types";
-import { listTaxTransitionSchedule } from "../../dist/src/engine/index.js";
+import { listTaxTransitionSchedule, projectTaxScheduleByCompetence } from "../../dist/src/engine/index.js";
 import type { AppArea } from "./access-shell";
 
 export type RepactuationDraft = {
@@ -134,6 +134,37 @@ function TaxTransitionScheduleTable() {
   </details>;
 }
 
+function TaxScheduleProjectionTable({ input, taxOptions, formatCurrency }: { input: CalculationInput; taxOptions: TaxTransitionOptions; formatCurrency: (value: string) => string }) {
+  let projection: ReturnType<typeof projectTaxScheduleByCompetence>;
+  try {
+    projection = projectTaxScheduleByCompetence(input, { taxTransition: taxOptions });
+  } catch {
+    return null;
+  }
+  const pendingLabel = (rate: string | null) => rate === null ? "Pendente" : schedulePercent(rate);
+  return <details className="parameter-editor" open={projection.variesByCompetence || projection.pendingMonths > 0}>
+    <summary>Preço mensal plurianual pelo cronograma oficial · {projection.years.length} ano(s) · {projection.pendingMonths > 0 ? `${projection.pendingMonths} mês(es) pendente(s) de resolução do Senado` : `total simulado ${formatCurrency(projection.simulatedPeriodTotal ?? "0.00")}`}</summary>
+    <p className="field-note">Aplica por ano-calendário a taxa combinada (CBS + IBS) do cronograma oficial sobre a base antes dos tributos. Anos pendentes de resolução do Senado não recebem alíquota estimada nem valor simulado.</p>
+    <div className="table-scroll"><table>
+      <thead><tr><th>Ano</th><th>CBS</th><th>IBS</th><th>Taxa combinada</th><th>Valor mensal simulado</th><th>Diferença mensal</th></tr></thead>
+      <tbody>{projection.years.map((year) => <tr key={year.year}>
+        <th>{year.year}</th>
+        <td>{pendingLabel(year.cbsRate)}</td>
+        <td>{pendingLabel(year.ibsRate)}</td>
+        <td>{year.combinedRate === null ? <span className="draft-tag">Pendente de resolução do Senado</span> : schedulePercent(year.combinedRate)}</td>
+        <td>{year.simulatedMonthly === null ? "—" : formatCurrency(year.simulatedMonthly)}</td>
+        <td>{year.monthlyDifference === null ? "—" : formatCurrency(year.monthlyDifference)}</td>
+      </tr>)}</tbody>
+    </table></div>
+    <p className="field-hint">{projection.pendingMonths > 0
+      ? `Projeção incompleta: ${projection.pendingMonths} de ${projection.totalMonths} competências em anos pendentes (${projection.pendingYears.join(", ")}).`
+      : projection.variesByCompetence
+        ? `O preço mensal varia entre competências: total vigente ${formatCurrency(projection.currentPeriodTotal)} e total simulado ${formatCurrency(projection.simulatedPeriodTotal ?? "0.00")} no período de ${projection.totalMonths} meses.`
+        : "Preço mensal estável no período pelo cronograma oficial."}</p>
+    <WarningList warnings={projection.warnings} />
+  </details>;
+}
+
 export function ContractTools({ area, input, result, taxOptions, taxProjection, taxError, onTaxOptionsChange, renewalOptions, renewalProjection, renewalError, onRenewalOptionsChange, linkedAccount, repactuationDraft, repactuationProjection, repactuationError, onRepactuationChange, readjustmentDraft, readjustmentProjection, readjustmentError, onReadjustmentChange, reequilibriumDraft, reequilibriumProjection, reequilibriumError, onReequilibriumChange, competenceProjection, competenceError, formatCurrency }: Props) {
   const heading = labels[area];
   return <main className="app-shell contract-tools-page">
@@ -166,6 +197,7 @@ export function ContractTools({ area, input, result, taxOptions, taxProjection, 
       </>}
       {competenceProjection && <details className="parameter-editor" open={competenceProjection.variesByCompetence}><summary>Preço mensal por competência · {competenceProjection.months.length} meses · total {formatCurrency(competenceProjection.totalPeriod)}</summary><div className="table-scroll"><table><thead><tr><th>Competência</th><th>Valor mensal</th></tr></thead><tbody>{competenceProjection.months.map((month) => <tr key={month.competence}><th>{month.competence}</th><td>{formatCurrency(month.totalMonthly)}</td></tr>)}</tbody></table></div><p className="field-hint">{competenceProjection.variesByCompetence ? "O valor varia porque os parâmetros vigentes mudam entre competências." : "Parâmetros estáveis na vigência: valor constante por competência."}</p></details>}
       {competenceError && <p className="field-error" role="alert">{competenceError}</p>}
+      {result.status !== "INVALID" && <TaxScheduleProjectionTable input={input} taxOptions={taxOptions} formatCurrency={formatCurrency} />}
     </section>}
 
     {area === "repactuation" && <section className="panel contract-tool-panel" aria-labelledby="repactuation-heading">
