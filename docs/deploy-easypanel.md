@@ -50,7 +50,7 @@ Configure as variáveis abaixo na aba **Environment** do serviço App no EasyPan
 
 ### Variáveis opcionais
 
-- `OPENAI_MODEL`: modelo padrão da OpenAI (caso queira sobrescrever o padrão do projeto).
+- `OPENAI_MODEL`: modelo padrão da OpenAI (padrão do projeto: `gpt-6-luna`).
 - `DEEPSEEK_API_KEY` / `DEEPSEEK_MODEL`: chave e modelo alternativos para pesquisa/assistência.
 - `GEMINI_API_KEY` / `GEMINI_MODEL`: chave e modelo alternativos Gemini.
 

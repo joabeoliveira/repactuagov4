@@ -407,7 +407,7 @@ export async function generatePlanDraft(
     {
       name: "OpenAI",
       key: process.env.OPENAI_API_KEY,
-      model: process.env.OPENAI_MODEL ?? "gpt-6.3-astra",
+      model: process.env.OPENAI_MODEL ?? "gpt-6-luna",
       url: "https://api.openai.com/v1/responses",
       kind: "responses",
       timeoutMs: 30_000,
@@ -436,7 +436,11 @@ export async function generatePlanDraft(
           "content-type": "application/json",
           authorization: `Bearer ${provider.key}`,
         },
-        body: JSON.stringify({ model: provider.model, input: prompt }),
+        body: JSON.stringify({
+          model: provider.model,
+          input: prompt,
+          ...(provider.kind === "responses" ? { max_output_tokens: 2200 } : {}),
+        }),
         signal: AbortSignal.timeout(provider.timeoutMs),
         redirect: "error",
       });

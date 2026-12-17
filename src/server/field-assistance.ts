@@ -66,7 +66,7 @@ function parseCandidates(data: unknown, provider: Provider["kind"], category: Ca
 
 export async function assistFields(category: Category, fields: FieldRequest[], context: { postRole?: string; municipality?: string; referenceDate?: string }, fetcher: typeof fetch = fetch) {
   const providers: Provider[] = [
-    { name: "OpenAI", key: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL ?? "gpt-6.3-astra", url: "https://api.openai.com/v1/responses", kind: "responses", timeoutMs: 30000 },
+    { name: "OpenAI", key: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL ?? "gpt-6-luna", url: "https://api.openai.com/v1/responses", kind: "responses", timeoutMs: 30000 },
     { name: "DeepSeek", key: process.env.DEEPSEEK_API_KEY, model: process.env.DEEPSEEK_MODEL ?? "deepseek-flash", url: "https://api.deepseek.com/responses", kind: "deepseek", timeoutMs: 90000 },
   ];
   const categoryLabel = categories[category].label;
@@ -85,7 +85,11 @@ export async function assistFields(category: Category, fields: FieldRequest[], c
         headers: provider.kind === "gemini"
           ? { "content-type": "application/json", "x-goog-api-key": provider.key, "Api-Revision": "2026-05-20" }
           : { "content-type": "application/json", authorization: `Bearer ${provider.key}` },
-        body: JSON.stringify({ model: provider.model, input: completePrompt }),
+        body: JSON.stringify({
+          model: provider.model,
+          input: completePrompt,
+          ...(provider.kind === "responses" ? { max_output_tokens: 900 } : {}),
+        }),
         signal: AbortSignal.timeout(provider.timeoutMs),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
