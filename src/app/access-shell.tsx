@@ -131,7 +131,13 @@ export function AccessShell({ children, activeArea, onNavigate }: { children: Re
   useEffect(() => {
     let active = true;
     api("/api/auth/get-session").then((session) => {
-      if (active) setUser(session?.user ?? null);
+      if (!active) return;
+      const nextUser = session?.user ?? null;
+      if (!nextUser) {
+        window.location.replace("/login");
+        return;
+      }
+      setUser(nextUser);
     }).catch(() => {
       if (active) setError("Não foi possível consultar a sessão. Confira a configuração do servidor.");
     }).finally(() => {
@@ -208,6 +214,7 @@ export function AccessShell({ children, activeArea, onNavigate }: { children: Re
       setUser(null);
       setUsers([]);
       setPanel(null);
+      window.location.assign("/login");
     });
   }
 
