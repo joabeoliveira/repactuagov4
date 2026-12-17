@@ -20,9 +20,10 @@ async function requestSuggestions(query: string, categories: Category[], mode: "
   return data as SearchResponse;
 }
 
-export function AiSuggestions({ posts, onAdd, formatCurrency, categories, itemCategoryOverride, categoryLabel }: {
+export function AiSuggestions({ posts, onAdd, onAddMany, formatCurrency, categories, itemCategoryOverride, categoryLabel }: {
   posts: PostInput[];
   onAdd: (item: InputItem) => void;
+  onAddMany?: (items: InputItem[]) => void;
   formatCurrency: (value: string) => string;
   categories: Category[];
   itemCategoryOverride?: string;
@@ -89,9 +90,8 @@ export function AiSuggestions({ posts, onAdd, formatCurrency, categories, itemCa
     await runQuery(query, "search");
   }
 
-  function addEstimate(estimate: Estimate, index?: number) {
-    if (!effectivePostId) return;
-    onAdd({
+  function buildEstimateItem(estimate: Estimate): InputItem {
+    return {
       id: `ai-estimate-${crypto.randomUUID()}`,
       label: estimate.label,
       category: itemCategoryOverride ?? estimate.category ?? selectedCategory,
@@ -107,7 +107,12 @@ export function AiSuggestions({ posts, onAdd, formatCurrency, categories, itemCa
       researchedAt: "",
       allocationReason: "Estimativa inicial sugerida por IA; confirme especificação e preço em pesquisa própria.",
       unit: estimate.unit,
-    });
+    };
+  }
+
+  function addEstimate(estimate: Estimate, index?: number) {
+    if (!effectivePostId) return;
+    onAdd(buildEstimateItem(estimate));
     if (index !== undefined) {
       setEstimates((current) => current.filter((_, currentIndex) => currentIndex !== index));
       setMessage(`“${estimate.label}” adicionado ao posto ${activePost?.code ?? ""}.`);
@@ -116,13 +121,15 @@ export function AiSuggestions({ posts, onAdd, formatCurrency, categories, itemCa
 
   function addAllEstimates() {
     if (!effectivePostId || estimates.length === 0) return;
-    const count = estimates.length;
-    for (const estimate of estimates) {
-      addEstimate(estimate);
+    const batch = estimates.map((estimate) => buildEstimateItem(estimate));
+    if (onAddMany) {
+      onAddMany(batch);
+    } else {
+      for (const item of batch) onAdd(item);
     }
     setEstimates([]);
     setResultsCollapsed(true);
-    setMessage(`${count} item(ns) sugerido(s) adicionado(s) ao posto ${activePost?.code ?? ""}. Confira unidades e preços.`);
+    setMessage(`${batch.length} item(ns) sugerido(s) adicionado(s) ao posto ${activePost?.code ?? ""}. Confira unidades e preços.`);
   }
 
   const hasResults = items.length + references.length + estimates.length > 0;

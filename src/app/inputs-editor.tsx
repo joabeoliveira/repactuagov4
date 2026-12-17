@@ -114,15 +114,15 @@ export function InputsEditor({ input, contractResult, benefitReferences = EMPTY_
         <>
           {tab.id === "materials" && <>
             <p className="field-note">Para materiais de consumo, informe a quantidade usada por mês. Para equipamentos, informe a vida útil estimada. O resumo mensal considera preço e alocação; revise descrição, unidade e fonte.</p>
-            <AiSuggestions posts={input.posts} formatCurrency={formatCurrency} categories={["MATERIAIS", "EQUIPAMENTOS"]} categoryLabel="materiais e equipamentos" onAdd={(item) => onChange([...items, item])} />
+            <AiSuggestions posts={input.posts} formatCurrency={formatCurrency} categories={["MATERIAIS", "EQUIPAMENTOS"]} categoryLabel="materiais e equipamentos" onAdd={(item) => onChange([...items, item])} onAddMany={(newItems) => onChange([...items, ...newItems])} />
           </>}
           {tab.id === "uniforms" && <>
             <p className="field-note">Informe quantidade, preço e intervalo de reposição do uniforme. O custo mensal é calculado automaticamente; os parâmetros são editáveis e demonstrativos.</p>
-            <AiSuggestions posts={input.posts} formatCurrency={formatCurrency} categories={["UNIFORMES_EPI"]} itemCategoryOverride="UNIFORMES" categoryLabel="uniformes" onAdd={(item) => onChange([...items, item])} />
+            <AiSuggestions posts={input.posts} formatCurrency={formatCurrency} categories={["UNIFORMES_EPI"]} itemCategoryOverride="UNIFORMES" categoryLabel="uniformes" onAdd={(item) => onChange([...items, item])} onAddMany={(newItems) => onChange([...items, ...newItems])} />
           </>}
           {tab.id === "epis" && <>
             <p className="field-note">Registre unidade, quantidade, preço e intervalo de reposição do EPI. Especificação, CA e validade são complementos opcionais para ajudar na conferência.</p>
-            <AiSuggestions posts={input.posts} formatCurrency={formatCurrency} categories={["UNIFORMES_EPI"]} itemCategoryOverride="EPI" categoryLabel="equipamentos de proteção individual" onAdd={(item) => onChange([...items, item])} />
+            <AiSuggestions posts={input.posts} formatCurrency={formatCurrency} categories={["UNIFORMES_EPI"]} itemCategoryOverride="EPI" categoryLabel="equipamentos de proteção individual" onAdd={(item) => onChange([...items, item])} onAddMany={(newItems) => onChange([...items, ...newItems])} />
           </>}
           {visibleItems.some(({ item }) => item.category === "UNIFORMES_EPI") && <p className="field-note">Há itens da categoria antiga “Uniformes e EPIs”. Eles permanecem visíveis para revisão; selecione um tipo específico para classificá-los nesta aba.</p>}
       {visibleItems.length === 0 ? (
