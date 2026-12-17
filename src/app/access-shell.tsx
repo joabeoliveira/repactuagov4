@@ -5,14 +5,14 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 export type AccessUser = { id: string; email: string; name: string; role?: string | null };
 
 type Panel = "login" | "account" | "admin";
-export type AppArea = "pcfp" | "service-plan" | "analytics" | "repactuation" | "readjustment" | "rebalance" | "tax-transition" | "renewal" | "linked-account";
+export type AppArea = "dashboard" | "ai-builder" | "pcfp" | "dispensa" | "srp" | "service-plan" | "analytics" | "repactuation" | "readjustment" | "rebalance" | "tax-transition" | "renewal" | "linked-account";
 type AccessContextValue = {
   user: AccessUser | null;
   loading: boolean;
   openAccount: () => void;
 };
 
-type NavigationIconName = "dashboard" | "pcfp" | "recomposition" | "settings" | "tender" | "direct" | "registry" | "repactuation" | "adjustment" | "balance" | "users" | "general";
+type NavigationIconName = "dashboard" | "pcfp" | "recomposition" | "settings" | "tender" | "direct" | "registry" | "repactuation" | "adjustment" | "balance" | "users" | "general" | "spark" | "sheet";
 
 function NavigationIcon({ name }: { name: NavigationIconName }) {
   const paths: Record<NavigationIconName, React.ReactNode> = {
@@ -28,6 +28,8 @@ function NavigationIcon({ name }: { name: NavigationIconName }) {
     balance: <><path d="M12 3v18M5 7h14M7 7l-4 7h8L7 7Zm10 0-4 7h8l-4-7ZM8 21h8" /></>,
     users: <><path d="M16 20v-1.5a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V20" /><circle cx="9.5" cy="7" r="3.5" /><path d="M17 11a3.5 3.5 0 1 0 0-7m4 16v-1.5a4 4 0 0 0-3-3.9" /></>,
     general: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-9h.01" /></>,
+    spark: <><path d="M12 3.5 13.8 9 19.5 10.5 13.8 12 12 17.5 10.2 12 4.5 10.5 10.2 9 12 3.5Z" /><path d="M18.5 16v4M16.5 18h4" /></>,
+    sheet: <><rect x="3.5" y="4.5" width="17" height="15" rx="1.5" /><path d="M3.5 9.5h17M3.5 14.5h17M9 4.5v15" /></>,
   };
   return <svg className="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
@@ -38,7 +40,11 @@ function SidebarChevron() {
 
 function areaLabel(area: AppArea): string {
   switch (area) {
+    case "dashboard": return "Painel";
+    case "ai-builder": return "Montar com IA";
     case "pcfp": return "Forma\u00e7\u00e3o de pre\u00e7os";
+    case "dispensa": return "Dispensa de licita\u00e7\u00e3o";
+    case "srp": return "Sistema de Registro de Pre\u00e7os";
     case "service-plan": return "Sem DEMO \u00b7 itens de servi\u00e7o";
     case "analytics": return "Vis\u00e3o anal\u00edtica";
     case "repactuation": return "Repactua\u00e7\u00e3o";
@@ -53,7 +59,17 @@ function areaLabel(area: AppArea): string {
 function moduleLabel(area: AppArea): string {
   if (area === "repactuation" || area === "readjustment" || area === "rebalance") return "Recomposição";
   if (area === "tax-transition" || area === "renewal" || area === "linked-account") return "Apoio contratual";
+  if (area === "dashboard") return "Painel";
   return "PCFP";
+}
+
+function breadcrumbSection(area: AppArea): string {
+  if (area === "dashboard") return "Vis\u00e3o geral";
+  if (area === "dispensa") return "Contrata\u00e7\u00e3o direta";
+  if (area === "srp") return "Registro de pre\u00e7os";
+  if (area === "repactuation" || area === "readjustment" || area === "rebalance") return "Recomposi\u00e7\u00e3o de custos";
+  if (area === "tax-transition" || area === "renewal" || area === "linked-account") return "Apoio contratual";
+  return "Licita\u00e7\u00e3o";
 }
 
 function TopbarChevron({ direction = "down" }: { direction?: "down" | "right" }) {
@@ -231,13 +247,16 @@ export function AccessShell({ children, activeArea, onNavigate }: { children: Re
           <nav className="sidebar-nav" aria-label="Navegação principal">
             <details className="sidebar-overview" open>
               <summary className="sidebar-section-trigger"><span>Visão geral</span><SidebarChevron /></summary>
-              <button className="sidebar-link sidebar-link-disabled" type="button" disabled aria-label="Painel: em breve">
-                <NavigationIcon name="dashboard" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Painel</span><small className="sidebar-item-status">Em breve</small></span>
+              <button className={`sidebar-link ${activeArea === "dashboard" ? "sidebar-link-active" : ""}`} type="button" aria-current={activeArea === "dashboard" ? "page" : undefined} onClick={() => { setMobileNavOpen(false); onNavigate("dashboard"); }}>
+                <NavigationIcon name="dashboard" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Painel</span><small className="sidebar-item-status">Início e modelos</small></span>
               </button>
             </details>
             <details className="sidebar-menu-group" open>
-              <summary className="sidebar-section-trigger"><span>PCFP</span><span className="sidebar-count">5</span><SidebarChevron /></summary>
+              <summary className="sidebar-section-trigger"><span>PCFP</span><span className="sidebar-count">6</span><SidebarChevron /></summary>
               <div className="sidebar-subnav">
+                <button className={`sidebar-link ${activeArea === "ai-builder" ? "sidebar-link-active" : ""}`} type="button" aria-current={activeArea === "ai-builder" ? "page" : undefined} onClick={() => { setMobileNavOpen(false); onNavigate("ai-builder"); }}>
+                  <NavigationIcon name="spark" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Montar com IA</span><small className="sidebar-item-status">Rascunho rápido</small></span>
+                </button>
                 <button className={`sidebar-link ${activeArea === "pcfp" ? "sidebar-link-active" : ""}`} type="button" aria-current={activeArea === "pcfp" ? "page" : undefined} onClick={() => { setMobileNavOpen(false); onNavigate("pcfp"); }}>
                   <NavigationIcon name="tender" /><span>{"Licita\u00e7\u00e3o"}</span>
                 </button>
@@ -247,18 +266,18 @@ export function AccessShell({ children, activeArea, onNavigate }: { children: Re
                 <button className={`sidebar-link ${activeArea === "analytics" ? "sidebar-link-active" : ""}`} type="button" aria-current={activeArea === "analytics" ? "page" : undefined} onClick={() => { setMobileNavOpen(false); onNavigate("analytics"); }}>
                   <NavigationIcon name="registry" /><span className="sidebar-link-copy"><span className="sidebar-link-label">{"Vis\u00e3o anal\u00edtica"}</span><small className="sidebar-item-status">Módulos 1 a 6</small></span>
                 </button>
-                <span className="sidebar-link sidebar-link-disabled" aria-disabled="true">
-                  <NavigationIcon name="direct" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Dispensa de licitação</span><small className="sidebar-item-status">Em breve</small></span>
-                </span>
-                <span className="sidebar-link sidebar-link-disabled" aria-disabled="true">
-                  <NavigationIcon name="registry" /><span className="sidebar-link-copy"><span className="sidebar-link-label">SRP</span><small className="sidebar-item-status">Em breve</small></span>
-                </span>
+                <button className={`sidebar-link ${activeArea === "dispensa" ? "sidebar-link-active" : ""}`} type="button" aria-current={activeArea === "dispensa" ? "page" : undefined} onClick={() => { setMobileNavOpen(false); onNavigate("dispensa"); }}>
+                  <NavigationIcon name="direct" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Dispensa de licitação</span><small className="sidebar-item-status">Art. 75, Lei 14.133</small></span>
+                </button>
+                <button className={`sidebar-link ${activeArea === "srp" ? "sidebar-link-active" : ""}`} type="button" aria-current={activeArea === "srp" ? "page" : undefined} onClick={() => { setMobileNavOpen(false); onNavigate("srp"); }}>
+                  <NavigationIcon name="registry" /><span className="sidebar-link-copy"><span className="sidebar-link-label">SRP</span><small className="sidebar-item-status">Registro de preços</small></span>
+                </button>
               </div>
             </details>
             <details className="sidebar-menu-group">
               <summary className="sidebar-section-trigger"><span>Recomposição de custos</span><span className="sidebar-count">3</span><SidebarChevron /></summary>
               <div className="sidebar-subnav">
-                <button className={`sidebar-link ${activeArea === "repactuation" ? "sidebar-link-active" : ""}`} type="button" aria-current={activeArea === "repactuation" ? "page" : undefined} onClick={() => { setMobileNavOpen(false); onNavigate("repactuation"); }}><NavigationIcon name="repactuation" /><span className="sidebar-link-copy"><span className="sidebar-link-label">{"Repactua\u00e7\u00e3o"}</span><small className="sidebar-item-status">Simula\u00e7\u00e3o dispon\u00edvel</small></span></button>
+                <button className={`sidebar-link ${activeArea === "repactuation" ? "sidebar-link-active" : ""}`} type="button" aria-current={activeArea === "repactuation" ? "page" : undefined} onClick={() => { setMobileNavOpen(false); onNavigate("repactuation"); }}><NavigationIcon name="repactuation" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Repactuação</span><small className="sidebar-item-status">Simulação disponível</small></span></button>
                 <button className={`sidebar-link ${activeArea === "readjustment" ? "sidebar-link-active" : ""}`} type="button" aria-current={activeArea === "readjustment" ? "page" : undefined} onClick={() => { setMobileNavOpen(false); onNavigate("readjustment"); }}><NavigationIcon name="adjustment" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Reajuste</span><small className="sidebar-item-status">Simulação disponível</small></span></button>
                 <button className={`sidebar-link ${activeArea === "rebalance" ? "sidebar-link-active" : ""}`} type="button" aria-current={activeArea === "rebalance" ? "page" : undefined} onClick={() => { setMobileNavOpen(false); onNavigate("rebalance"); }}><NavigationIcon name="balance" /><span className="sidebar-link-copy"><span className="sidebar-link-label">Reequilíbrio/Revisão</span><small className="sidebar-item-status">Simulação disponível</small></span></button>
               </div>
@@ -303,13 +322,14 @@ export function AccessShell({ children, activeArea, onNavigate }: { children: Re
                 </summary>
                 <div className="topbar-product-panel">
                   <p>MÓDULOS</p>
+                  <button className={`topbar-product-option ${moduleLabel(activeArea) === "Painel" ? "topbar-product-option-active" : ""}`} type="button" aria-current={moduleLabel(activeArea) === "Painel" ? "page" : undefined} onClick={() => { productMenuRef.current?.removeAttribute("open"); onNavigate("dashboard"); }}><NavigationIcon name="dashboard" /><span>Painel inicial</span>{moduleLabel(activeArea) === "Painel" && <small>Atual</small>}</button>
                   <button className={`topbar-product-option ${moduleLabel(activeArea) === "PCFP" ? "topbar-product-option-active" : ""}`} type="button" aria-current={moduleLabel(activeArea) === "PCFP" ? "page" : undefined} onClick={() => { productMenuRef.current?.removeAttribute("open"); onNavigate("pcfp"); }}><ProductGridIcon /><span>PCFP · Licitação</span>{moduleLabel(activeArea) === "PCFP" && <small>Atual</small>}</button>
                   <button className={`topbar-product-option ${moduleLabel(activeArea) === "Recomposição" ? "topbar-product-option-active" : ""}`} type="button" aria-current={moduleLabel(activeArea) === "Recomposição" ? "page" : undefined} onClick={() => { productMenuRef.current?.removeAttribute("open"); onNavigate("repactuation"); }}><NavigationIcon name="recomposition" /><span>Recomposição de custos</span>{moduleLabel(activeArea) === "Recomposição" && <small>Atual</small>}</button>
                   <button className={`topbar-product-option ${moduleLabel(activeArea) === "Apoio contratual" ? "topbar-product-option-active" : ""}`} type="button" aria-current={moduleLabel(activeArea) === "Apoio contratual" ? "page" : undefined} onClick={() => { productMenuRef.current?.removeAttribute("open"); onNavigate("tax-transition"); }}><NavigationIcon name="general" /><span>Apoio contratual</span>{moduleLabel(activeArea) === "Apoio contratual" && <small>Atual</small>}</button>
                 </div>
               </details>
               <svg className="topbar-breadcrumb-separator" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 3.5 5 4.5-5 4.5" /></svg>
-              <nav className="shell-breadcrumb" aria-label="Localiza\u00e7\u00e3o atual"><span>{activeArea === "pcfp" || activeArea === "service-plan" || activeArea === "analytics" ? "Licita\u00e7\u00e3o" : activeArea === "repactuation" || activeArea === "readjustment" || activeArea === "rebalance" ? "Recomposi\u00e7\u00e3o de custos" : "Apoio contratual"}</span><svg className="topbar-breadcrumb-separator" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 3.5 5 4.5-5 4.5" /></svg><strong>{areaLabel(activeArea)}</strong></nav>
+              <nav className="shell-breadcrumb" aria-label="Localiza\u00e7\u00e3o atual"><span>{breadcrumbSection(activeArea)}</span><svg className="topbar-breadcrumb-separator" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 3.5 5 4.5-5 4.5" /></svg><strong>{areaLabel(activeArea)}</strong></nav>
             </div>
             <div className="shell-topbar-actions">
               <details className="topbar-account-menu" ref={accountMenuRef}>

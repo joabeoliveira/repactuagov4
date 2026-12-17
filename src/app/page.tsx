@@ -31,12 +31,19 @@ import type { AppArea } from "./access-shell";
 import { ContractTools } from "./contract-tools";
 import { ServicePlanPlanner } from "./service-plan-planner";
 import { AnalyticsPanel } from "./analytics-panel";
-import type { ReadjustmentDraft, ReequilibriumDraft, RepactuationDraft } from "./contract-tools";
+import type { ReadjustmentDraft, RecompositionKind, ReequilibriumDraft, RepactuationDraft } from "./contract-tools";
 import { PlanManager } from "./plan-manager";
 import type { PlanSnapshot } from "./plan-snapshot";
 import { CctLibraryPanel } from "./cct-library-panel";
 import type { CctLibraryRecord } from "./cct-library-panel";
 import { buildTemplateInput, PCFP_TEMPLATES } from "./template-catalog";
+import { DashboardPanel, type DashboardNavigationArea } from "./dashboard-panel";
+import { AIPlanBuilder } from "./ai-plan-builder";
+import { applyPlanDraftPosts } from "./plan-draft-apply";
+import { SpreadsheetView } from "./spreadsheet-view";
+import { applyReadjustmentToInput, applyReequilibriumToInput, applyRepactuationToInput } from "./recomposition-apply";
+import { createDefaultProcurementSettings, type ProcurementSettings } from "./procurement-mode";
+import { ProcurementPanel, ProcurementSummary } from "./procurement-panel";
 
 type ActiveStep = 1 | 2 | 3 | 4;
 type BenefitReference = { source: string; date: string };
@@ -130,12 +137,19 @@ function createPost(id: string, index: number): PostInput {
 }
 
 export default function Home() {
+  return <PlanilhaGovWorkspace initialArea="dashboard" />;
+}
+
+export function PlanilhaGovWorkspace({ initialArea = "dashboard" }: { initialArea?: AppArea }) {
   const [input, setInput] = useState<CalculationInput>(createDemoInput);
   const [taxProfileDrafts, setTaxProfileDrafts] = useState(createTaxProfileDrafts);
   const [taxFieldsVersion, setTaxFieldsVersion] = useState(0);
   const [manuallyAdjustedCoverage, setManuallyAdjustedCoverage] = useState<Set<string>>(new Set());
   const [activeStep, setActiveStep] = useState<ActiveStep>(1);
-  const [activeArea, setActiveArea] = useState<AppArea>("pcfp");
+  const [activeArea, setActiveArea] = useState<AppArea>(initialArea);
+  const [viewMode, setViewMode] = useState<"wizard" | "spreadsheet">("wizard");
+  const [procurement, setProcurement] = useState<ProcurementSettings>(() => createDefaultProcurementSettings("LICITACAO"));
+  const [aiNotes, setAiNotes] = useState<string[]>([]);
   const [serviceTemplateId, setServiceTemplateId] = useState<string | null>(null);
   const [expandedModules, setExpandedModules] = useState<Set<string>>(new Set(["M1"]));
   const [auditNotes, setAuditNotes] = useState<AuditNotes>({});
@@ -289,7 +303,8 @@ export default function Home() {
     auditNotes,
     benefitReferences,
     cctRecords,
-  }), [result.engineVersion, input, taxProfileDrafts, manuallyAdjustedCoverage, activeStep, expandedModules, auditNotes, benefitReferences, cctRecords]);
+    procurement,
+  }), [result.engineVersion, input, taxProfileDrafts, manuallyAdjustedCoverage, activeStep, expandedModules, auditNotes, benefitReferences, cctRecords, procurement]);
 
   function updateContractText(field: "municipalityId", value: string) {
     setInput((current) => ({ ...current, contract: { ...current.contract, [field]: value } }));
@@ -496,11 +511,90 @@ export default function Home() {
     setAuditNotes(snapshot.auditNotes);
     setBenefitReferences(snapshot.benefitReferences);
     setCctRecords(snapshot.cctRecords);
+    setProcurement(snapshot.procurement ?? createDefaultProcurementSettings("LICITACAO"));
+    setAiNotes([]);
     setTaxTransitionOptions({ enabled: false, targetRate: "0.063", includeInIssBase: false, creditableInputShare: "0", effectiveCreditRate: "0", hybridRegime: false, hybridRetainedTaxRate: "0" });
     setRepactuationDraft({ enabled: false, retroactiveMonths: 0, inputIndex: "0", inputIndexByPost: {}, newSalaryBaseByPost: {}, newBenefitsByPost: {} });
     setRenewalOptions({ year: 2, zeroWorkedNotice: true, zeroWorkedNoticeReflexes: true, residualIndemnifiedNoticeFactor: "0.1", zeroAmortizableInputs: true });
     setActiveArea("pcfp");
     setTaxFieldsVersion((current) => current + 1);
+  }
+
+  function handleNavigate(area: AppArea | DashboardNavigationArea) {
+    if (area === "dispensa") {
+      setProcurement((current) => ({ ...current, mode: "DISPENSA" }));
+      setActiveArea("pcfp");
+      setActiveStep(1);
+      return;
+    }
+    if (area === "srp") {
+      setProcurement((current) => ({ ...current, mode: "SRP" }));
+      setActiveArea("pcfp");
+      setActiveStep(1);
+      return;
+    }
+    if (area === "pcfp") {
+      setProcurement((current) => ({ ...current, mode: "LICITACAO" }));
+    }
+    setActiveArea(area);
+  }
+
+  function handleStartBlank() {
+    const hasChanges = JSON.stringify(input) !== JSON.stringify(createDemoInput()) ||
+      selectedPlanId !== null || cctRecords.length > 0 || Object.keys(auditNotes).length > 0 ||
+      Object.keys(benefitReferences).length > 0 || manuallyAdjustedCoverage.size > 0;
+    if (hasChanges && !window.confirm("Iniciar uma planilha em branco substituirá os postos e alterações desta sessão. Deseja continuar?")) return;
+    setInput(createDemoInput());
+    setTaxProfileDrafts(createTaxProfileDrafts());
+    setTaxFieldsVersion((current) => current + 1);
+    setManuallyAdjustedCoverage(new Set());
+    setAuditNotes({});
+    setBenefitReferences({});
+    setCctRecords([]);
+    setAiNotes([]);
+    setSelectedPlanId(null);
+    setActiveStep(1);
+    setViewMode("wizard");
+    setActiveArea("pcfp");
+  }
+
+  function handleApplyRecomposition(kind: RecompositionKind) {
+    if (kind === "repactuation" && repactuationState.options) {
+      const options = repactuationState.options;
+      setInput((current) => applyRepactuationToInput(current, options));
+      setRepactuationDraft({ enabled: false, retroactiveMonths: 0, inputIndex: "0", inputIndexByPost: {}, newSalaryBaseByPost: {}, newBenefitsByPost: {} });
+      setActiveArea("pcfp");
+      return;
+    }
+    if (kind === "readjustment" && readjustmentState.projection) {
+      const applicationDate = readjustmentDraft.applicationDate || defaultApplicationDate;
+      const indexRate = new Decimal(readjustmentDraft.indexRate.trim() || "0").div(100).toString();
+      setInput((current) => applyReadjustmentToInput(current, {
+        indexName: readjustmentDraft.indexName,
+        indexRate,
+        applicationDate,
+        applyToLabor: readjustmentDraft.applyToLabor,
+        retroactiveMonths: readjustmentDraft.retroactiveMonths,
+      }));
+      setReadjustmentDraft({ enabled: false, indexName: "IPCA", indexRate: "0", applicationDate: "", applyToLabor: false, retroactiveMonths: 0 });
+      setActiveArea("pcfp");
+      return;
+    }
+    if (kind === "reequilibrium" && reequilibriumState.projection) {
+      const rate = (value: string) => new Decimal(value.trim() || "0").div(100).toString();
+      setInput((current) => applyReequilibriumToInput(current, {
+        variations: {
+          labor: rate(reequilibriumDraft.laborVariation),
+          benefits: rate(reequilibriumDraft.benefitsVariation),
+          inputs: rate(reequilibriumDraft.inputsVariation),
+        },
+        retroactiveMonths: reequilibriumDraft.retroactiveMonths,
+        cause: reequilibriumDraft.cause,
+        justification: reequilibriumDraft.justification,
+      }));
+      setReequilibriumDraft({ enabled: false, laborVariation: "0", benefitsVariation: "0", inputsVariation: "0", retroactiveMonths: 0, cause: "FATO_IMPREVISIVEL", justification: "" });
+      setActiveArea("pcfp");
+    }
   }
 
   function setModuleExpanded(code: string, expanded: boolean) {
@@ -558,13 +652,61 @@ export default function Home() {
     setExpandedModules(expanded ? new Set(modules.map((module) => module.code)) : new Set());
   }
 
+  const shellActiveArea: AppArea =
+    activeArea === "pcfp" && procurement.mode === "DISPENSA"
+      ? "dispensa"
+      : activeArea === "pcfp" && procurement.mode === "SRP"
+        ? "srp"
+        : activeArea;
+
+  const draftSummary = useMemo(() => ({
+    title: input.posts.map((post) => post.role).filter(Boolean).slice(0, 2).join(" + ") || "Planilha em edição",
+    postCount: input.posts.reduce((total, post) => total + (Number(post.quantity) || 0), 0),
+    monthlyTotal: contractResult?.totalMonthly ?? "0.00",
+  }), [input.posts, contractResult?.totalMonthly]);
+
   return (
-    <AccessShell activeArea={activeArea} onNavigate={setActiveArea}>
-      {activeArea === "service-plan" ? (
+    <AccessShell activeArea={shellActiveArea} onNavigate={handleNavigate}>
+      {activeArea === "dashboard" ? (
+        <DashboardPanel
+          templates={PCFP_TEMPLATES}
+          draftSummary={draftSummary}
+          onOpenTemplate={(templateId) => {
+            const tpl = PCFP_TEMPLATES.find((item) => item.id === templateId);
+            if (tpl?.regime === "SEM_DEMO") {
+              setServiceTemplateId(templateId);
+              setActiveArea("service-plan");
+            } else {
+              applyTemplate(templateId);
+            }
+          }}
+          onStartBlank={handleStartBlank}
+          onStartWithAi={() => setActiveArea("ai-builder")}
+          onNavigate={handleNavigate}
+          formatCurrency={formatCurrency}
+        />
+      ) : activeArea === "ai-builder" ? (
+        <main className="app-shell">
+          <AIPlanBuilder
+            referenceDate={input.referenceDate}
+            municipality={input.contract.municipalityId}
+            currentPostCount={input.posts.length}
+            onApply={(posts, mode, notes) => {
+              setInput((current) => ({
+                ...current,
+                posts: applyPlanDraftPosts(current.posts, posts, mode),
+              }));
+              setAiNotes(notes);
+              setViewMode("spreadsheet");
+              setActiveArea("pcfp");
+            }}
+          />
+        </main>
+      ) : activeArea === "service-plan" ? (
         <ServicePlanPlanner initialTemplateId={serviceTemplateId} />
       ) : activeArea === "analytics" ? (
         <AnalyticsPanel input={input} result={result} />
-      ) : activeArea !== "pcfp" ? (
+      ) : activeArea !== "pcfp" && activeArea !== "dispensa" && activeArea !== "srp" ? (
         <ContractTools
           area={activeArea}
           input={input}
@@ -592,16 +734,53 @@ export default function Home() {
           reequilibriumProjection={reequilibriumState.projection}
           reequilibriumError={reequilibriumState.error}
           onReequilibriumChange={(patch) => setReequilibriumDraft((current) => ({ ...current, ...patch }))}
+          defaultApplicationDate={defaultApplicationDate}
+          onExport={(format) => void exportXlsx(format)}
+          exporting={exportingXlsx}
+          exportError={exportError}
+          onApplyToBase={handleApplyRecomposition}
           formatCurrency={formatCurrency}
         />
       ) : (
       <main className="app-shell">
 
       <section className="intro">
-        <p className="eyebrow">PLANEJAMENTO DA CONTRATAÇÃO</p>
-        <h1>Planilha de custos e formação de preços</h1>
-        <p>Monte um cenário DEMO e acompanhe a memória de cálculo. O rascunho fica nesta sessão até você salvar explicitamente uma versão na sua conta.</p>
+        <div className="intro-header-row">
+          <div>
+            <p className="eyebrow">PLANEJAMENTO DA CONTRATAÇÃO</p>
+            <h1>Planilha de custos e formação de preços</h1>
+            <p>Monte um cenário DEMO e acompanhe a memória de cálculo. O rascunho fica nesta sessão até você salvar explicitamente uma versão na sua conta.</p>
+          </div>
+          <div className="view-mode-switcher" role="group" aria-label="Modo de visualização da planilha">
+            <button
+              type="button"
+              className={`view-mode-button ${viewMode === "wizard" ? "view-mode-active" : ""}`}
+              aria-pressed={viewMode === "wizard"}
+              onClick={() => setViewMode("wizard")}
+            >
+              Assistente (4 passos)
+            </button>
+            <button
+              type="button"
+              className={`view-mode-button ${viewMode === "spreadsheet" ? "view-mode-active" : ""}`}
+              aria-pressed={viewMode === "spreadsheet"}
+              onClick={() => setViewMode("spreadsheet")}
+            >
+              Planilha (estilo Excel)
+            </button>
+          </div>
+        </div>
       </section>
+
+      {aiNotes.length > 0 && (
+        <div className="notice" role="note">
+          <span className="notice-icon" aria-hidden="true">i</span>
+          <div className="ai-notes-banner">
+            <strong>Premissas aplicadas da proposta de IA (confira antes de usar):</strong>
+            <ul>{aiNotes.map((note, idx) => <li key={idx}>{note}</li>)}</ul>
+          </div>
+        </div>
+      )}
 
       <div className="notice" role="note">
         <span className="notice-icon" aria-hidden="true">i</span>
@@ -618,6 +797,32 @@ export default function Home() {
         onLoad={loadPlan}
       />
 
+      {viewMode === "spreadsheet" ? (
+        <section className="spreadsheet-mode-section">
+          <SpreadsheetView
+            input={input}
+            result={result}
+            onChange={setInput}
+            formatCurrency={formatCurrency}
+            manuallyAdjustedCoverage={manuallyAdjustedCoverage}
+            onCoverageManuallyAdjusted={(postId) => setManuallyAdjustedCoverage((current) => new Set(current).add(postId))}
+          />
+          <div className="panel-actions">
+            <button className="button button-secondary" type="button" onClick={() => setViewMode("wizard")}>
+              Configurar parâmetros e insumos no assistente
+            </button>
+            <div className="spreadsheet-export-actions">
+              <button className="button button-primary" type="button" onClick={() => void exportXlsx()} disabled={exportingXlsx || result.status === "INVALID"}>
+                {exportingXlsx ? "Gerando…" : "Baixar Excel"}
+              </button>
+              <button className="button" type="button" onClick={() => void exportXlsx("pdf")} disabled={exportingXlsx || result.status === "INVALID"}>
+                Baixar PDF
+              </button>
+            </div>
+          </div>
+        </section>
+      ) : (
+      <>
       <nav className="stepper" aria-label="Etapas da planilha">
         <StepButton number={1} label="Escopo e parâmetros" activeStep={activeStep} onClick={() => setActiveStep(1)} />
         <span className="step-connector" aria-hidden="true" />
@@ -691,6 +896,14 @@ export default function Home() {
                   </Field>
                 </div>
               </fieldset>
+
+              <ProcurementPanel
+                settings={procurement}
+                onChange={setProcurement}
+                input={input}
+                result={result}
+                formatCurrency={formatCurrency}
+              />
 
               <fieldset className="form-section">
                 <legend>Regime e perfil tributário</legend>
@@ -983,6 +1196,12 @@ export default function Home() {
               <span>Valor global · {input.contract.durationMonths} meses</span>
               <strong>{result.status === "INVALID" ? "—" : formatCurrency(globalTotal)}</strong>
             </div>
+            <ProcurementSummary
+              settings={procurement}
+              input={input}
+              result={result}
+              formatCurrency={formatCurrency}
+            />
             <p className="summary-caption">Calculado pelo motor {result.engineVersion}. Valores não homologados exigem revisão técnica.</p>
 
             <div className="summary-export">
@@ -1056,6 +1275,8 @@ export default function Home() {
           <p className="aside-disclaimer">Ferramenta de apoio à decisão administrativa. Não substitui análise técnica ou manifestação jurídica.</p>
         </aside>
       </div>
+      </>
+      )}
 
       <footer className="page-footer">
         <span>PlanilhaGov · ambiente demonstrativo</span>

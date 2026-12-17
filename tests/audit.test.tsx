@@ -1,18 +1,29 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AuditPanel } from "../src/app/audit-panel";
-import { AccessShell } from "../src/app/access-shell";
-import { ContractTools } from "../src/app/contract-tools";
-import { ServicePlanPlanner } from "../src/app/service-plan-planner";
-import { AnalyticsPanel } from "../src/app/analytics-panel";
-import { createDemoInput } from "../src/app/demo-input";
-import { rubricRateNotes } from "../src/app/module-rates";
-import { calculate, calculateLinkedAccount, calculateReadjustment, calculateReequilibrium, calculateRepactuation, projectRenewal, simulateTaxTransition } from "../src/engine/index";
-import { createTaxProfileDrafts, updateProfileRate } from "../src/app/tax-profiles";
-import Home from "../src/app/page";
-import { describeCoverage, updatePostSchedule } from "../src/app/coverage";
-import { currencyFromDigits, formatCurrency, parsePastedCurrency } from "../src/app/currency-input";
+
+registerHooks({
+  load(url, context, nextLoad) {
+    if (url.endsWith(".css")) {
+      return { format: "module", source: "export default {};", shortCircuit: true };
+    }
+    return nextLoad(url, context);
+  },
+});
+
+const { AuditPanel } = await import("../src/app/audit-panel");
+const { AccessShell } = await import("../src/app/access-shell");
+const { ContractTools } = await import("../src/app/contract-tools");
+const { ServicePlanPlanner } = await import("../src/app/service-plan-planner");
+const { AnalyticsPanel } = await import("../src/app/analytics-panel");
+const { createDemoInput } = await import("../src/app/demo-input");
+const { rubricRateNotes } = await import("../src/app/module-rates");
+const { calculate, calculateLinkedAccount, calculateReadjustment, calculateReequilibrium, calculateRepactuation, projectRenewal, simulateTaxTransition } = await import("../src/engine/index");
+const { createTaxProfileDrafts, updateProfileRate } = await import("../src/app/tax-profiles");
+const { default: Home, PlanilhaGovWorkspace } = await import("../src/app/page");
+const { describeCoverage, updatePostSchedule } = await import("../src/app/coverage");
+const { currencyFromDigits, formatCurrency, parsePastedCurrency } = await import("../src/app/currency-input");
 import type { CalculationResult, Warning } from "../src/engine/types";
 
 const warning: Warning = { code: "PARAMETER_NOT_HOMOLOGATED", severity: "WARNING", message: "Parâmetro INSS não está homologado." };
@@ -131,11 +142,17 @@ test("mantém a precisão das taxas tributárias na memória e no resumo", () =>
 });
 
 test("permite selecionar os quatro perfis tributários, incluindo Simples e CPRB", () => {
-  const html = renderToStaticMarkup(<Home />);
+  const html = renderToStaticMarkup(<PlanilhaGovWorkspace initialArea="pcfp" />);
   assert.match(html, /<option value="SIMPLES_ANEXO_IV">Simples Nacional · Anexo IV<\/option>/);
   assert.match(html, /<option value="DESONERADO_CPRB">Desonerado · CPRB<\/option>/);
   assert.doesNotMatch(html, /value="SIMPLES_ANEXO_IV" disabled|disabled="" value="SIMPLES_ANEXO_IV"/);
   assert.doesNotMatch(html, /value="DESONERADO_CPRB" disabled|disabled="" value="DESONERADO_CPRB"/);
+});
+
+test("página inicial exibe o Painel de entrada com caminhos rápidos", () => {
+  const html = renderToStaticMarkup(<Home />);
+  assert.match(html, /Começar com IA/);
+  assert.match(html, /Usar um modelo pronto/);
 });
 
 test("mantem a area selecionada no menu e a planilha montada no conteudo de apoio", () => {

@@ -130,6 +130,7 @@ summary:focus-visible {
 button.sidebar-link-disabled:disabled { opacity: 1; }
 .sidebar-link-disabled:hover { background: transparent; }
 .sidebar-item-status { margin: 0; color: var(--muted); font-size: 10px; font-weight: 400; line-height: 1.2; text-align: left; }
+.sidebar-link-active .sidebar-item-status { color: rgb(255 255 255 / 0.85); }
 .sidebar-icon { width: 16px; height: 16px; flex: 0 0 16px; color: currentColor; }
 .sidebar-link-active .sidebar-icon { color: var(--surface); }
 .sidebar-overview .sidebar-icon { color: var(--blue-dark); }
@@ -1706,4 +1707,85 @@ button.sidebar-link-disabled:disabled { opacity: 1; }
 @media (max-width: 680px) {
   .analytics-panel .panel-heading { align-items: flex-start; }
   .analytics-post-field { max-width: none; }
+}
+
+.intro-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.view-mode-switcher {
+  display: inline-flex;
+  padding: 4px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  gap: 4px;
+}
+
+.view-mode-button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: calc(var(--radius-control) - 2px);
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.view-mode-button:hover {
+  color: var(--ink);
+  background: var(--surface-secondary);
+}
+
+.view-mode-button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.view-mode-active {
+  background: var(--surface);
+  color: var(--blue);
+  font-weight: 600;
+  box-shadow: var(--shadow-card);
+}
+
+.spreadsheet-mode-section {
+  display: grid;
+  gap: 16px;
+}
+
+.spreadsheet-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.contract-tools-page,
+.contract-tool-panel {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ai-notes-banner ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+
+@media (max-width: 680px) {
+  .view-mode-switcher {
+    width: 100%;
+  }
+  .view-mode-button {
+    flex: 1 1 0;
+    min-height: 44px;
+  }
 }

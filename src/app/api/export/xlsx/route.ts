@@ -318,6 +318,7 @@ export async function POST(request: Request) {
       linkedAccount,
       ...(repactuation ? { repactuation } : {}),
       ...(taxTransition ? { taxTransition } : {}),
+      ...(snapshot.procurement ? { procurement: snapshot.procurement } : {}),
     });
     return exportResponse(model, format);
   } catch (error) {

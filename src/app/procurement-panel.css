@@ -1,0 +1,312 @@
+.procurement-fieldset {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.procurement-fieldset legend {
+  padding: 0 var(--space-2);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.procurement-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.procurement-mode-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: var(--space-3);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.procurement-mode-card:hover {
+  background: var(--blue-soft);
+}
+
+.procurement-mode-card.is-selected {
+  border-color: var(--blue);
+  background: var(--blue-pale);
+}
+
+.procurement-mode-card input {
+  margin-top: 3px;
+  accent-color: var(--blue);
+}
+
+.procurement-mode-card strong,
+.procurement-mode-card small {
+  display: block;
+}
+
+.procurement-mode-card strong {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.procurement-mode-card small {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.procurement-body {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.procurement-fields-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.procurement-field {
+  display: grid;
+  gap: var(--space-1);
+  align-content: start;
+}
+
+.procurement-field label {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.procurement-field input,
+.procurement-field select,
+.procurement-field textarea {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.procurement-field textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+
+.procurement-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.procurement-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.procurement-banner svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  margin-top: 2px;
+}
+
+.procurement-banner-info {
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+.procurement-banner-ok {
+  background: var(--green-bg);
+  color: var(--green);
+}
+
+.procurement-banner-warning {
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+
+.procurement-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-control);
+  background: var(--blue-soft);
+}
+
+.procurement-metric {
+  display: grid;
+  gap: 2px;
+}
+
+.procurement-metric span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.procurement-metric strong {
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.procurement-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.procurement-status-pill svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+}
+
+.procurement-status-ok {
+  background: var(--green-bg);
+  color: var(--green);
+}
+
+.procurement-status-warning {
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+
+.procurement-status-info {
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+.procurement-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.procurement-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.procurement-table th,
+.procurement-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line-subtle);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.procurement-table th {
+  background: var(--blue-soft);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.procurement-table td.is-numeric,
+.procurement-table th.is-numeric {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.procurement-table tfoot td {
+  border-bottom: 0;
+  background: var(--blue-soft);
+  font-weight: 600;
+}
+
+.procurement-qty-input {
+  width: 88px;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.procurement-summary-chip {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--blue-soft);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.procurement-summary-chip svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  margin-top: 2px;
+}
+
+.procurement-summary-chip.is-ok {
+  border-color: var(--green-bg);
+  background: var(--green-bg);
+  color: var(--green);
+}
+
+.procurement-summary-chip.is-warning {
+  border-color: var(--amber-bg);
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+
+.procurement-summary-chip.is-info {
+  border-color: var(--info-bg);
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+.procurement-summary-chip strong {
+  color: var(--ink);
+}
+
+@media (max-width: 900px) {
+  .procurement-mode-grid,
+  .procurement-fields-row,
+  .procurement-metrics {
+    grid-template-columns: 1fr;
+  }
+}

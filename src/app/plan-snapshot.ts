@@ -1,6 +1,7 @@
 import type { CalculationInput } from "@/engine/types";
 import type { AuditNotes } from "./audit-panel";
 import type { CctLibraryRecord } from "./cct-library-panel";
+import type { ProcurementSettings } from "./procurement-mode";
 import type { createTaxProfileDrafts } from "./tax-profiles";
 
 export type PlanSnapshot = {
@@ -14,6 +15,7 @@ export type PlanSnapshot = {
   auditNotes: AuditNotes;
   benefitReferences: Record<string, { source: string; date: string }>;
   cctRecords: CctLibraryRecord[];
+  procurement?: ProcurementSettings;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -129,13 +131,32 @@ function isCalculationInput(value: unknown): value is CalculationInput {
     optional(parameter.base, (v) => ["SALARY_BASE", "MODULE1", "MODULE1_PLUS_21", "FGTS_BASE", "CUSTOM"].includes(String(v))));
 }
 
+function isQuantityMap(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const entries = Object.entries(value);
+  return entries.length <= 200 && entries.every(([key, qty]) => isText(key, 100) && (qty === "" || isNumber(qty)));
+}
+
+function isProcurementSettings(value: unknown): value is ProcurementSettings {
+  if (!isRecord(value)) return false;
+  if (!["LICITACAO", "DISPENSA", "SRP"].includes(String(value.mode))) return false;
+  if (!isRecord(value.dispensa)) return false;
+  if (!["VALOR_SERVICOS", "EMERGENCIAL", "OUTRA"].includes(String(value.dispensa.hypothesis))) return false;
+  if (!isText(value.dispensa.valueLimit, 40) || (value.dispensa.valueLimit !== "" && !isNumber(value.dispensa.valueLimit))) return false;
+  if (!isText(value.dispensa.legalBasisNote, 2000)) return false;
+  if (!isRecord(value.srp)) return false;
+  if (!isQuantityMap(value.srp.maxQuantityByPost)) return false;
+  if (typeof value.srp.ataMonths !== "number" || !Number.isInteger(value.srp.ataMonths) || value.srp.ataMonths < 1 || value.srp.ataMonths > 120) return false;
+  return optional(value.srp.minQuantityByPost, isQuantityMap);
+}
+
 export function isPlanSnapshot(value: unknown): value is PlanSnapshot {
   if (!isRecord(value) || value.schemaVersion !== 1 || !isText(value.engineVersion, 100) || !isCalculationInput(value.input) ||
     typeof value.activeStep !== "number" || ![1, 2, 3, 4].includes(value.activeStep) || !Array.isArray(value.manuallyAdjustedCoverage) ||
     !value.manuallyAdjustedCoverage.every((id) => isText(id, 100)) || !Array.isArray(value.expandedModules) ||
     !value.expandedModules.every((code) => isText(code, 50)) || !isRecord(value.auditNotes) ||
     !isRecord(value.benefitReferences) || Object.keys(value.benefitReferences).length > 1000 || !Array.isArray(value.cctRecords) || value.cctRecords.length > 100 || !value.cctRecords.every(isCctRecord) ||
-    !isRecord(value.taxProfileDrafts)) return false;
+    !isRecord(value.taxProfileDrafts) || !optional(value.procurement, isProcurementSettings)) return false;
   const drafts = value.taxProfileDrafts;
   if (!isRecord(drafts.LUCRO_PRESUMIDO) || !isRecord(drafts.LUCRO_REAL) ||
     !isNumber(drafts.LUCRO_PRESUMIDO.pis) || !isNumber(drafts.LUCRO_PRESUMIDO.cofins) ||

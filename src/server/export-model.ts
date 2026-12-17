@@ -1,5 +1,12 @@
 import { Decimal, decimalString } from "../../dist/src/engine/decimal.js";
 import type { CalculationInput, CalculationResult, InputItem, LinkedAccountResult, RepactuationResult, RenewalProjection, TaxProfile, TaxTransitionProjection } from "@/engine/types";
+import {
+  dispensaHypothesisLabel,
+  evaluateDispensa,
+  evaluateSrp,
+  procurementModeLabel,
+  type ProcurementSettings,
+} from "../app/procurement-mode";
 
 /**
  * Célula com fórmula A1 e valor em cache (o snapshot exato produzido pelo
@@ -127,6 +134,7 @@ export type ExportAdjustments = {
   linkedAccount?: LinkedAccountResult;
   repactuation?: RepactuationResult;
   taxTransition?: TaxTransitionProjection;
+  procurement?: ProcurementSettings;
 };
 
 const DISCLAIMER = "AMBIENTE DEMONSTRATIVO · Valores e parâmetros não homologados. Confira as fontes e revise os cálculos antes de qualquer uso.";
@@ -180,6 +188,56 @@ function inputRows(input: CalculationInput) {
   });
 }
 
+function procurementSummaryRows(
+  procurement: ProcurementSettings | undefined,
+  input: CalculationInput,
+  result: CalculationResult,
+): ExportCell[][] {
+  if (!procurement) return [];
+  const rows: ExportCell[][] = [
+    ["", ""],
+    ["MODALIDADE DA CONTRATAÇÃO", ""],
+    ["Modalidade", procurementModeLabel(procurement.mode)],
+  ];
+  if (procurement.mode === "DISPENSA") {
+    const evaluation = evaluateDispensa(procurement.dispensa, input, result);
+    rows.push(["Hipótese da dispensa", dispensaHypothesisLabel(procurement.dispensa.hypothesis)]);
+    if (procurement.dispensa.hypothesis === "VALOR_SERVICOS") {
+      rows.push(["Limite de referência informado (R$)", evaluation.limitValue ?? procurement.dispensa.valueLimit]);
+      rows.push([
+        "Situação frente ao limite",
+        evaluation.limitStatus === "WITHIN_LIMIT"
+          ? "Dentro do limite"
+          : evaluation.limitStatus === "ABOVE_LIMIT"
+            ? "Acima do limite"
+            : "Limite inválido",
+      ]);
+    } else if (procurement.dispensa.hypothesis === "EMERGENCIAL") {
+      rows.push([
+        "Prazo emergencial (art. 75, VIII)",
+        evaluation.emergencialExceeds12Months
+          ? "Atenção: vigência superior a 12 meses"
+          : "Compatível (até 12 meses, vedada prorrogação)",
+      ]);
+    }
+    if (procurement.dispensa.legalBasisNote.trim()) {
+      rows.push(["Fundamento informado", procurement.dispensa.legalBasisNote.trim()]);
+    }
+  } else if (procurement.mode === "SRP") {
+    const srpEval = evaluateSrp(procurement.srp, input, result);
+    rows.push(["Vigência estimada da ata (meses)", srpEval.ataMonths]);
+    rows.push(["Valor mensal máximo estimado (R$)", srpEval.totalMonthlyMax]);
+    rows.push(["Valor total estimado da ata (R$)", srpEval.totalAtaValue]);
+    for (const post of srpEval.posts) {
+      rows.push([
+        `SRP · ${post.code} (mín. ${post.minQuantity} / máx. ${post.maxQuantity} · unit. ${post.unitMonthlyPrice})`,
+        post.maxAtaValue,
+      ]);
+    }
+  }
+  return rows;
+}
+
 export function buildExportWorkbookModel(input: CalculationInput, result: CalculationResult, adjustments: ExportAdjustments = {}): ExportWorkbookModel {
   const contract = result.contracts[0];
   const monthly = contract?.totalMonthly ?? "0.00";
@@ -208,6 +266,7 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
       ["", ""],
       ["CONSOLIDAÇÃO POR MÓDULO", ""],
       ...((contract?.modules ?? []).map((module) => [`${module.code} · ${module.label}`, module.total])),
+      ...procurementSummaryRows(adjustments.procurement, input, result),
     ],
   };
 
