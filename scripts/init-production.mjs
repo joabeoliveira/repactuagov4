@@ -1,6 +1,47 @@
+import { betterAuth } from "better-auth";
+import { admin } from "better-auth/plugins";
 import pg from "pg";
 
 const { Pool } = pg;
+
+async function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitForDatabase(pool, maxAttempts = 5) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      return await pool.query(
+        "SELECT current_database() AS db, current_schema() AS schema_name, now() AS server_time, split_part(version(), ' ', 1) || ' ' || split_part(version(), ' ', 2) AS pg_version",
+      );
+    } catch (error) {
+      if (attempt === maxAttempts) throw error;
+      console.log(`Aguardando PostgreSQL ficar pronto (tentativa ${attempt}/${maxAttempts})...`);
+      await sleep(2000);
+    }
+  }
+}
+
+function createAuthInstance(pool, databaseUrl) {
+  const secret = process.env.BETTER_AUTH_SECRET?.trim() ?? "";
+  const baseURL = process.env.BETTER_AUTH_URL?.trim() ?? "";
+  if (!databaseUrl || secret.length < 32 || !baseURL) return null;
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(baseURL);
+  } catch {
+    return null;
+  }
+  return betterAuth({
+    database: pool,
+    secret,
+    baseURL,
+    emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: 12 },
+    plugins: [admin()],
+    rateLimit: { enabled: process.env.NODE_ENV !== "test", storage: "database", window: 60, max: 30 },
+    advanced: { ipAddress: { ipAddressHeaders: [] }, useSecureCookies: parsedUrl.protocol === "https:" },
+  });
+}
 
 function maskDatabaseTarget(connectionString) {
   try {
@@ -172,11 +213,17 @@ async function main() {
 
   const pool = new Pool({ connectionString: databaseUrl });
   try {
-    const ping = await pool.query(
-      "SELECT current_database() AS db, current_schema() AS schema_name, now() AS server_time, split_part(version(), ' ', 1) || ' ' || split_part(version(), ' ', 2) AS pg_version",
-    );
+    const ping = await waitForDatabase(pool);
     const info = ping.rows[0];
     console.log(`Conexão PostgreSQL validada: ${info.pg_version} | banco=${info.db} | schema=${info.schema_name}`);
+
+    const auth = createAuthInstance(pool, databaseUrl);
+    if (auth) {
+      await (await auth.$context).runMigrations();
+      console.log("Migrações de autenticação (Better Auth) verificadas/aplicadas.");
+    } else {
+      console.log("Aviso: BETTER_AUTH_URL ou BETTER_AUTH_SECRET (>= 32 chars) ausentes; pulando migração do Better Auth.");
+    }
 
     await pool.query(CORE_TABLES_DDL);
 
@@ -190,6 +237,24 @@ async function main() {
       console.log(
         'Aviso: tabela "user" (Better Auth) ainda não encontrada. Tabelas da aplicação foram criadas; execute novamente após a migração do Better Auth para vincular as chaves estrangeiras.',
       );
+    }
+
+    const adminEmail = process.env.INITIAL_ADMIN_EMAIL?.trim() ?? "";
+    const adminPassword = process.env.INITIAL_ADMIN_PASSWORD ?? "";
+    if (auth && hasUserTable && adminEmail && adminPassword) {
+      if (adminPassword.length < 12 || adminPassword.length > 128) {
+        console.warn("Aviso: INITIAL_ADMIN_PASSWORD precisa ter entre 12 e 128 caracteres; criação do admin ignorada.");
+      } else {
+        const existingAdmin = await pool.query('SELECT id FROM "user" WHERE lower(email) = lower($1) LIMIT 1', [adminEmail]);
+        if (existingAdmin.rowCount === 0) {
+          await auth.api.createUser({
+            body: { email: adminEmail, password: adminPassword, name: "Administrador", role: "admin" },
+          });
+          console.log("Administrador inicial criado com sucesso. Remova INITIAL_ADMIN_EMAIL e INITIAL_ADMIN_PASSWORD após o primeiro login.");
+        } else {
+          console.log("Administrador inicial já existe; nenhuma alteração necessária.");
+        }
+      }
     }
 
     const tablesResult = await pool.query(

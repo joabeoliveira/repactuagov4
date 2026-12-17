@@ -58,20 +58,17 @@ Configure as variáveis abaixo na aba **Environment** do serviço App no EasyPan
 
 ---
 
-## 5. Inicializar o banco de dados em produção
+## 5. Inicialização automática do banco de dados em produção
 
-Depois do primeiro deploy (com o PostgreSQL 17 ativo e `DATABASE_URL` configurada), execute o script idempotente de inicialização para validar a conectividade e criar as tabelas da aplicação (`plan_documents`, `plan_versions`, `cct_catalog`, `ai_user_limits` e `ai_daily_usage`), além dos índices e do gatilho de imutabilidade de versões:
+Não é necessário executar comandos manuais no console do container:
 
-```bash
-node scripts/init-production.mjs
-```
-
-### Notas de execução
-
-- O script usa apenas Node ESM nativo e o pacote `pg` (sem `tsx` nem `devDependencies`) e **não exibe senhas ou chaves** no log.
-- Ele pode ser executado com segurança mais de uma vez (idempotente).
-- Caso utilize a imagem `runner` do `Dockerfile` (baseada em `.next/standalone`), você pode rodar o script a partir de um job/console com o diretório `scripts/` disponível ou a partir de uma máquina com acesso à rede do banco definindo `DATABASE_URL`.
-- Para preparar também as tabelas do Better Auth e o primeiro usuário administrador em ambiente com `tsx` disponível, utilize `scripts/prepare-auth.ts` e `scripts/create-admin.ts` (removendo `INITIAL_ADMIN_EMAIL` e `INITIAL_ADMIN_PASSWORD` logo após a criação).
+- Quando `DATABASE_URL` está configurada, o próprio `CMD` do `Dockerfile` executa `node scripts/init-production.mjs` de forma idempotente antes de subir `node server.js`:
+  1. aguarda o PostgreSQL 17 aceitar conexões;
+  2. aplica as migrações de autenticação do Better Auth (`user`, `session`, `account`, `verification`);
+  3. cria as tabelas da aplicação (`plan_documents`, `plan_versions`, `cct_catalog`, `ai_user_limits`, `ai_daily_usage`), índices, chaves estrangeiras e o gatilho de imutabilidade;
+  4. se `INITIAL_ADMIN_EMAIL` e `INITIAL_ADMIN_PASSWORD` (12 a 128 caracteres) estiverem definidos e o e-mail ainda não existir, cria o administrador automaticamente (**remova essas duas variáveis após o primeiro login**).
+- Se `DATABASE_URL` não estiver configurada, o container pula a inicialização do banco e inicia normalmente em modo demonstrativo.
+- O script **não exibe senhas ou chaves** nos logs e pode ser reexecutado com segurança a cada redeploy.
 
 ---
 
