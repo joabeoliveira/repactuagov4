@@ -116,7 +116,7 @@ export function ProcurementPanel({
   }
 
   return (
-    <fieldset className="procurement-fieldset">
+    <fieldset className="form-section procurement-section">
       <legend>Modalidade da contratação</legend>
       <div className="procurement-mode-grid" role="radiogroup" aria-label="Modalidade da contratação">
         {MODE_OPTIONS.map((option) => {
@@ -150,8 +150,8 @@ export function ProcurementPanel({
 
       {settings.mode === "DISPENSA" && dispensaEval && (
         <div className="procurement-body">
-          <div className="procurement-fields-row">
-            <div className="procurement-field">
+          <div className="form-grid">
+            <div className="field">
               <label htmlFor="dispensa-hypothesis">Hipótese da dispensa</label>
               <select
                 id="dispensa-hypothesis"
@@ -165,7 +165,7 @@ export function ProcurementPanel({
             </div>
 
             {settings.dispensa.hypothesis === "VALOR_SERVICOS" && (
-              <div className="procurement-field">
+              <div className="field">
                 <label htmlFor="dispensa-value-limit">Limite legal de referência (R$)</label>
                 <CurrencyInput
                   id="dispensa-value-limit"
@@ -232,7 +232,7 @@ export function ProcurementPanel({
           )}
 
           {settings.dispensa.hypothesis === "OUTRA" && (
-            <div className="procurement-field">
+            <div className="field">
               <label htmlFor="dispensa-legal-note">Fundamento legal e observação</label>
               <textarea
                 id="dispensa-legal-note"
@@ -254,8 +254,8 @@ export function ProcurementPanel({
 
       {settings.mode === "SRP" && srpEval && (
         <div className="procurement-body">
-          <div className="procurement-fields-row">
-            <div className="procurement-field">
+          <div className="form-grid">
+            <div className="field">
               <label htmlFor="srp-ata-months">Vigência estimada da ata (meses)</label>
               <input
                 id="srp-ata-months"

@@ -146,20 +146,18 @@ export function AIPlanBuilder({
   const allSelected = draft !== null && draft.posts.length > 0 && selectedIndices.length === draft.posts.length;
 
   return (
-    <section className="ai-plan-builder" aria-label="Montar PCFP com inteligência artificial">
-      <div className="ai-plan-builder-header">
+    <section className="panel ai-plan-builder" aria-label="Montar PCFP com inteligência artificial">
+      <div className="panel-heading">
         <div>
-          <h2 className="ai-plan-builder-title">Montar PCFP com IA</h2>
-          <p className="ai-plan-builder-subtitle">
-            Descreva a contratação em linguagem natural para gerar uma prévia estruturada de postos, jornadas, benefícios e insumos.
-          </p>
+          <p className="eyebrow">DESCRIÇÃO DA CONTRATAÇÃO</p>
+          <h2>Gerar estrutura inicial de postos e insumos</h2>
         </div>
-        <span className="ai-plan-builder-badge">Estimativa orientativa</span>
+        <span className="draft-tag">Estimativa · não homologada</span>
       </div>
 
       <div className="ai-plan-builder-form">
-        <div className="ai-plan-builder-field">
-          <label className="ai-plan-builder-label" htmlFor={`${baseId}-description`}>
+        <div className="field">
+          <label htmlFor={`${baseId}-description`}>
             Descreva a contratação desejada
           </label>
           <textarea
@@ -171,7 +169,7 @@ export function AIPlanBuilder({
             maxLength={1200}
             aria-describedby={`${baseId}-description-hint`}
           />
-          <p id={`${baseId}-description-hint`} className="ai-plan-builder-hint">
+          <p id={`${baseId}-description-hint`} className="field-hint">
             Informe cargos, quantidades, escala e localidade (5 a 1.200 caracteres). Não envie dados pessoais ou sigilosos.
           </p>
         </div>
@@ -193,13 +191,12 @@ export function AIPlanBuilder({
         </div>
 
         <div className="ai-plan-builder-meta-grid">
-          <div className="ai-plan-builder-field">
-            <label className="ai-plan-builder-label" htmlFor={`${baseId}-municipality`}>
+          <div className="field">
+            <label htmlFor={`${baseId}-municipality`}>
               UF / Município (opcional)
             </label>
             <input
               id={`${baseId}-municipality`}
-              className="ai-plan-builder-input"
               type="text"
               value={localMunicipality}
               onChange={(event) => setLocalMunicipality(event.target.value)}
@@ -208,13 +205,12 @@ export function AIPlanBuilder({
             />
           </div>
 
-          <div className="ai-plan-builder-field">
-            <label className="ai-plan-builder-label" htmlFor={`${baseId}-ref-date`}>
+          <div className="field">
+            <label htmlFor={`${baseId}-ref-date`}>
               Data de referência (opcional)
             </label>
             <input
               id={`${baseId}-ref-date`}
-              className="ai-plan-builder-input"
               type="date"
               value={localReferenceDate}
               onChange={(event) => setLocalReferenceDate(event.target.value)}
@@ -225,13 +221,13 @@ export function AIPlanBuilder({
         <div className="ai-plan-builder-actions">
           <button
             type="button"
-            className="ai-plan-builder-btn-primary"
+            className="button button-primary"
             disabled={!canGenerate}
             onClick={() => void handleGenerate()}
           >
             {busy ? "Gerando proposta…" : "Gerar proposta"}
           </button>
-          <span className="ai-plan-builder-hint">
+          <span className="field-hint">
             Uso demonstrativo com limite diário de 30 consultas por rede.
           </span>
         </div>
@@ -346,7 +342,7 @@ export function AIPlanBuilder({
                                 Insumos estimados para {post.role}
                               </p>
                               {post.inputs.length === 0 ? (
-                                <p className="ai-plan-builder-hint">Nenhum insumo sugerido para este posto.</p>
+                                <p className="field-hint">Nenhum insumo sugerido para este posto.</p>
                               ) : (
                                 <table className="ai-plan-builder-subtable">
                                   <thead>
@@ -366,7 +362,7 @@ export function AIPlanBuilder({
                                         <td>
                                           {item.label}
                                           {item.technicalSpecification && (
-                                            <span className="ai-plan-builder-hint" style={{ display: "block" }}>
+                                            <span className="field-hint" style={{ display: "block" }}>
                                               {item.technicalSpecification}
                                             </span>
                                           )}
@@ -412,7 +408,7 @@ export function AIPlanBuilder({
           )}
 
           <div className="ai-plan-builder-apply-bar">
-            <span className="ai-plan-builder-hint">
+            <span className="field-hint">
               {currentPostCount > 0
                 ? `A planilha atual possui ${currentPostCount} ${currentPostCount === 1 ? "posto" : "postos"}.`
                 : "A planilha atual está vazia."}
@@ -420,7 +416,7 @@ export function AIPlanBuilder({
             <div className="ai-plan-builder-actions">
               <button
                 type="button"
-                className="ai-plan-builder-btn-secondary"
+                className="button button-secondary"
                 disabled={selectedIndices.length === 0}
                 onClick={() => handleApply("append")}
               >
@@ -428,7 +424,7 @@ export function AIPlanBuilder({
               </button>
               <button
                 type="button"
-                className="ai-plan-builder-btn-primary"
+                className="button button-primary"
                 disabled={selectedIndices.length === 0}
                 onClick={() => handleApply("replace")}
               >

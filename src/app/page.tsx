@@ -687,6 +687,22 @@ export function PlanilhaGovWorkspace({ initialArea = "dashboard" }: { initialAre
         />
       ) : activeArea === "ai-builder" ? (
         <main className="app-shell">
+          <section className="intro">
+            <p className="eyebrow">PLANEJAMENTO COM INTELIGÊNCIA ARTIFICIAL</p>
+            <h1>Montar planilha de custos com IA</h1>
+            <p>
+              Descreva a contratação em linguagem natural para gerar uma estrutura inicial de postos, jornadas, benefícios e insumos.
+            </p>
+          </section>
+
+          <div className="notice" role="note">
+            <span className="notice-icon" aria-hidden="true">i</span>
+            <p>
+              <strong>Estimativa orientativa por IA.</strong> Os salários, adicionais e preços propostos são referências iniciais
+              não homologadas. Confira a CCT vigente e realize pesquisa de preços antes de utilizar os valores.
+            </p>
+          </div>
+
           <AIPlanBuilder
             referenceDate={input.referenceDate}
             municipality={input.contract.municipalityId}
@@ -807,7 +823,7 @@ export function PlanilhaGovWorkspace({ initialArea = "dashboard" }: { initialAre
             manuallyAdjustedCoverage={manuallyAdjustedCoverage}
             onCoverageManuallyAdjusted={(postId) => setManuallyAdjustedCoverage((current) => new Set(current).add(postId))}
           />
-          <div className="panel-actions">
+          <div className="panel spreadsheet-actions-panel">
             <button className="button button-secondary" type="button" onClick={() => setViewMode("wizard")}>
               Configurar parâmetros e insumos no assistente
             </button>
@@ -815,7 +831,7 @@ export function PlanilhaGovWorkspace({ initialArea = "dashboard" }: { initialAre
               <button className="button button-primary" type="button" onClick={() => void exportXlsx()} disabled={exportingXlsx || result.status === "INVALID"}>
                 {exportingXlsx ? "Gerando…" : "Baixar Excel"}
               </button>
-              <button className="button" type="button" onClick={() => void exportXlsx("pdf")} disabled={exportingXlsx || result.status === "INVALID"}>
+              <button className="button button-secondary" type="button" onClick={() => void exportXlsx("pdf")} disabled={exportingXlsx || result.status === "INVALID"}>
                 Baixar PDF
               </button>
             </div>
@@ -1277,11 +1293,6 @@ export function PlanilhaGovWorkspace({ initialArea = "dashboard" }: { initialAre
       </div>
       </>
       )}
-
-      <footer className="page-footer">
-        <span>PlanilhaGov · ambiente demonstrativo</span>
-        <span>Salvamento de versões é explícito · acesso à planilha continua disponível sem login</span>
-      </footer>
       </main>
       )}
     </AccessShell>

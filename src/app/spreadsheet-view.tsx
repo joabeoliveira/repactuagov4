@@ -334,17 +334,15 @@ export function SpreadsheetView({
   };
 
   return (
-    <section className="sp-shell" aria-label="Modo planilha de custos">
-      <div className="sp-toolbar">
-        <div className="sp-toolbar-title">
-          <p className="sp-eyebrow">MODO PLANILHA · ANEXO VII-D (IN SEGES Nº 5/2017)</p>
-          <div className="sp-title-row">
-            <h2>Grade editável de custos e formação de preços</h2>
-            <span className="sp-badge-demo">DEMO · não homologado</span>
-          </div>
+    <section className="panel sp-shell" aria-label="Modo planilha de custos">
+      <div className="panel-heading">
+        <div>
+          <p className="eyebrow">MODO PLANILHA · ANEXO VII-D (IN SEGES Nº 5/2017)</p>
+          <h2>Grade editável de custos e formação de preços</h2>
         </div>
         <div className="sp-toolbar-actions">
-          <button type="button" className="sp-btn sp-btn-primary" onClick={handleAddPost}>
+          <span className="draft-tag">DEMO · não homologado</span>
+          <button type="button" className="button button-primary" onClick={handleAddPost}>
             <span aria-hidden="true">＋</span> Adicionar posto
           </button>
         </div>

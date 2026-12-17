@@ -350,6 +350,12 @@ export function AccessShell({ children, activeArea, onNavigate }: { children: Re
             </div>
           </header>
           {children}
+          <div className="app-shell page-footer-shell">
+            <footer className="page-footer">
+              <span>PlanilhaGov · ambiente demonstrativo</span>
+              <span>Salvamento de versões é explícito · acesso à planilha continua disponível sem login</span>
+            </footer>
+          </div>
         </div>
       </div>
 

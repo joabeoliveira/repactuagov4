@@ -129,8 +129,7 @@ export function AnalyticsPanel({ input, result }: { input: CalculationInput; res
       <div className="notice" role="note">
         <span className="notice-icon" aria-hidden="true">i</span>
         <p>
-          <strong>Dados desta sessão.</strong> Esta visão apenas lê o resultado calculado; altere os dados na planilha
-          para atualizar os valores. A memória de cálculo não substitui análise técnica ou jurídica.
+          <strong>Ambiente demonstrativo.</strong> Os valores apresentados na visão analítica refletem os parâmetros da sessão atual e não estão homologados.
         </p>
       </div>
 

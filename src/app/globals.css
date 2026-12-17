@@ -33,6 +33,10 @@
   --space-6: 32px;
   --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --surface-subtle: var(--blue-soft);
+  --surface-secondary: var(--blue-pale);
+  --border-subtle: var(--line-subtle);
+  --text-secondary: var(--muted);
   font-family: var(--font-sans);
 }
 
@@ -1425,6 +1429,15 @@ button.sidebar-link-disabled:disabled { opacity: 1; }
   font-size: 12px;
 }
 
+.page-footer-shell {
+  padding-top: 0;
+  padding-bottom: 24px;
+}
+
+.page-footer-shell .page-footer {
+  margin-top: 0;
+}
+
 .page-footer {
   display: flex;
   justify-content: space-between;
@@ -1643,7 +1656,8 @@ button.sidebar-link-disabled:disabled { opacity: 1; }
   }
 }
 
-.contract-tools-page { max-width: 1600px; }
+.contract-tools-page { max-width: 1600px; display: flex; flex-direction: column; }
+.contract-tools-page > .panel + .panel { margin-top: 18px; }
 .contract-tool-panel { display: grid; gap: 18px; }
 .contract-tool-panel .panel-heading { margin-bottom: 0; }
 .tool-result-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--line); }
@@ -1662,7 +1676,8 @@ button.sidebar-link-disabled:disabled { opacity: 1; }
   .contract-tool-panel .panel-heading { align-items: flex-start; }
 }
 
-.analytics-page { display: grid; }
+.analytics-page { display: flex; flex-direction: column; }
+.analytics-page > .panel + .panel { margin-top: 18px; }
 .analytics-panel { display: grid; gap: 18px; }
 .analytics-panel .panel-heading { margin-bottom: 0; }
 .analytics-panel .empty-state { padding: 10px 14px; margin: 0; }
@@ -1758,7 +1773,16 @@ button.sidebar-link-disabled:disabled { opacity: 1; }
 
 .spreadsheet-mode-section {
   display: grid;
-  gap: 16px;
+  gap: 18px;
+}
+
+.spreadsheet-actions-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 24px;
 }
 
 .spreadsheet-export-actions {

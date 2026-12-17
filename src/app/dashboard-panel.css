@@ -1,63 +1,10 @@
-.dash-panel {
+.dashboard-page a.button {
+  text-decoration: none;
+}
+
+.dash-sections {
   display: grid;
   gap: var(--space-5);
-  max-width: 1200px;
-}
-
-.dash-header {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.dash-eyebrow {
-  margin: 0;
-  color: var(--blue);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-}
-
-.dash-header h1 {
-  margin: 0;
-  color: var(--navy);
-  font-size: 26px;
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  line-height: 1.2;
-}
-
-.dash-lead {
-  margin: 0;
-  max-width: 720px;
-  color: var(--muted);
-  font-size: 14px;
-}
-
-.dash-notice {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-  padding: 14px var(--space-4);
-  border: 1px solid var(--amber);
-  border-radius: var(--radius-control);
-  background: var(--amber-bg);
-  color: var(--ink);
-  font-size: 13px;
-}
-
-.dash-notice-badge {
-  flex: 0 0 auto;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--amber);
-  color: var(--amber);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1.4;
-}
-
-.dash-notice p {
-  margin: 0;
 }
 
 .dash-section {
@@ -75,7 +22,7 @@
   color: var(--navy);
   font-size: 15px;
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
 }
 
 .dash-section-header p {
@@ -90,7 +37,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  padding: var(--space-4) var(--space-5);
+  margin-bottom: var(--space-5);
+  padding: 20px var(--space-5);
   border: 1px solid var(--blue);
   border-radius: var(--radius-card);
   background: var(--surface);
@@ -116,8 +64,9 @@
 .dash-draft-copy h2 {
   margin: 0;
   color: var(--navy);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
+  letter-spacing: -0.025em;
 }
 
 .dash-draft-meta {
@@ -181,7 +130,7 @@
   justify-content: space-between;
   gap: var(--space-3);
   min-width: 0;
-  padding: var(--space-4);
+  padding: var(--space-5);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   background: var(--surface);
@@ -313,50 +262,6 @@
   font-size: 12px;
 }
 
-.dash-btn {
-  min-height: 40px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  padding: 8px 14px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-  transition: background-color 120ms ease, border-color 120ms ease;
-}
-
-.dash-btn-primary {
-  background: var(--blue);
-  color: var(--surface);
-}
-
-.dash-btn-primary:hover:not(:disabled) {
-  background: var(--blue-dark);
-}
-
-.dash-btn-primary:active:not(:disabled) {
-  background: var(--blue-pressed);
-}
-
-.dash-btn-secondary {
-  border-color: var(--control-border);
-  background: var(--surface);
-  color: var(--ink);
-}
-
-.dash-btn-secondary:hover:not(:disabled) {
-  border-color: var(--blue);
-  background: var(--blue-soft);
-}
-
-.dash-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
 .dash-empty {
   display: grid;
   justify-items: start;
@@ -388,7 +293,7 @@
     grid-template-columns: 1fr;
   }
 
-  .dash-btn,
+  .dashboard-page .button,
   .dash-shortcut-btn {
     min-height: 44px;
     width: 100%;
@@ -396,7 +301,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dash-btn,
   .dash-shortcut-btn {
     transition: none;
   }

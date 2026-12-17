@@ -12,7 +12,7 @@
   gap: var(--space-3);
   padding: var(--space-4);
   border: 1px solid var(--line);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-control);
   background: var(--blue-soft);
 }
 
@@ -33,7 +33,7 @@
 
 .recomp-quickbar-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: var(--space-3);
   align-items: end;
 }
@@ -41,10 +41,10 @@
 .recomp-quick-item {
   display: grid;
   gap: var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--surface);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  min-width: 0;
 }
 
 .recomp-quick-label {
@@ -56,26 +56,33 @@
 .recomp-quick-controls {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--space-2);
 }
 
-.recomp-quick-controls input,
-.recomp-quick-controls .input-suffix {
+.recomp-quick-controls > input,
+.recomp-quick-controls > .input-suffix,
+.recomp-quick-controls > .field {
   flex: 1 1 110px;
   min-width: 0;
 }
 
-.recomp-quick-controls .currency-input {
+.recomp-quick-controls .currency-input,
+.recomp-quick-controls input[type="number"] {
   width: 100%;
-  min-height: 40px;
-  padding: 0 12px;
+  height: 42px;
+  padding: 8px 10px;
   border: 1px solid var(--control-border);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--ink);
   font-family: var(--font-mono);
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
+}
+
+.recomp-quick-controls .input-suffix input[type="number"] {
+  padding-right: 34px;
 }
 
 .recomp-quick-controls .field-hint {
@@ -351,8 +358,9 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--line-subtle);
+  margin-top: 4px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
 }
 
 .recomp-action-group {
@@ -384,6 +392,9 @@
 }
 
 @media (max-width: 680px) {
+  .recomp-quickbar-grid {
+    grid-template-columns: 1fr;
+  }
   .recomp-action-bar {
     flex-direction: column;
     align-items: stretch;
