@@ -50,6 +50,12 @@ function areaLabel(area: AppArea): string {
   }
 }
 
+function moduleLabel(area: AppArea): string {
+  if (area === "repactuation" || area === "readjustment" || area === "rebalance") return "Recomposição";
+  if (area === "tax-transition" || area === "renewal" || area === "linked-account") return "Apoio contratual";
+  return "PCFP";
+}
+
 function TopbarChevron({ direction = "down" }: { direction?: "down" | "right" }) {
   return <svg className={`topbar-chevron topbar-chevron-${direction}`} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4.5 6 3.5 3.5L11.5 6" /></svg>;
 }
@@ -292,13 +298,14 @@ export function AccessShell({ children, activeArea, onNavigate }: { children: Re
                 <HamburgerIcon close={mobileNavOpen} />
               </button>
               <details className="topbar-product-switcher" ref={productMenuRef}>
-                <summary className="topbar-product-trigger" aria-label="Módulo atual: PCFP">
-                  <ProductGridIcon /><span>PCFP</span><TopbarChevron />
+                <summary className="topbar-product-trigger" aria-label={`Módulo atual: ${moduleLabel(activeArea)}`}>
+                  <ProductGridIcon /><span>{moduleLabel(activeArea)}</span><TopbarChevron />
                 </summary>
                 <div className="topbar-product-panel">
                   <p>MÓDULOS</p>
-                  <span className="topbar-product-option topbar-product-option-active" aria-current="page"><ProductGridIcon /><span>PCFP</span><small>Atual</small></span>
-                  <span className="topbar-product-option topbar-product-option-disabled"><NavigationIcon name="recomposition" /><span>Recomposição de custos</span><small>Em breve</small></span>
+                  <button className={`topbar-product-option ${moduleLabel(activeArea) === "PCFP" ? "topbar-product-option-active" : ""}`} type="button" aria-current={moduleLabel(activeArea) === "PCFP" ? "page" : undefined} onClick={() => { productMenuRef.current?.removeAttribute("open"); onNavigate("pcfp"); }}><ProductGridIcon /><span>PCFP · Licitação</span>{moduleLabel(activeArea) === "PCFP" && <small>Atual</small>}</button>
+                  <button className={`topbar-product-option ${moduleLabel(activeArea) === "Recomposição" ? "topbar-product-option-active" : ""}`} type="button" aria-current={moduleLabel(activeArea) === "Recomposição" ? "page" : undefined} onClick={() => { productMenuRef.current?.removeAttribute("open"); onNavigate("repactuation"); }}><NavigationIcon name="recomposition" /><span>Recomposição de custos</span>{moduleLabel(activeArea) === "Recomposição" && <small>Atual</small>}</button>
+                  <button className={`topbar-product-option ${moduleLabel(activeArea) === "Apoio contratual" ? "topbar-product-option-active" : ""}`} type="button" aria-current={moduleLabel(activeArea) === "Apoio contratual" ? "page" : undefined} onClick={() => { productMenuRef.current?.removeAttribute("open"); onNavigate("tax-transition"); }}><NavigationIcon name="general" /><span>Apoio contratual</span>{moduleLabel(activeArea) === "Apoio contratual" && <small>Atual</small>}</button>
                 </div>
               </details>
               <svg className="topbar-breadcrumb-separator" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 3.5 5 4.5-5 4.5" /></svg>

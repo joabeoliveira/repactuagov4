@@ -153,7 +153,10 @@ button.sidebar-link-disabled:disabled { opacity: 1; }
 .topbar-product-panel { left: 0; }
 .topbar-product-panel > p { margin: 7px 9px 5px; color: var(--muted); font-size: 10px; font-weight: 600; letter-spacing: .08em; }
 .topbar-product-option { min-height: 38px; display: flex; align-items: center; gap: 9px; padding: 7px 9px; border-radius: 8px; font-size: 13px; }
+.topbar-product-panel > button.topbar-product-option { width: 100%; border: 0; background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
+.topbar-product-panel > button.topbar-product-option:hover { background: var(--blue-soft); }
 .topbar-product-option-active { background: var(--blue-pale); color: var(--blue-dark); font-weight: 600; }
+.topbar-product-panel > button.topbar-product-option-active { background: var(--blue-pale); color: var(--blue-dark); }
 .topbar-product-option > small { margin-left: auto; color: var(--muted); font-size: 10px; font-weight: 400; }
 .topbar-product-option-disabled { color: var(--muted); }
 .topbar-product-option-disabled .sidebar-icon { width: 16px; height: 16px; flex-basis: 16px; }
