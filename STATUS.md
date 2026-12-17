@@ -1,7 +1,13 @@
 # PlanilhaGov — Status do Projeto
 
-Última atualização: 2026-12-13
+Última atualização: 2026-12-16
 Branch: `main`
+
+## Estado atual (16/12/2026)
+
+A interface inclui os fluxos DEMO e Sem DEMO, visão analítica, fórmulas no XLSX e relatório PDF com recursos de PDF/A ainda sem certificação externa. A biblioteca de CCTs consulta um catálogo compartilhado no PostgreSQL, com busca no servidor e paginação; referências cadastradas por usuários autenticados entram como pendentes de conferência. A seleção continua copiada para o snapshot da planilha, sem aplicar cláusulas ou valores ao motor. A tela mantém as três candidatas incluídas no aplicativo quando o banco não está disponível. Ajustes de interface nesta rodada: filtros na biblioteca, observações recolhíveis, alvos de 44 px no menu móvel, reutilização de tokens CSS e texto de salvamento/exportação atualizado. Desktop e celular foram revisados no navegador; a busca e a adição de uma candidata ao rascunho funcionaram. A tabela foi criada com sucesso no PostgreSQL local; a rota completa de leitura e paginação precisa ser verificada com o servidor reiniciado.
+
+As seções históricas abaixo registram o estado das respectivas rodadas; algumas pendências iniciais foram concluídas nas seções posteriores.
 
 ## Validação desta rodada (13/12/2026)
 

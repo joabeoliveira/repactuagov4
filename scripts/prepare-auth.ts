@@ -44,6 +44,23 @@ await database().query(`
     FOREIGN KEY (plan_id) REFERENCES plan_documents(id) ON DELETE RESTRICT;
   CREATE INDEX IF NOT EXISTS plan_versions_plan_version_idx
     ON plan_versions (plan_id, version_number DESC);
+  CREATE TABLE IF NOT EXISTS cct_catalog (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    mediator_registration text NOT NULL CHECK (char_length(mediator_registration) BETWEEN 1 AND 80),
+    labor_union_category text NOT NULL CHECK (char_length(labor_union_category) BETWEEN 1 AND 180),
+    employer_union text NOT NULL CHECK (char_length(employer_union) BETWEEN 1 AND 180),
+    state char(2) NOT NULL,
+    valid_from date NOT NULL,
+    valid_to date NOT NULL CHECK (valid_to >= valid_from),
+    document_url text NOT NULL CHECK (char_length(document_url) BETWEEN 1 AND 2048),
+    territorial_scope text NOT NULL DEFAULT '' CHECK (char_length(territorial_scope) <= 1800),
+    review_note text NOT NULL DEFAULT '' CHECK (char_length(review_note) <= 1000),
+    created_by text NOT NULL REFERENCES "user"(id) ON DELETE RESTRICT,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (mediator_registration, state, valid_from, valid_to)
+  );
+  CREATE INDEX IF NOT EXISTS cct_catalog_state_registration_idx
+    ON cct_catalog (state, mediator_registration);
   CREATE OR REPLACE FUNCTION reject_plan_version_mutation() RETURNS trigger AS $$
   BEGIN
     RAISE EXCEPTION 'plan_versions are immutable';

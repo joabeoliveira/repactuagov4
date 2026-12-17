@@ -75,7 +75,13 @@ As candidatas pendentes incluem BA000020/2025, TO000012/2026 e TO000036/2026. Pa
 
 O Passo 4 apresenta alertas emitidos pelo motor e verificações adicionais de preenchimento; permite registrar justificativas opcionais durante a sessão. Mensagens idênticas são agrupadas; se o cenário mudar, as justificativas devem ser revisadas. Justificativas de alertas ausentes do resultado atual permanecem disponíveis para consulta até o reinício ou fechamento da sessão; elas entram no banco quando o usuário salva explicitamente uma versão.
 
-Esta auditoria é parcial: a ausência de alertas não comprova conformidade, e um cálculo inválido pode impedir a execução de verificações. A visão analítica permanece pendente. A exportação XLSX está disponível pelo botão **Baixar Excel**, por meio da rota `POST /api/export/xlsx`; inclui resumo, postos, memória, uma aba por posto e planilhas auxiliares estáticas, sem fórmulas Excel. Os cabeçalhos, totais e aviso demonstrativo usam a identidade visual do sistema. A impressão das abas de posto repete o cabeçalho e as colunas de identificação em duas páginas de largura. É uma entrega parcial frente ao RF09; a abertura no Excel, fórmulas e PDF/A ainda estão pendentes. A inspeção visual no LibreOffice foi validada.
+Esta auditoria é parcial: a ausência de alertas não comprova conformidade, e um cálculo inválido pode impedir a execução de verificações. A visão analítica permite filtrar por posto e consultar a memória de cada rubrica. A exportação XLSX está disponível pelo botão **Baixar Excel**, por meio da rota `POST /api/export/xlsx`; inclui resumo, postos, memória, uma aba por posto e planilhas auxiliares. Totais e derivados já usam fórmulas com valores em cache. Os cabeçalhos, totais e aviso demonstrativo usam a identidade visual do sistema. A impressão das abas de posto repete o cabeçalho e as colunas de identificação em duas páginas de largura. A exportação PDF está disponível, com recursos de PDF/A-2b ainda sem validação em certificador externo. A abertura e o recálculo no Excel permanecem pendentes.
+
+## Biblioteca compartilhada de CCTs
+
+A biblioteca mostra três candidatas incluídas no aplicativo e consulta referências compartilhadas no PostgreSQL. É possível buscar por número, categoria ou território e filtrar por UF. A seleção copia os metadados para o rascunho da planilha; salve uma versão para preservá-los na conta. Também é possível cadastrar uma referência somente na planilha, sem login. Usuários autenticados podem compartilhar essas referências com a biblioteca; todas continuam marcadas como pendentes de conferência. O sistema não interpreta cláusulas nem aplica salários ou benefícios automaticamente.
+
+Execute `node --env-file=.env.local --import tsx scripts/prepare-auth.ts` em uma base de dados escolhida antes de usar a biblioteca compartilhada. Se a consulta ao banco falhar, as três candidatas incluídas no aplicativo continuam disponíveis.
 
 ## Planilhas salvas e versões
 

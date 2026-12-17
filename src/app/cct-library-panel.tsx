@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 export type CctLibraryRecord = {
   id: string;
@@ -97,6 +97,68 @@ export function CctLibraryPanel({ records, onChange }: Props) {
   const [draft, setDraft] = useState<CctDraft>(emptyDraft);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [catalog, setCatalog] = useState<CctLibraryRecord[]>(CCT_CANDIDATES);
+  const [fallbackCatalog, setFallbackCatalog] = useState<CctLibraryRecord[]>(CCT_CANDIDATES);
+  const [catalogState, setCatalogState] = useState<"loading" | "ready" | "fallback">("loading");
+  const [catalogQuery, setCatalogQuery] = useState("");
+  const [catalogStateFilter, setCatalogStateFilter] = useState("");
+  const [publishingId, setPublishingId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [catalogTotal, setCatalogTotal] = useState(0);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+
+  async function loadCatalog(nextPage = page, query = catalogQuery, state = catalogStateFilter, signal?: AbortSignal) {
+    const params = new URLSearchParams({ page: String(nextPage), pageSize: "20" });
+    if (query.trim()) params.set("q", query.trim());
+    if (state) params.set("state", state);
+    const response = await fetch(`/api/ccts?${params}`, { signal });
+    if (!response.ok) throw new Error("Catálogo indisponível");
+    const data: { records?: CctLibraryRecord[]; totalPages?: number; total?: number } = await response.json();
+    if (!Array.isArray(data.records)) throw new Error("Catálogo inválido");
+    setCatalog(data.records);
+    setCatalogTotal(data.total ?? data.records.length);
+    setTotalPages(Math.max(1, data.totalPages ?? 1));
+    setPage(nextPage);
+    setCatalogState("ready");
+  }
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadCatalog(1, "", "", controller.signal).catch((cause: unknown) => {
+      if (cause instanceof Error && cause.name === "AbortError") return;
+      setFallbackCatalog(CCT_CANDIDATES);
+      setCatalogState("fallback");
+    });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    if (catalogState !== "ready") return;
+    const controller = new AbortController();
+    setCatalogLoading(true);
+    const timer = window.setTimeout(() => {
+      loadCatalog(1, catalogQuery, catalogStateFilter, controller.signal).catch((cause: unknown) => {
+        if (cause instanceof Error && cause.name === "AbortError") return;
+        setCatalogState("fallback");
+        setFallbackCatalog(CCT_CANDIDATES);
+      }).finally(() => setCatalogLoading(false));
+    }, 250);
+    return () => { window.clearTimeout(timer); controller.abort(); setCatalogLoading(false); };
+  }, [catalogQuery, catalogStateFilter, catalogState]);
+
+  const visibleCatalog = useMemo(() => {
+    const records = catalogState === "fallback" ? fallbackCatalog : catalog;
+    return records;
+  }, [catalog, fallbackCatalog, catalogState]);
+
+  async function changePage(nextPage: number) {
+    if (nextPage < 1 || nextPage > totalPages || catalogLoading) return;
+    setCatalogLoading(true);
+    try { await loadCatalog(nextPage, catalogQuery, catalogStateFilter); }
+    catch { setCatalogState("fallback"); setFallbackCatalog(CCT_CANDIDATES); }
+    finally { setCatalogLoading(false); }
+  }
 
   function updateDraft(field: keyof CctDraft, value: string) {
     setDraft((current) => ({ ...current, [field]: value }));
@@ -163,6 +225,27 @@ export function CctLibraryPanel({ records, onChange }: Props) {
     setError("");
   }
 
+  async function publish(record: CctLibraryRecord) {
+    setPublishingId(record.id);
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch("/api/ccts", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(record),
+      });
+      const data: { record?: CctLibraryRecord; error?: string } = await response.json();
+      if (!response.ok || !data.record) throw new Error(data.error ?? "Não foi possível compartilhar a referência.");
+      setCatalog((current) => [data.record!, ...current]);
+      setMessage(`${record.mediatorRegistration} compartilhada na biblioteca como candidata pendente de conferência.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível compartilhar a referência.");
+    } finally {
+      setPublishingId(null);
+    }
+  }
+
   return (
     <section className="panel" aria-labelledby="cct-library-title">
       <div className="panel-heading">
@@ -176,10 +259,29 @@ export function CctLibraryPanel({ records, onChange }: Props) {
         Selecione uma referência encontrada no Mediador ou cadastre outra. O sistema não interpreta cláusulas
         nem altera benefícios ou cálculos com base na convenção.
       </p>
-      <p className="field-note">As referências pertencem a esta planilha. Salve uma versão para guardá-las. Confira autenticidade, vigência, aditivos, categoria e abrangência antes de usar.</p>
+      <p className="field-note">A biblioteca reúne candidatas compartilhadas. Ao adicionar uma delas, uma cópia entra nesta planilha. Salve uma versão para guardar sua seleção. Confira autenticidade, vigência, aditivos, categoria e abrangência antes de usar.</p>
 
-      <div className="cct-candidate-list" aria-label="CCTs candidatas localizadas no Mediador">
-        {CCT_CANDIDATES.map((candidate) => {
+      <div className="cct-catalog-filters">
+        <label className="field" htmlFor="cct-catalog-query">
+          <span>Buscar na biblioteca</span>
+          <input id="cct-catalog-query" type="search" value={catalogQuery} onChange={(event) => setCatalogQuery(event.target.value)} placeholder="Número, categoria ou município" />
+        </label>
+        <label className="field" htmlFor="cct-catalog-state">
+          <span>Filtrar por UF</span>
+          <select id="cct-catalog-state" value={catalogStateFilter} onChange={(event) => setCatalogStateFilter(event.target.value)}>
+            <option value="">Todas as UFs</option>
+            {states.map((state) => <option key={state} value={state}>{state}</option>)}
+          </select>
+        </label>
+      </div>
+      {(catalogState === "loading" || catalogLoading) && <p className="field-note" role="status">Consultando biblioteca compartilhada…</p>}
+      {catalogState === "fallback" && <p className="field-note" role="status">A biblioteca compartilhada está indisponível. As candidatas incluídas no aplicativo continuam disponíveis.</p>}
+      {error && <p className="field-error" role="alert">{error}</p>}
+      {message && <p className="field-note" role="status">{message}</p>}
+
+      <div className="cct-candidate-list" aria-label="CCTs candidatas da biblioteca">
+        {catalogState === "ready" && visibleCatalog.length === 0 && <div className="empty-inputs">Nenhuma candidata corresponde aos filtros. Ajuste a busca ou cadastre uma referência abaixo.</div>}
+        {visibleCatalog.map((candidate) => {
           const added = records.some((record) => record.mediatorRegistration === candidate.mediatorRegistration);
           return (
             <article className="cct-candidate-card" key={candidate.id}>
@@ -190,10 +292,10 @@ export function CctLibraryPanel({ records, onChange }: Props) {
                 </div>
                 <span className="audit-badge audit-attention">Candidata</span>
               </div>
-              <p>{candidate.territorialScope}</p>
-              <p className="field-note">{candidate.reviewNote}</p>
+              {candidate.territorialScope && <p>{candidate.territorialScope}</p>}
+              {candidate.reviewNote && <details className="cct-candidate-details"><summary>Observações para conferência</summary><p className="field-note">{candidate.reviewNote}</p></details>}
               <div className="cct-candidate-actions">
-                <a href={candidate.documentUrl} target="_blank" rel="noreferrer">Consultar extrato no Mediador</a>
+                <a href={candidate.documentUrl} target="_blank" rel="noreferrer">Consultar documento de referência</a>
                 <button className="button button-quiet" type="button" disabled={added} onClick={() => addCandidate(candidate)}>
                   {added ? "Já está nesta planilha" : "Adicionar à planilha"}
                 </button>
@@ -202,8 +304,17 @@ export function CctLibraryPanel({ records, onChange }: Props) {
           );
         })}
       </div>
+      {catalogState === "ready" && catalogTotal > 0 && <nav className="cct-pagination" aria-label="Paginação da biblioteca de CCTs">
+        <span className="field-note">{catalogTotal} referência(s) · página {page} de {totalPages}</span>
+        <div>
+          <button className="button button-quiet" type="button" disabled={page <= 1 || catalogLoading} onClick={() => void changePage(page - 1)}>Anterior</button>
+          <button className="button button-quiet" type="button" disabled={page >= totalPages || catalogLoading} onClick={() => void changePage(page + 1)}>Próxima</button>
+        </div>
+      </nav>}
 
       <form className="admin-content" onSubmit={submit}>
+        <h3>Cadastrar referência nesta planilha</h3>
+        <p className="field-note">Depois de cadastrar, você pode compartilhá-la na biblioteca se estiver conectado à sua conta. O compartilhamento não homologa o documento.</p>
         <div className="form-grid">
           <label className="field">
             <span>Número de registro no Mediador/MTE</span>
@@ -243,8 +354,6 @@ export function CctLibraryPanel({ records, onChange }: Props) {
           <textarea rows={3} maxLength={1800} value={draft.territorialScope ?? ""} onChange={(event) => updateDraft("territorialScope", event.target.value)} />
           <small className="field-hint">Registre municípios e UF para apoiar a conferência do enquadramento. Este texto não é validado pelo sistema.</small>
         </label>
-        {error && <p className="field-error" role="alert">{error}</p>}
-        {message && <p className="field-note" role="status">{message}</p>}
         <button className="button button-primary" type="submit">Adicionar referência</button>
       </form>
 
@@ -270,6 +379,11 @@ export function CctLibraryPanel({ records, onChange }: Props) {
                 {record.territorialScope && <p><strong>Abrangência informada:</strong> {record.territorialScope}</p>}
                 {record.reviewNote && <p className="field-note">{record.reviewNote}</p>}
                 <p><a href={record.documentUrl} target="_blank" rel="noreferrer">Abrir documento de referência</a></p>
+                {!catalog.some((candidate) => candidate.mediatorRegistration === record.mediatorRegistration) && (
+                  <button className="button button-quiet" type="button" disabled={publishingId === record.id} onClick={() => publish(record)}>
+                    {publishingId === record.id ? "Compartilhando…" : "Compartilhar na biblioteca"}
+                  </button>
+                )}
                 <button className="button button-quiet" type="button" onClick={() => remove(record)}>Remover da sessão</button>
               </article>
             ))}

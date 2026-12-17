@@ -956,9 +956,9 @@ export default function Home() {
 
           <section className="panel next-steps-panel">
             <div>
-              <p className="eyebrow">PRÓXIMAS ETAPAS</p>
-              <h2>Etapas ainda não disponíveis</h2>
-              <p>A planilha pode ser salva por versão na sua conta. A exportação Excel traz os totais com fórmulas (e o valor em cache da fotografia do cenário) e a exportação PDF gera o relatório do mesmo cálculo.</p>
+              <p className="eyebrow">SOBRE O RASCUNHO</p>
+              <h2>Salvamento e exportação</h2>
+              <p>Salve uma versão na sua conta quando quiser guardar a planilha. O Excel traz totais com fórmulas e valores em cache; o PDF apresenta o relatório do mesmo cálculo.</p>
             </div>
             <div className="next-step-chips"><span>PDF/A pendente</span></div>
           </section>
