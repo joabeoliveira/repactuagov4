@@ -26,6 +26,7 @@ import {
 } from "../../dist/src/engine/index.js";
 import type { AppArea } from "./access-shell";
 import { CurrencyInput } from "./currency-input";
+import { FactGeneratorSection } from "./contract-management-panel";
 import "./contract-tools.css";
 
 export type RepactuationDraft = {
@@ -1877,6 +1878,9 @@ export function ContractTools({
             </p>
           )}
         </section>
+      )}
+      {area === "linked-account" && (
+        <FactGeneratorSection input={input} result={result} formatCurrency={formatCurrency} />
       )}
       <p className="autosave-note">Os dados desta ferramenta permanecem na sessão e não são gravados no PlanSnapshot.</p>
     </main>

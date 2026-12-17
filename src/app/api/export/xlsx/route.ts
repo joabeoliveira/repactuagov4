@@ -1,8 +1,8 @@
-import { calculate, calculateLinkedAccount, calculateRepactuation, calculateServicePlan, calculateServiceReadjustment, calculateServiceReequilibrium, projectRenewal, projectServiceRenewal, simulateTaxTransition } from "../../../../../dist/src/engine/index.js";
-import type { ContractInput, LegalParameter, RepactuationOptions, RenewalOptions, ServiceItemInput, ServicePlanInput, ServiceReadjustmentOptions, ServiceReequilibriumOptions, ServiceRenewalOptions, TaxProfile, TaxTransitionOptions } from "@/engine/types";
+import { calculate, calculateLinkedAccount, calculateReadjustment, calculateReequilibrium, calculateRepactuation, calculateServicePlan, calculateServiceReadjustment, calculateServiceReequilibrium, projectRenewal, projectServiceRenewal, simulateTaxTransition } from "../../../../../dist/src/engine/index.js";
+import type { ContractInput, LegalParameter, ReadjustmentOptions, ReequilibriumOptions, RepactuationOptions, RenewalOptions, ServiceItemInput, ServicePlanInput, ServiceReadjustmentOptions, ServiceReequilibriumOptions, ServiceRenewalOptions, TaxProfile, TaxTransitionOptions } from "@/engine/types";
 import { isPlanSnapshot } from "@/app/plan-snapshot";
 import { buildExportWorkbookModel } from "@/server/export-model";
-import type { ExportWorkbookModel } from "@/server/export-model";
+import type { ExportOrgHeader, ExportWorkbookModel } from "@/server/export-model";
 import { buildServiceExportWorkbookModel } from "@/server/service-export-model";
 import { serializeXlsx } from "@/server/ooxml-xlsx";
 import { buildReportPdf } from "@/server/pdf-report";
@@ -87,6 +87,54 @@ function readTaxTransitionOptions(value: unknown): TaxTransitionOptions | undefi
     throw new RequestProblem("Confira a alíquota, os créditos e o regime informados para a revisão tributária.", 400);
   }
   return value as unknown as TaxTransitionOptions;
+}
+
+function readOrgHeader(value: unknown): ExportOrgHeader | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) {
+    throw new RequestProblem("Os dados do cabeçalho do órgão são inválidos.", 400);
+  }
+  if ((value.organizationName !== undefined && (typeof value.organizationName !== "string" || value.organizationName.length > 200))
+    || (value.uasg !== undefined && (typeof value.uasg !== "string" || value.uasg.length > 40))) {
+    throw new RequestProblem("O nome do órgão deve ter até 200 caracteres e a UASG até 40 caracteres.", 400);
+  }
+  const organizationName = typeof value.organizationName === "string" ? value.organizationName.trim() : "";
+  const uasg = typeof value.uasg === "string" ? value.uasg.trim() : "";
+  if (!organizationName && !uasg) return undefined;
+  return {
+    ...(organizationName ? { organizationName } : {}),
+    ...(uasg ? { uasg } : {}),
+  };
+}
+
+function readDemoReadjustmentOptions(value: unknown): ReadjustmentOptions | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)
+    || !isNonNegativeDecimal(value.indexRate)
+    || typeof value.applicationDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.applicationDate)
+    || (value.baseDate !== undefined && (typeof value.baseDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.baseDate)))
+    || (value.retroactiveMonths !== undefined && (!Number.isSafeInteger(value.retroactiveMonths) || Number(value.retroactiveMonths) < 0))
+    || (value.indexName !== undefined && (typeof value.indexName !== "string" || value.indexName.length > 80))
+    || (value.applyToLabor !== undefined && typeof value.applyToLabor !== "boolean")) {
+    throw new RequestProblem("As opções de reajuste são inválidas.", 400);
+  }
+  return value as unknown as ReadjustmentOptions;
+}
+
+function readDemoReequilibriumOptions(value: unknown): ReequilibriumOptions | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value) || !isRecord(value.variations)
+    || (value.cause !== undefined && (typeof value.cause !== "string" || value.cause.length > 120))
+    || (value.justification !== undefined && (typeof value.justification !== "string" || value.justification.length > 2000))
+    || (value.retroactiveMonths !== undefined && (!Number.isSafeInteger(value.retroactiveMonths) || Number(value.retroactiveMonths) < 0))) {
+    throw new RequestProblem("As opções de reequilíbrio são inválidas.", 400);
+  }
+  const { labor, benefits, inputs } = value.variations;
+  const validVariation = (candidate: unknown) => candidate === undefined || (isSignedDecimal(candidate) && Number(candidate) > -1);
+  if (!validVariation(labor) || !validVariation(benefits) || !validVariation(inputs)) {
+    throw new RequestProblem("Informe variações de reequilíbrio maiores que −100%.", 400);
+  }
+  return value as unknown as ReequilibriumOptions;
 }
 
 const TAX_PROFILE_TYPES = ["LUCRO_PRESUMIDO", "LUCRO_REAL", "SIMPLES_ANEXO_IV", "DESONERADO_CPRB"];
@@ -180,9 +228,14 @@ function serviceAdjustmentProblem(code: string): string {
   switch (code) {
     case "READJUSTMENT_INTERVAL_BELOW_12_MONTHS": return "A data de aplicação do reajuste precisa de pelo menos 12 meses contados da data-base.";
     case "READJUSTMENT_APPLICATION_BEFORE_BASE": return "A data de aplicação do reajuste não pode ser anterior à data-base.";
+    case "READJUSTMENT_BASE_DATE_INVALID": return "Informe uma data-base válida para o reajuste.";
     case "READJUSTMENT_APPLICATION_DATE_INVALID": return "Informe a data de aplicação do reajuste.";
     case "READJUSTMENT_INDEX_INVALID": return "Confira o índice de reajuste informado.";
-    case "REEQUILIBRIUM_VARIATION_INVALID": return "Informe uma variação de reequilíbrio maior que −100%.";
+    case "REEQUILIBRIUM_VARIATION_INVALID":
+    case "REEQUILIBRIUM_LABOR_VARIATION_INVALID":
+    case "REEQUILIBRIUM_BENEFITS_VARIATION_INVALID":
+    case "REEQUILIBRIUM_INPUTS_VARIATION_INVALID":
+      return "Informe uma variação de reequilíbrio maior que −100%.";
     default: return "Não foi possível calcular o reajuste ou o reequilíbrio informado.";
   }
 }
@@ -303,6 +356,9 @@ export async function POST(request: Request) {
     const renewal = projectRenewal(snapshot.input, renewalOptions ?? { year: 2 }, result);
     const linkedAccount = calculateLinkedAccount(snapshot.input, result);
     const repactuationOptions = readRepactuationOptions(adjustments.repactuation);
+    const readjustmentOptions = readDemoReadjustmentOptions(adjustments.readjustment);
+    const reequilibriumOptions = readDemoReequilibriumOptions(adjustments.reequilibrium);
+    const orgHeader = readOrgHeader(adjustments.orgHeader ?? bodyRecord.orgHeader);
     const taxTransitionOptions = readTaxTransitionOptions(adjustments.taxTransition);
     if (taxTransitionOptions?.currentRegime && taxTransitionOptions.currentRegime !== snapshot.input.taxProfile.type) {
       throw new RequestProblem("O regime da revisão tributária deve corresponder ao perfil atual da planilha.", 400);
@@ -310,6 +366,18 @@ export async function POST(request: Request) {
     const repactuation = repactuationOptions
       ? calculateRepactuation(snapshot.input, repactuationOptions, result)
       : undefined;
+    let readjustment;
+    let reequilibrium;
+    try {
+      readjustment = readjustmentOptions
+        ? calculateReadjustment(snapshot.input, readjustmentOptions, result)
+        : undefined;
+      reequilibrium = reequilibriumOptions
+        ? calculateReequilibrium(snapshot.input, reequilibriumOptions, result)
+        : undefined;
+    } catch (error) {
+      throw new RequestProblem(serviceAdjustmentProblem(error instanceof Error ? error.message : ""), 400);
+    }
     const taxTransition = taxTransitionOptions
       ? simulateTaxTransition(snapshot.input, taxTransitionOptions, result)
       : undefined;
@@ -317,7 +385,10 @@ export async function POST(request: Request) {
       renewal,
       linkedAccount,
       ...(repactuation ? { repactuation } : {}),
+      ...(readjustment ? { readjustment } : {}),
+      ...(reequilibrium ? { reequilibrium } : {}),
       ...(taxTransition ? { taxTransition } : {}),
+      ...(orgHeader ? { orgHeader } : {}),
       ...(snapshot.procurement ? { procurement: snapshot.procurement } : {}),
     });
     return exportResponse(model, format);

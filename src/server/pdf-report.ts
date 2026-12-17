@@ -518,6 +518,9 @@ export function formatCell(cell: ExportCell | undefined): string {
     if (NUMERIC_STRING.test(cell)) return formatPtBrNumeric(cell);
     return cell;
   }
+  if (typeof cell === "object" && "value" in cell) {
+    return formatCell(cell.value);
+  }
   return "";
 }
 
@@ -587,6 +590,27 @@ function findReferenceYear(model: ExportWorkbookModel): string | undefined {
     }
   }
   return undefined;
+}
+
+function findOrgHeader(model: ExportWorkbookModel): { organizationName?: string; uasg?: string } | undefined {
+  let organizationName = model.orgHeader?.organizationName?.trim() || "";
+  let uasg = model.orgHeader?.uasg?.trim() || "";
+  if (!organizationName || !uasg) {
+    const summary = model.sheets.find((sheet) => /resumo geral/i.test(sheet.name)) ?? model.sheets[0];
+    for (const row of summary?.rows ?? []) {
+      if (!row || row.length < 2) continue;
+      const label = formatCell(row[0]).trim();
+      const value = formatCell(row[1]).trim();
+      if (!value) continue;
+      if (!organizationName && /^[oó]rg[aã]o(\s*\/\s*entidade)?$/i.test(label)) organizationName = value;
+      if (!uasg && /^uasg$/i.test(label)) uasg = value;
+    }
+  }
+  if (!organizationName && !uasg) return undefined;
+  return {
+    ...(organizationName ? { organizationName } : {}),
+    ...(uasg ? { uasg } : {}),
+  };
 }
 
 function pdfDate(date: Date): string {
@@ -716,6 +740,11 @@ export function buildReportPdf(model: ExportWorkbookModel): Uint8Array {
 
   const titleText = toReportText(model.title ?? "");
   const disclaimerText = toReportText(model.disclaimer ?? "");
+  const orgHeader = findOrgHeader(model);
+  const orgHeaderParts: string[] = [];
+  if (orgHeader?.organizationName) orgHeaderParts.push(orgHeader.organizationName);
+  if (orgHeader?.uasg) orgHeaderParts.push(`UASG ${orgHeader.uasg}`);
+  const orgHeaderText = orgHeaderParts.length > 0 ? toReportText(orgHeaderParts.join(" · ")) : "";
   const referenceYear = findReferenceYear(model);
   const engineVersion = typeof model.engineVersion === "string" && model.engineVersion.trim() !== ""
     ? toReportText(model.engineVersion.trim())
@@ -723,12 +752,19 @@ export function buildReportPdf(model: ExportWorkbookModel): Uint8Array {
 
   // ---- Cabeçalho (igual em todas as páginas) ----
   const titleLines = wrapText(titleText, "bold", 14, CONTENT_WIDTH);
+  const orgHeaderLines = orgHeaderText === "" ? [] : wrapText(orgHeaderText, "bold", 9, CONTENT_WIDTH);
   const disclaimerLines = disclaimerText === "" ? [] : wrapText(disclaimerText, "regular", 7.5, CONTENT_WIDTH);
   const headerOps: string[] = [];
   let headerCursor = PAGE_HEIGHT - 44;
   for (const line of titleLines) {
     headerOps.push(textOp(MARGIN_X, headerCursor, line, "bold", 14, COLOR_DARK));
     headerCursor -= 17;
+  }
+  if (orgHeaderLines.length > 0) {
+    for (const line of orgHeaderLines) {
+      headerOps.push(textOp(MARGIN_X, headerCursor, line, "bold", 9, COLOR_DARK));
+      headerCursor -= 11.5;
+    }
   }
   if (disclaimerLines.length > 0) {
     headerCursor -= 2;

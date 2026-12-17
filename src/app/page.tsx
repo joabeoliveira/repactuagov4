@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { calculate, calculateByCompetence, calculateLinkedAccount, calculateReadjustment, calculateReequilibrium, calculateRepactuation, Decimal, projectRenewal, simulateTaxTransition } from "../../dist/src/engine/index.js";
 import type {
   CalculationInput,
@@ -44,6 +44,10 @@ import { SpreadsheetView } from "./spreadsheet-view";
 import { applyReadjustmentToInput, applyReequilibriumToInput, applyRepactuationToInput } from "./recomposition-apply";
 import { createDefaultProcurementSettings, type ProcurementSettings } from "./procurement-mode";
 import { ProcurementPanel, ProcurementSummary } from "./procurement-panel";
+import { DEFAULT_ORG_SETTINGS, loadOrgSettings, type OrgSettings } from "./org-settings";
+import { SettingsPanel } from "./settings-panel";
+import { ContractManagementPanel } from "./contract-management-panel";
+import { ProposalAnalysisPanel } from "./proposal-analysis-panel";
 
 type ActiveStep = 1 | 2 | 3 | 4;
 type BenefitReference = { source: string; date: string };
@@ -149,8 +153,13 @@ export function PlanilhaGovWorkspace({ initialArea = "dashboard" }: { initialAre
   const [activeArea, setActiveArea] = useState<AppArea>(initialArea);
   const [viewMode, setViewMode] = useState<"wizard" | "spreadsheet">("wizard");
   const [procurement, setProcurement] = useState<ProcurementSettings>(() => createDefaultProcurementSettings("LICITACAO"));
+  const [orgSettings, setOrgSettings] = useState<OrgSettings>(DEFAULT_ORG_SETTINGS);
   const [aiNotes, setAiNotes] = useState<string[]>([]);
   const [serviceTemplateId, setServiceTemplateId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setOrgSettings(loadOrgSettings());
+  }, []);
   const [expandedModules, setExpandedModules] = useState<Set<string>>(new Set(["M1"]));
   const [auditNotes, setAuditNotes] = useState<AuditNotes>({});
   const [benefitReferences, setBenefitReferences] = useState<Record<string, BenefitReference>>({});
@@ -619,8 +628,35 @@ export function PlanilhaGovWorkspace({ initialArea = "dashboard" }: { initialAre
           adjustments: {
             ...(renewalProjection ? { renewal: renewalOptions } : {}),
             ...(repactuationState.options ? { repactuation: repactuationState.options } : {}),
+            ...(readjustmentDraft.enabled && readjustmentState.projection ? {
+              readjustment: {
+                indexName: readjustmentDraft.indexName,
+                indexRate: new Decimal(readjustmentDraft.indexRate.trim() || "0").div(100).toString(),
+                applicationDate: readjustmentDraft.applicationDate || defaultApplicationDate,
+                applyToLabor: readjustmentDraft.applyToLabor,
+                retroactiveMonths: readjustmentDraft.retroactiveMonths,
+              },
+            } : {}),
+            ...(reequilibriumDraft.enabled && reequilibriumState.projection ? {
+              reequilibrium: {
+                variations: {
+                  labor: new Decimal(reequilibriumDraft.laborVariation.trim() || "0").div(100).toString(),
+                  benefits: new Decimal(reequilibriumDraft.benefitsVariation.trim() || "0").div(100).toString(),
+                  inputs: new Decimal(reequilibriumDraft.inputsVariation.trim() || "0").div(100).toString(),
+                },
+                retroactiveMonths: reequilibriumDraft.retroactiveMonths,
+                cause: reequilibriumDraft.cause,
+                justification: reequilibriumDraft.justification,
+              },
+            } : {}),
             ...(taxTransitionOptions.enabled && taxTransitionProjection ? {
               taxTransition: { ...taxTransitionOptions, currentRegime: input.taxProfile.type },
+            } : {}),
+            ...((orgSettings.organizationName.trim() || orgSettings.uasg.trim()) ? {
+              orgHeader: {
+                organizationName: orgSettings.organizationName.trim() || undefined,
+                uasg: orgSettings.uasg.trim() || undefined,
+              },
             } : {}),
           },
         }),
@@ -722,6 +758,44 @@ export function PlanilhaGovWorkspace({ initialArea = "dashboard" }: { initialAre
         <ServicePlanPlanner initialTemplateId={serviceTemplateId} />
       ) : activeArea === "analytics" ? (
         <AnalyticsPanel input={input} result={result} />
+      ) : activeArea === "proposal-analysis" ? (
+        <ProposalAnalysisPanel
+          input={input}
+          result={result}
+          organizationName={orgSettings.organizationName || undefined}
+          formatCurrency={formatCurrency}
+        />
+      ) : activeArea === "amendments" || activeArea === "measurement" ? (
+        <ContractManagementPanel
+          area={activeArea}
+          input={input}
+          result={result}
+          formatCurrency={formatCurrency}
+          onApplyAmendment={(nextInput) => {
+            setInput(nextInput);
+            setActiveArea("pcfp");
+          }}
+        />
+      ) : activeArea === "settings" ? (
+        <SettingsPanel
+          settings={orgSettings}
+          onChange={setOrgSettings}
+          onApplyToPlan={(next) => {
+            const issRate = toRate(next.defaultIssPercent);
+            setInput((current) => ({
+              ...current,
+              contract: {
+                ...current.contract,
+                municipalityId: next.defaultMunicipality.trim() || current.contract.municipalityId,
+                durationMonths: next.defaultDurationMonths || current.contract.durationMonths,
+                issRate,
+              },
+              parameters: current.parameters.map((parameter) =>
+                parameter.code === "ISS" ? { ...parameter, value: issRate, status: "DRAFT" } : parameter,
+              ),
+            }));
+          }}
+        />
       ) : activeArea !== "pcfp" && activeArea !== "dispensa" && activeArea !== "srp" ? (
         <ContractTools
           area={activeArea}
@@ -1020,7 +1094,23 @@ export function PlanilhaGovWorkspace({ initialArea = "dashboard" }: { initialAre
                   </span>
                   <span className="summary-action">Consultar / cadastrar</span>
                 </summary>
-                <CctLibraryPanel records={cctRecords} onChange={setCctRecords} />
+                <CctLibraryPanel
+                  records={cctRecords}
+                  onChange={setCctRecords}
+                  onApplyCctValues={({ salaryBase, foodAllowance }) => {
+                    setInput((current) => ({
+                      ...current,
+                      posts: current.posts.map((post) => ({
+                        ...post,
+                        salaryBase: salaryBase && Number(salaryBase) > 0 ? salaryBase : post.salaryBase,
+                        benefits: {
+                          ...post.benefits,
+                          foodAllowance: foodAllowance && Number(foodAllowance) > 0 ? foodAllowance : post.benefits.foodAllowance,
+                        },
+                      })),
+                    }));
+                  }}
+                />
               </details>
 
               <div className="panel-actions">

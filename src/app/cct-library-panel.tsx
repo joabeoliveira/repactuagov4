@@ -2,6 +2,18 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+export type CctClauseClassification =
+  | "OBRIGATORIA_TRABALHISTA"
+  | "DEPENDE_ANALISE"
+  | "VEDADA_NAO_VINCULANTE";
+
+export type CctClauseRecord = {
+  id: string;
+  title: string;
+  classification: CctClauseClassification;
+  justification?: string;
+};
+
 export type CctLibraryRecord = {
   id: string;
   mediatorRegistration: string;
@@ -14,13 +26,40 @@ export type CctLibraryRecord = {
   status: "PENDENTE_CONFERENCIA";
   territorialScope?: string;
   reviewNote?: string;
+  floorSalary?: string;
+  foodAllowance?: string;
+  clauses?: CctClauseRecord[];
 };
 
-type CctDraft = Omit<CctLibraryRecord, "id" | "status">;
+type CctDraft = Omit<CctLibraryRecord, "id" | "status" | "floorSalary" | "foodAllowance" | "clauses">;
+
+type ClauseDraft = {
+  title: string;
+  classification: CctClauseClassification;
+  justification: string;
+};
+
+const CLAUSE_CLASSIFICATION_LABELS: Record<CctClauseClassification, string> = {
+  OBRIGATORIA_TRABALHISTA: "Obrigatória trabalhista",
+  DEPENDE_ANALISE: "Depende de análise / justificativa",
+  VEDADA_NAO_VINCULANTE: "Vedada / não vinculante à Administração",
+};
+
+const emptyClauseDraft: ClauseDraft = {
+  title: "",
+  classification: "OBRIGATORIA_TRABALHISTA",
+  justification: "",
+};
 
 type Props = {
   records: CctLibraryRecord[];
   onChange: (records: CctLibraryRecord[]) => void;
+  onApplyCctValues?: (payload: {
+    cctId: string;
+    registration: string;
+    salaryBase?: string;
+    foodAllowance?: string;
+  }) => void;
 };
 
 const states = ["AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO"];
@@ -93,8 +132,16 @@ function formatDate(value: string): string {
   return `${day}/${month}/${year}`;
 }
 
-export function CctLibraryPanel({ records, onChange }: Props) {
+function normalizeOptionalDecimal(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  const trimmed = value.trim().replace(",", ".");
+  if (!trimmed) return undefined;
+  return /^\d+(?:\.\d+)?$/.test(trimmed) ? trimmed : undefined;
+}
+
+export function CctLibraryPanel({ records, onChange, onApplyCctValues }: Props) {
   const [draft, setDraft] = useState<CctDraft>(emptyDraft);
+  const [clauseDrafts, setClauseDrafts] = useState<Record<string, ClauseDraft>>({});
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [catalog, setCatalog] = useState<CctLibraryRecord[]>(CCT_CANDIDATES);
@@ -246,6 +293,87 @@ export function CctLibraryPanel({ records, onChange }: Props) {
     }
   }
 
+  function updateRecord(recordId: string, updater: (record: CctLibraryRecord) => CctLibraryRecord) {
+    onChange(records.map((item) => (item.id === recordId ? updater(item) : item)));
+  }
+
+  function getClauseDraft(recordId: string): ClauseDraft {
+    return clauseDrafts[recordId] ?? emptyClauseDraft;
+  }
+
+  function updateClauseDraft(recordId: string, patch: Partial<ClauseDraft>) {
+    setClauseDrafts((current) => ({
+      ...current,
+      [recordId]: { ...(current[recordId] ?? emptyClauseDraft), ...patch },
+    }));
+    setError("");
+  }
+
+  function addClause(record: CctLibraryRecord) {
+    const currentDraft = getClauseDraft(record.id);
+    const title = currentDraft.title.trim();
+    if (!title) {
+      setError(`Informe a identificação ou título da cláusula em ${record.mediatorRegistration}.`);
+      return;
+    }
+    const justification = currentDraft.justification.trim();
+    const clause: CctClauseRecord = {
+      id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+      title,
+      classification: currentDraft.classification,
+      ...(justification ? { justification } : {}),
+    };
+    updateRecord(record.id, (item) => ({
+      ...item,
+      clauses: [...(item.clauses ?? []), clause],
+    }));
+    setClauseDrafts((current) => ({ ...current, [record.id]: emptyClauseDraft }));
+    setError("");
+    setMessage(
+      clause.classification === "VEDADA_NAO_VINCULANTE"
+        ? `Cláusula "${title}" registrada como vedada/não vinculante à Administração em ${record.mediatorRegistration} (somente memória de análise).`
+        : `Cláusula "${title}" adicionada à triagem de ${record.mediatorRegistration}.`,
+    );
+  }
+
+  function updateClause(recordId: string, clauseId: string, patch: Partial<CctClauseRecord>) {
+    updateRecord(recordId, (item) => ({
+      ...item,
+      clauses: (item.clauses ?? []).map((clause) => (clause.id === clauseId ? { ...clause, ...patch } : clause)),
+    }));
+  }
+
+  function removeClause(recordId: string, clauseId: string) {
+    updateRecord(recordId, (item) => ({
+      ...item,
+      clauses: (item.clauses ?? []).filter((clause) => clause.id !== clauseId),
+    }));
+  }
+
+  function applyValuesToPosts(record: CctLibraryRecord) {
+    if (!onApplyCctValues) return;
+    const rawSalary = record.floorSalary?.trim() ?? "";
+    const rawFood = record.foodAllowance?.trim() ?? "";
+    const salaryBase = normalizeOptionalDecimal(rawSalary);
+    const foodAllowance = normalizeOptionalDecimal(rawFood);
+    if ((rawSalary && !salaryBase) || (rawFood && !foodAllowance)) {
+      setError(`Informe valores numéricos não negativos para piso salarial e vale-alimentação em ${record.mediatorRegistration}.`);
+      return;
+    }
+    if (!salaryBase && !foodAllowance) {
+      setError(`Preencha ao menos o piso salarial ou o vale-alimentação em ${record.mediatorRegistration} antes de aplicar aos postos.`);
+      return;
+    }
+    onApplyCctValues({
+      cctId: record.id,
+      registration: record.mediatorRegistration,
+      ...(salaryBase ? { salaryBase } : {}),
+      ...(foodAllowance ? { foodAllowance } : {}),
+    });
+    setError("");
+    setMessage(`Valores orientativos de ${record.mediatorRegistration} aplicados aos postos. Confira enquadramento, vigência e memória de cálculo.`);
+  }
+
   return (
     <section className="panel" aria-labelledby="cct-library-title">
       <div className="panel-heading">
@@ -365,28 +493,190 @@ export function CctLibraryPanel({ records, onChange }: Props) {
           </div>
         ) : (
           <div className="audit-list">
-            {records.map((record) => (
-              <article className="audit-item-body" key={record.id}>
-                <div className="panel-heading">
-                  <div>
-                    <h4>{record.mediatorRegistration} · {record.state}</h4>
-                    <p className="field-note">Vigência: {formatDate(record.validFrom)} a {formatDate(record.validTo)}</p>
+            {records.map((record) => {
+              const clauses = record.clauses ?? [];
+              const clauseDraft = getClauseDraft(record.id);
+              const blockedClausesCount = clauses.filter((clause) => clause.classification === "VEDADA_NAO_VINCULANTE").length;
+              return (
+                <article className="audit-item-body" key={record.id}>
+                  <div className="panel-heading">
+                    <div>
+                      <h4>{record.mediatorRegistration} · {record.state}</h4>
+                      <p className="field-note">Vigência: {formatDate(record.validFrom)} a {formatDate(record.validTo)}</p>
+                    </div>
+                    <span className="audit-badge audit-attention">Não homologada</span>
                   </div>
-                  <span className="audit-badge audit-attention">Não homologada</span>
-                </div>
-                <p><strong>Categoria/sindicato laboral:</strong> {record.laborUnionCategory}</p>
-                <p><strong>Sindicato patronal:</strong> {record.employerUnion}</p>
-                {record.territorialScope && <p><strong>Abrangência informada:</strong> {record.territorialScope}</p>}
-                {record.reviewNote && <p className="field-note">{record.reviewNote}</p>}
-                <p><a href={record.documentUrl} target="_blank" rel="noreferrer">Abrir documento de referência</a></p>
-                {!catalog.some((candidate) => candidate.mediatorRegistration === record.mediatorRegistration) && (
-                  <button className="button button-quiet" type="button" disabled={publishingId === record.id} onClick={() => publish(record)}>
-                    {publishingId === record.id ? "Compartilhando…" : "Compartilhar na biblioteca"}
-                  </button>
-                )}
-                <button className="button button-quiet" type="button" onClick={() => remove(record)}>Remover da sessão</button>
-              </article>
-            ))}
+                  <p><strong>Categoria/sindicato laboral:</strong> {record.laborUnionCategory}</p>
+                  <p><strong>Sindicato patronal:</strong> {record.employerUnion}</p>
+                  {record.territorialScope && <p><strong>Abrangência informada:</strong> {record.territorialScope}</p>}
+                  {record.reviewNote && <p className="field-note">{record.reviewNote}</p>}
+                  <p><a href={record.documentUrl} target="_blank" rel="noreferrer">Abrir documento de referência</a></p>
+
+                  <details className="cct-candidate-details">
+                    <summary>
+                      Triagem orientativa de cláusulas (art. 135, § 1º, Lei 14.133/2021)
+                      {clauses.length > 0 ? ` · ${clauses.length} cláusula(s)` : ""}
+                    </summary>
+                    <p className="field-note">
+                      Registro orientativo para apoiar a conferência pelo servidor. Os valores e classificações abaixo não
+                      homologam a convenção nem substituem a análise jurídica e técnica do processo.
+                    </p>
+
+                    <div className="form-grid">
+                      <label className="field" htmlFor={`cct-floor-${record.id}`}>
+                        <span>Piso salarial informado na CCT (R$)</span>
+                        <input
+                          id={`cct-floor-${record.id}`}
+                          type="text"
+                          inputMode="decimal"
+                          maxLength={30}
+                          placeholder="Ex.: 1850.00"
+                          value={record.floorSalary ?? ""}
+                          onChange={(event) => updateRecord(record.id, (item) => ({ ...item, floorSalary: event.target.value }))}
+                        />
+                      </label>
+                      <label className="field" htmlFor={`cct-food-${record.id}`}>
+                        <span>Vale-alimentação informado na CCT (R$)</span>
+                        <input
+                          id={`cct-food-${record.id}`}
+                          type="text"
+                          inputMode="decimal"
+                          maxLength={30}
+                          placeholder="Ex.: 520.00"
+                          value={record.foodAllowance ?? ""}
+                          onChange={(event) => updateRecord(record.id, (item) => ({ ...item, foodAllowance: event.target.value }))}
+                        />
+                      </label>
+                    </div>
+
+                    {onApplyCctValues && (
+                      <div className="cct-candidate-actions">
+                        <button className="button button-quiet" type="button" onClick={() => applyValuesToPosts(record)}>
+                          Aplicar piso e VA aos postos
+                        </button>
+                        <small className="field-hint">
+                          Ação orientativa: atualiza os campos informados nos postos da sessão para revisão posterior pelo servidor.
+                        </small>
+                      </div>
+                    )}
+
+                    <div className="admin-content">
+                      <h5>Cláusulas econômicas triadas ({clauses.length})</h5>
+                      {blockedClausesCount > 0 && (
+                        <p className="field-note" role="status">
+                          Atenção orientativa: {blockedClausesCount} cláusula(s) marcada(s) como vedada/não vinculante à Administração
+                          (art. 135, § 1º, da Lei nº 14.133/2021). O registro permanece disponível apenas como memória de análise e não bloqueia o cálculo.
+                        </p>
+                      )}
+
+                      <div className="form-grid">
+                        <label className="field" htmlFor={`cct-clause-title-${record.id}`}>
+                          <span>Cláusula econômica da CCT</span>
+                          <input
+                            id={`cct-clause-title-${record.id}`}
+                            type="text"
+                            maxLength={200}
+                            placeholder="Ex.: Cláusula 12ª — Auxílio-alimentação"
+                            value={clauseDraft.title}
+                            onChange={(event) => updateClauseDraft(record.id, { title: event.target.value })}
+                          />
+                        </label>
+                        <label className="field" htmlFor={`cct-clause-class-${record.id}`}>
+                          <span>Classificação orientativa</span>
+                          <select
+                            id={`cct-clause-class-${record.id}`}
+                            value={clauseDraft.classification}
+                            onChange={(event) => updateClauseDraft(record.id, { classification: event.target.value as CctClauseClassification })}
+                          >
+                            <option value="OBRIGATORIA_TRABALHISTA">{CLAUSE_CLASSIFICATION_LABELS.OBRIGATORIA_TRABALHISTA}</option>
+                            <option value="DEPENDE_ANALISE">{CLAUSE_CLASSIFICATION_LABELS.DEPENDE_ANALISE}</option>
+                            <option value="VEDADA_NAO_VINCULANTE">{CLAUSE_CLASSIFICATION_LABELS.VEDADA_NAO_VINCULANTE}</option>
+                          </select>
+                        </label>
+                      </div>
+                      <label className="field" htmlFor={`cct-clause-just-${record.id}`}>
+                        <span>Justificativa / observação de análise (opcional)</span>
+                        <textarea
+                          id={`cct-clause-just-${record.id}`}
+                          rows={2}
+                          maxLength={1000}
+                          placeholder="Registre o fundamento técnico, número da cláusula ou motivo da não vinculação."
+                          value={clauseDraft.justification}
+                          onChange={(event) => updateClauseDraft(record.id, { justification: event.target.value })}
+                        />
+                      </label>
+                      <button className="button button-quiet" type="button" onClick={() => addClause(record)}>
+                        Adicionar cláusula
+                      </button>
+
+                      {clauses.length > 0 && (
+                        <div className="audit-list">
+                          {clauses.map((clause) => (
+                            <div className="audit-item-body" key={clause.id}>
+                              <div className="panel-heading">
+                                <strong>{clause.title}</strong>
+                                <span
+                                  className={`audit-badge ${clause.classification === "OBRIGATORIA_TRABALHISTA" ? "audit-info" : "audit-attention"}`}
+                                >
+                                  {CLAUSE_CLASSIFICATION_LABELS[clause.classification]}
+                                </span>
+                              </div>
+                              {clause.classification === "VEDADA_NAO_VINCULANTE" && (
+                                <p className="field-note" role="status">
+                                  Aviso orientativo (não bloqueante): pelo art. 135, § 1º, da Lei nº 14.133/2021, a Administração não se vincula a
+                                  cláusulas de caráter não trabalhista ou direcionadas exclusivamente a contratos públicos. Avalie a exclusão na planilha.
+                                </p>
+                              )}
+                              <div className="form-grid">
+                                <label className="field" htmlFor={`cct-clause-edit-class-${clause.id}`}>
+                                  <span>Alterar classificação</span>
+                                  <select
+                                    id={`cct-clause-edit-class-${clause.id}`}
+                                    value={clause.classification}
+                                    onChange={(event) =>
+                                      updateClause(record.id, clause.id, {
+                                        classification: event.target.value as CctClauseClassification,
+                                      })}
+                                  >
+                                    <option value="OBRIGATORIA_TRABALHISTA">{CLAUSE_CLASSIFICATION_LABELS.OBRIGATORIA_TRABALHISTA}</option>
+                                    <option value="DEPENDE_ANALISE">{CLAUSE_CLASSIFICATION_LABELS.DEPENDE_ANALISE}</option>
+                                    <option value="VEDADA_NAO_VINCULANTE">{CLAUSE_CLASSIFICATION_LABELS.VEDADA_NAO_VINCULANTE}</option>
+                                  </select>
+                                </label>
+                                <label className="field" htmlFor={`cct-clause-edit-just-${clause.id}`}>
+                                  <span>Justificativa</span>
+                                  <input
+                                    id={`cct-clause-edit-just-${clause.id}`}
+                                    type="text"
+                                    maxLength={1000}
+                                    placeholder="Fundamento ou observação para revisão"
+                                    value={clause.justification ?? ""}
+                                    onChange={(event) =>
+                                      updateClause(record.id, clause.id, {
+                                        justification: event.target.value || undefined,
+                                      })}
+                                  />
+                                </label>
+                              </div>
+                              <button className="button button-quiet" type="button" onClick={() => removeClause(record.id, clause.id)}>
+                                Remover cláusula
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </details>
+
+                  {!catalog.some((candidate) => candidate.mediatorRegistration === record.mediatorRegistration) && (
+                    <button className="button button-quiet" type="button" disabled={publishingId === record.id} onClick={() => publish(record)}>
+                      {publishingId === record.id ? "Compartilhando…" : "Compartilhar na biblioteca"}
+                    </button>
+                  )}
+                  <button className="button button-quiet" type="button" onClick={() => remove(record)}>Remover da sessão</button>
+                </article>
+              );
+            })}
           </div>
         )}
       </section>

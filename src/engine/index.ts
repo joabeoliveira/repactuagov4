@@ -10,4 +10,6 @@ export * from "./service-adjustments.js";
 export * from "./tax-transition.js";
 export * from "./tax-calendar.js";
 export * from "./tax-projection.js";
+export * from "./contract-management.js";
+export * from "./proposal-analysis.js";
 export * from "./validation.js";

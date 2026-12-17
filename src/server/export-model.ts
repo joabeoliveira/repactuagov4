@@ -1,5 +1,5 @@
 import { Decimal, decimalString } from "../../dist/src/engine/decimal.js";
-import type { CalculationInput, CalculationResult, InputItem, LinkedAccountResult, RepactuationResult, RenewalProjection, TaxProfile, TaxTransitionProjection } from "@/engine/types";
+import type { CalculationInput, CalculationResult, InputItem, LinkedAccountResult, ReadjustmentResult, ReequilibriumResult, RepactuationResult, RenewalProjection, TaxProfile, TaxTransitionProjection } from "@/engine/types";
 import {
   dispensaHypothesisLabel,
   evaluateDispensa,
@@ -120,12 +120,18 @@ export type ExportSheetModel = {
   columnWidths: number[];
 };
 
+export type ExportOrgHeader = {
+  organizationName?: string;
+  uasg?: string;
+};
+
 export type ExportWorkbookModel = {
   filename: string;
   title: string;
   disclaimer: string;
   engineVersion: string;
   parameterSnapshotId: string;
+  orgHeader?: ExportOrgHeader;
   sheets: ExportSheetModel[];
 };
 
@@ -133,8 +139,11 @@ export type ExportAdjustments = {
   renewal?: RenewalProjection;
   linkedAccount?: LinkedAccountResult;
   repactuation?: RepactuationResult;
+  readjustment?: ReadjustmentResult;
+  reequilibrium?: ReequilibriumResult;
   taxTransition?: TaxTransitionProjection;
   procurement?: ProcurementSettings;
+  orgHeader?: ExportOrgHeader;
 };
 
 const DISCLAIMER = "AMBIENTE DEMONSTRATIVO · Valores e parâmetros não homologados. Confira as fontes e revise os cálculos antes de qualquer uso.";
@@ -243,6 +252,18 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
   const monthly = contract?.totalMonthly ?? "0.00";
   const global = new Decimal(monthly).times(input.contract.durationMonths).toFixed(2);
   const profile = rateLabel(input.taxProfile);
+  const organizationName = adjustments.orgHeader?.organizationName?.trim() || "";
+  const uasg = adjustments.orgHeader?.uasg?.trim() || "";
+  const normalizedOrgHeader: ExportOrgHeader | undefined = organizationName || uasg
+    ? { ...(organizationName ? { organizationName } : {}), ...(uasg ? { uasg } : {}) }
+    : undefined;
+  const orgRows: ExportCell[][] = [
+    ...(organizationName ? [["Órgão / Entidade", organizationName]] : []),
+    ...(uasg ? [["UASG", uasg]] : []),
+  ];
+  // Linha 1 = cabeçalho; rows[0] = linha 2. Sem orgRows: prazo = B9, mensal = B14.
+  const durationRow = 9 + orgRows.length;
+  const monthlyRow = 14 + orgRows.length;
   const summary: ExportSheetModel = {
     name: "Resumo Geral",
     columns: ["Campo", "Valor"],
@@ -250,6 +271,7 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
     rows: [
       ["PLANILHAGOV · FORMAÇÃO DE PREÇOS", ""],
       ["Classificação", DISCLAIMER],
+      ...orgRows,
       ["Identificador da simulação", input.calculationId],
       ["Data de referência", input.referenceDate],
       ["Município (código informado)", input.contract.municipalityId],
@@ -261,8 +283,8 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
       ["Versão do motor", result.engineVersion],
       ["Identificador do snapshot de parâmetros", result.parameterSnapshotId],
       ["Valor mensal total (R$)", monthly],
-      // B15 = B14 (valor mensal, aba linha 14) × B9 (prazo em meses, linha 9)
-      [`Valor global estimado · ${input.contract.durationMonths} meses (R$)`, derivedFormula("B14*B9", new Decimal(monthly).times(input.contract.durationMonths), global)],
+      // Valor global = valor mensal × prazo em meses (B14*B9 quando não há linhas de órgão)
+      [`Valor global estimado · ${input.contract.durationMonths} meses (R$)`, derivedFormula(`B${monthlyRow}*B${durationRow}`, new Decimal(monthly).times(input.contract.durationMonths), global)],
       ["", ""],
       ["CONSOLIDAÇÃO POR MÓDULO", ""],
       ...((contract?.modules ?? []).map((module) => [`${module.code} · ${module.label}`, module.total])),
@@ -404,7 +426,15 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
     name: "Alertas",
     columns: ["Severidade", "Código", "Entidade", "Mensagem", "Justificativa no motor"],
     columnWidths: [18, 34, 28, 90, 72],
-    rows: [...result.warnings, ...(adjustments.renewal?.warnings ?? []), ...(adjustments.linkedAccount?.warnings ?? []), ...(adjustments.repactuation?.warnings ?? []), ...(adjustments.taxTransition?.warnings ?? [])]
+    rows: [
+      ...result.warnings,
+      ...(adjustments.renewal?.warnings ?? []),
+      ...(adjustments.linkedAccount?.warnings ?? []),
+      ...(adjustments.repactuation?.warnings ?? []),
+      ...(adjustments.readjustment?.warnings ?? []),
+      ...(adjustments.reequilibrium?.warnings ?? []),
+      ...(adjustments.taxTransition?.warnings ?? []),
+    ]
       .map((warning) => [warning.severity, warning.code, warning.entityId ?? "", warning.message, warning.justification ?? ""]),
   };
 
@@ -493,6 +523,118 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
       ],
     });
   }
+  if (adjustments.readjustment) {
+    const readjustment = adjustments.readjustment;
+    const currentTotal = new Decimal(readjustment.currentMonthlyTotal);
+    const readjustedTotal = new Decimal(readjustment.readjustedMonthlyTotal);
+    const difference = readjustedTotal.minus(currentTotal);
+    const firstPostRow = 16; // linhas 2-13 resumo, 14 em branco, 15 cabeçalho da grade, 16+ postos
+    const postRows: ExportCell[][] = readjustment.posts.map((post, index) => {
+      const row = firstPostRow + index;
+      const postDiff = new Decimal(post.readjustedMonthly).minus(post.currentMonthly);
+      return [
+        post.postId,
+        post.code,
+        post.currentMonthly,
+        post.readjustedMonthly,
+        derivedFormula(`D${row}-C${row}`, postDiff, post.monthlyDifference),
+        derivedFormula(`ROUND(E${row}*$B$8,2)`, postDiff.times(readjustment.retroactiveMonths), post.retroactiveDifference),
+      ];
+    });
+    const totalRow: ExportCell[] = [
+      "TOTAL",
+      "",
+      readjustment.currentMonthlyTotal,
+      readjustment.readjustedMonthlyTotal,
+      readjustment.monthlyDifference,
+      readjustment.retroactiveDifference,
+    ];
+    if (postRows.length) {
+      totalRow[2] = sumFormulaOrValue("C", firstPostRow, postRows.map((row) => row[2] ?? ""), readjustment.currentMonthlyTotal);
+      totalRow[3] = sumFormulaOrValue("D", firstPostRow, postRows.map((row) => row[3] ?? ""), readjustment.readjustedMonthlyTotal);
+      totalRow[4] = sumFormulaOrValue("E", firstPostRow, postRows.map((row) => row[4] ?? ""), readjustment.monthlyDifference);
+      totalRow[5] = sumFormulaOrValue("F", firstPostRow, postRows.map((row) => row[5] ?? ""), readjustment.retroactiveDifference);
+    }
+    const columns = ["Posto", "Código", "Vigente mensal (R$)", "Reajustado mensal (R$)", "Diferença mensal (R$)", "Retroativo (R$)"];
+    adjustmentSheets.push({
+      name: "Reajuste",
+      columns,
+      columnWidths: [34, 24, 24, 24, 24, 22],
+      rows: [
+        ["Índice", readjustment.indexName, "", "", "", ""],
+        ["Taxa do índice", readjustment.indexRate, "", "", "", ""],
+        ["Data-base", readjustment.baseDate, "", "", "", ""],
+        ["Data de aplicação", readjustment.applicationDate, "", "", "", ""],
+        ["Interregno (meses)", readjustment.monthsBetween, "", "", "", ""],
+        ["Aplicado à mão de obra", readjustment.applyToLabor ? "Sim (atenção: bis in idem)" : "Não (somente insumos M5 + BDI)", "", "", "", ""],
+        ["Meses retroativos", readjustment.retroactiveMonths, "", "", "", ""],
+        ["Valor mensal vigente (R$)", readjustment.currentMonthlyTotal, "", "", "", ""],
+        ["Valor mensal reajustado (R$)", readjustment.readjustedMonthlyTotal, "", "", "", ""],
+        ["Diferença mensal (R$)", derivedFormula("B10-B9", difference, readjustment.monthlyDifference), "", "", "", ""],
+        ["Retroativo estimado (R$)", derivedFormula("ROUND(B11*B8,2)", difference.times(readjustment.retroactiveMonths), readjustment.retroactiveDifference), "", "", "", ""],
+        ["Diferença anual (R$)", derivedFormula("ROUND(B11*12,2)", difference.times(12), readjustment.annualDifference), "", "", "", ""],
+        ["", "", "", "", "", ""],
+        columns,
+        ...postRows,
+        totalRow,
+      ],
+    });
+  }
+  if (adjustments.reequilibrium) {
+    const reequilibrium = adjustments.reequilibrium;
+    const currentTotal = new Decimal(reequilibrium.currentMonthlyTotal);
+    const revisedTotal = new Decimal(reequilibrium.revisedMonthlyTotal);
+    const difference = revisedTotal.minus(currentTotal);
+    const firstPostRow = 14; // linhas 2-11 resumo, 12 em branco, 13 cabeçalho da grade, 14+ postos
+    const postRows: ExportCell[][] = reequilibrium.posts.map((post, index) => {
+      const row = firstPostRow + index;
+      const postDiff = new Decimal(post.revisedMonthly).minus(post.currentMonthly);
+      return [
+        post.postId,
+        post.code,
+        post.currentMonthly,
+        post.revisedMonthly,
+        derivedFormula(`D${row}-C${row}`, postDiff, post.monthlyDifference),
+        derivedFormula(`ROUND(E${row}*$B$7,2)`, postDiff.times(reequilibrium.retroactiveMonths), post.retroactiveDifference),
+      ];
+    });
+    const totalRow: ExportCell[] = [
+      "TOTAL",
+      "",
+      reequilibrium.currentMonthlyTotal,
+      reequilibrium.revisedMonthlyTotal,
+      reequilibrium.monthlyDifference,
+      reequilibrium.retroactiveDifference,
+    ];
+    if (postRows.length) {
+      totalRow[2] = sumFormulaOrValue("C", firstPostRow, postRows.map((row) => row[2] ?? ""), reequilibrium.currentMonthlyTotal);
+      totalRow[3] = sumFormulaOrValue("D", firstPostRow, postRows.map((row) => row[3] ?? ""), reequilibrium.revisedMonthlyTotal);
+      totalRow[4] = sumFormulaOrValue("E", firstPostRow, postRows.map((row) => row[4] ?? ""), reequilibrium.monthlyDifference);
+      totalRow[5] = sumFormulaOrValue("F", firstPostRow, postRows.map((row) => row[5] ?? ""), reequilibrium.retroactiveDifference);
+    }
+    const columns = ["Posto", "Código", "Vigente mensal (R$)", "Revisado mensal (R$)", "Diferença mensal (R$)", "Retroativo (R$)"];
+    adjustmentSheets.push({
+      name: "Reequilíbrio",
+      columns,
+      columnWidths: [34, 24, 24, 24, 24, 22],
+      rows: [
+        ["Causa informada", reequilibrium.cause, "", "", "", ""],
+        ["Variação de mão de obra", reequilibrium.laborVariation, "", "", "", ""],
+        ["Variação de benefícios", reequilibrium.benefitsVariation, "", "", "", ""],
+        ["Variação de insumos", reequilibrium.inputsVariation, "", "", "", ""],
+        ["Justificativa / memória", reequilibrium.justification, "", "", "", ""],
+        ["Meses retroativos", reequilibrium.retroactiveMonths, "", "", "", ""],
+        ["Valor mensal vigente (R$)", reequilibrium.currentMonthlyTotal, "", "", "", ""],
+        ["Valor mensal revisado (R$)", reequilibrium.revisedMonthlyTotal, "", "", "", ""],
+        ["Diferença mensal (R$)", derivedFormula("B9-B8", difference, reequilibrium.monthlyDifference), "", "", "", ""],
+        ["Retroativo estimado (R$)", derivedFormula("ROUND(B10*B7,2)", difference.times(reequilibrium.retroactiveMonths), reequilibrium.retroactiveDifference), "", "", "", ""],
+        ["", "", "", "", "", ""],
+        columns,
+        ...postRows,
+        totalRow,
+      ],
+    });
+  }
   if (adjustments.taxTransition) {
     const transition = adjustments.taxTransition;
     const postRows: ExportCell[][] = transition.posts.map((post, index) => {
@@ -555,6 +697,7 @@ export function buildExportWorkbookModel(input: CalculationInput, result: Calcul
     disclaimer: DISCLAIMER,
     engineVersion: result.engineVersion,
     parameterSnapshotId: result.parameterSnapshotId,
+    ...(normalizedOrgHeader ? { orgHeader: normalizedOrgHeader } : {}),
     sheets: [summary, posts, memory, ...postSheets, benefits, inputs, parameters, warnings, ...adjustmentSheets],
   };
 }
