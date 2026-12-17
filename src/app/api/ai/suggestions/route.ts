@@ -37,43 +37,60 @@ export async function POST(request: Request) {
     if (!quotaAvailable) {
       return Response.json({ error: "Limite diário de 30 consultas atingido para esta rede." }, { status: 429 });
     }
+    const mode = "mode" in body && body.mode === "ai_direct" ? "ai_direct" : "search";
     const today = new Date();
     const dateTo = today.toISOString().slice(0, 10);
     const dateFrom = new Date(today.getTime() - 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const query = body.query.trim();
     const category = categories?.length === 1 ? categories[0] : null;
+    const hasAiProvider = Boolean(process.env.OPENAI_API_KEY?.trim() || process.env.DEEPSEEK_API_KEY?.trim());
+    const aiProviderLabel = process.env.OPENAI_API_KEY?.trim()
+      ? "OpenAI (estimativa orientativa)"
+      : "DeepSeek (estimativa orientativa)";
+
     let records: ProcurementPriceRecord[] = [];
     let procurementAvailable = true;
-    try {
-      records = await searchProcurementPrices({ query, dateFrom, dateTo, maxPages: 5 });
-    } catch (error) {
-      procurementAvailable = false;
-      console.warn("Consulta estruturada ao PNCP indisponível:", error instanceof Error ? error.message : "erro desconhecido");
+    if (mode !== "ai_direct") {
+      try {
+        records = await searchProcurementPrices({ query, dateFrom, dateTo, maxPages: 5 });
+      } catch (error) {
+        procurementAvailable = false;
+        console.warn("Consulta estruturada ao PNCP indisponível:", error instanceof Error ? error.message : "erro desconhecido");
+      }
     }
     let references: DeepSeekSearchCandidate[] = [];
     let estimates: AiPriceEstimate[] = [];
     let estimationUnavailable = false;
-    if (process.env.DEEPSEEK_API_KEY) {
-      try {
-        if (records.length === 0) {
+    if (mode === "ai_direct" || records.length === 0) {
+      if (hasAiProvider) {
+        try {
           estimates = await estimatePrices(query, categories ?? ["UNIFORMES_EPI", "MATERIAIS", "EQUIPAMENTOS"], fetch);
-        } else {
-          references = await searchDeepSeek(query.slice(0, 128), process.env.DEEPSEEK_API_KEY, fetch, { count: 5 });
+        } catch (error) {
+          estimationUnavailable = true;
+          console.warn("Estimativa de insumos por IA indisponível:", error instanceof Error ? error.message : "erro desconhecido");
         }
+      } else {
+        estimationUnavailable = true;
+      }
+    } else if (process.env.DEEPSEEK_API_KEY) {
+      try {
+        references = await searchDeepSeek(query.slice(0, 128), process.env.DEEPSEEK_API_KEY, fetch, { count: 5 });
       } catch (error) {
-        estimationUnavailable = records.length === 0;
         console.warn("Busca DeepSeek indisponível:", error instanceof Error ? error.message : "erro desconhecido");
       }
-    } else if (records.length === 0) {
-      estimationUnavailable = true;
     }
+    const providers: string[] = [];
+    if (mode !== "ai_direct") providers.push("Compras.gov.br / PNCP");
+    if (hasAiProvider && (mode === "ai_direct" || records.length === 0)) providers.push(aiProviderLabel);
+    else if (process.env.DEEPSEEK_API_KEY && records.length > 0) providers.push("DeepSeek Search");
+
     return Response.json({
       records: records.map((record) => ({ ...record, category })),
       references,
       estimates: estimates.map((estimate) => ({ ...estimate, category: category ?? estimate.category })),
       procurementAvailable,
       estimationUnavailable,
-      providers: ["Compras.gov.br / PNCP", ...(process.env.DEEPSEEK_API_KEY ? [records.length === 0 ? "DeepSeek (estimativa orientativa)" : "DeepSeek Search"] : [])],
+      providers,
     });
   } catch (error) {
     console.error("Falha na pesquisa de insumos:", error);
