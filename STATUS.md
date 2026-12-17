@@ -5,7 +5,7 @@ Branch: `main`
 
 ## Estado atual (16/12/2026)
 
-A interface inclui os fluxos DEMO e Sem DEMO, visão analítica, fórmulas no XLSX e relatório PDF com recursos de PDF/A ainda sem certificação externa. A biblioteca de CCTs consulta um catálogo compartilhado no PostgreSQL, com busca no servidor e paginação; referências cadastradas por usuários autenticados entram como pendentes de conferência. A seleção continua copiada para o snapshot da planilha, sem aplicar cláusulas ou valores ao motor. A tela mantém as três candidatas incluídas no aplicativo quando o banco não está disponível. Ajustes de interface nesta rodada: filtros na biblioteca, observações recolhíveis, alvos de 44 px no menu móvel, reutilização de tokens CSS e texto de salvamento/exportação atualizado. Desktop e celular foram revisados no navegador; a busca e a adição de uma candidata ao rascunho funcionaram. A tabela foi criada com sucesso no PostgreSQL local; a rota completa de leitura e paginação precisa ser verificada com o servidor reiniciado.
+A interface inclui os fluxos DEMO e Sem DEMO, visão analítica, fórmulas no XLSX e relatório PDF com recursos de PDF/A ainda sem certificação externa. A biblioteca de CCTs consulta um catálogo compartilhado no PostgreSQL, com busca no servidor por número/categoria/sindicato/território, filtro por UF e paginação de 20 resultados. Referências publicadas por usuários autenticados entram como pendentes de conferência; a seleção copia metadados para o snapshot sem aplicar cláusulas ou valores ao motor. Três candidatas incluídas no aplicativo permanecem disponíveis se a consulta ao banco falhar. A tabela `cct_catalog` foi criada no PostgreSQL local e a API está implementada; falta validar o fluxo HTTP de consulta e publicação com servidor autenticado. A UI da biblioteca foi revisada em desktop e celular; busca local/fallback e adição de candidata ao rascunho foram conferidas. Os testes unitários, typecheck e build passaram; o build mantém dois avisos de rastreamento dinâmico de arquivos na exportação PDF.
 
 As seções históricas abaixo registram o estado das respectivas rodadas; algumas pendências iniciais foram concluídas nas seções posteriores.
 
@@ -19,7 +19,7 @@ As seções históricas abaixo registram o estado das respectivas rodadas; algum
 
 ## Resumo
 
-O projeto está na **Fase 2 — Interface inicial em andamento**, com entregas parciais da Fase 3. A aplicação Next.js permite editar parâmetros, postos e insumos DEMO, calcular com o motor e consultar resumo e memória por módulo. A auditoria orientativa inclui verificações parciais e justificativas. Login e administração protegem recursos de IA; PostgreSQL local armazena contas, cotas e versões explícitas de planilhas por usuário. O isolamento por organização e a visão analítica continuam pendentes. O XLSX tem abas individuais por posto e estilo institucional, foi aberto no LibreOffice em container, mas permanece estático e sem fórmulas.
+O projeto mantém a **Fase 2 em andamento**, com entregas parciais das Fases 3 e 4. A aplicação Next.js inclui os fluxos DEMO e Sem DEMO, resumo financeiro, memória por módulo, auditoria orientativa e visão analítica por posto/rubrica. O PostgreSQL guarda contas, cotas, versões explícitas por usuário e o catálogo compartilhado de CCTs. XLSX possui abas por posto e fórmulas dinâmicas com valores em cache; PDF A4 é gerado com recursos de PDF/A-2b, ainda sem certificação externa. Permanecem pendentes a validação do arquivo no Excel, catálogo de cláusulas homologadas, isolamento por organização, trilha de auditoria de eventos, implantação de produção e Fase 5.
 
 ## Legenda
 
@@ -98,14 +98,11 @@ Os passos 1 a 3 e verificações iniciais no passo 4 estão disponíveis. O usu�
 
 ### Motor e regras
 
-- ⏳ Completar os fixtures oficiais de limpeza 44h e vigilância 12x36.
-- ⏳ Homologar salários, CCTs, ISS, encargos e demais parâmetros.
-- ⏳ Adicionar os nove cenários de aceite do PRD.
-- ⏳ Implementar regime `SEM_DEMO`.
-- ⏳ Formalizar regras tributárias por regime e competência.
-- ⏳ Revisar bases individuais dos encargos com especialista.
-- ⏳ Adicionar cálculo mensal por competência para transições tributárias.
-- ⏳ Testar paridade com os referenciais oficiais.
+- ✅ Regime `SEM_DEMO`, reajuste/reequilíbrio dos itens e projeção de renovação implementados.
+- ✅ Cálculo por competência e projeção CBS/IBS com anos pendentes explicitados; usar os valores apenas como simulação orientativa.
+- 🔄 Fixtures demonstrativos de limpeza 44h e vigilância 12x36 disponíveis; faltam resultados esperados oficiais por UF para declarar paridade com Cadernos Técnicos.
+- 🔄 Cenários de aceite 2, 3, 4, 8 e 9 verificados; cenários 1, 5 e 6 ainda dependem de validação oficial, referência de alíquotas e recálculo em Excel/LibreOffice.
+- ⏳ Homologar salários, CCTs, ISS, encargos, bases e demais parâmetros com fontes vigentes e especialistas.
 
 ### Aplicação
 
@@ -117,12 +114,14 @@ Os passos 1 a 3 e verificações iniciais no passo 4 estão disponíveis. O usu�
 - ✅ Mostrar profissionais equivalentes por quantidade de postos e oferecer sugestões editáveis de cobertura por escala.
 - ✅ Formatar campos monetários dos postos e insumos em reais durante o preenchimento.
 - ✅ Implementar acordeão dos módulos retornados pelo motor.
-- 🔄 Implementar modelos pré-configurados; existe apenas uma estrutura inicial demonstrativa.
-- 🔄 Cadastrar metadados de referências de CCT vinculados ao snapshot da planilha; catálogo compartilhado, conteúdo/cláusulas e homologação continuam pendentes.
+- ✅ Catálogo de modelos DEMO e Sem DEMO com kits demonstrativos; campos de salário e preço não são inventados.
+- ✅ Referências CCT podem ser cadastradas no rascunho, copiadas para o snapshot e compartilhadas no catálogo PostgreSQL; busca remota e paginação estão disponíveis. Conteúdo/cláusulas e homologação continuam pendentes.
 - ✅ Implementar cadastro de insumos com fonte, data, fundamento e memória de rateio.
 - 🔄 Pesquisa de insumos com IA e ajuda contextual são fluxos distintos. Somente OpenAI e DeepSeek estão habilitados/previstos; Gemini permanece intencionalmente desativado. As três rotas de IA compartilham validação estrita de Origin contra `BETTER_AUTH_URL`. Ajuda contextual autenticada foi exercitada com ambos os provedores; nesta rodada, uma pesquisa real da OpenAI retornou sem citações formais e o fallback DeepSeek expirou após 90 segundos. A pesquisa com citação, aceite e conferência humana continua pendente. Nenhuma cotação ou preço é considerado verificado.
 - 🔄 Proteger consultas de IA com login por e-mail e senha, cadastro e redefinição pelo administrador e limite padrão de 30 consultas diárias por usuário, ajustável. Login e limite foram testados em PostgreSQL isolado; implantação pública e proteção de tráfego ainda exigem validação.
-- ⏳ Implementar importação de kit padrão de insumos, completar verificações do PRD e visão analítica. O XLSX inclui abas individuais por posto, rubricas, bases, taxas e referências disponíveis, mas continua estático e não atende a todos os requisitos do PRD.
+- ✅ Visão analítica por posto, módulos e memória de rubrica disponível no Passo 4.
+- ⏳ Completar verificações orientativas do PRD e validar textos com revisão de domínio; os alertas não bloqueiam o fluxo.
+- ⏳ Pesquisa de preços real ainda precisa de conferência humana das fontes, datas, unidades e valores; nenhuma cotação foi homologada.
 
 ### Persistência e segurança
 
@@ -135,10 +134,10 @@ Os passos 1 a 3 e verificações iniciais no passo 4 estão disponíveis. O usu�
 
 ### Exportações
 
-- 🔄 Exportação XLSX integrada à rota `POST /api/export/xlsx` e ao botão **Baixar Excel**. Inclui resumo, postos, memória, uma aba por posto e abas auxiliares, com rubricas, subtotais, bases, taxas e referências. É estática, ainda sem fórmulas Excel e parcial frente ao RF09. Validada visualmente no LibreOffice; abas de posto imprimem em duas páginas de largura e repetem título/identificadores. Excel e PDF/A seguem pendentes.
+- ✅ Exportação XLSX integrada à rota `POST /api/export/xlsx` e ao botão **Baixar Excel**. Inclui resumo, postos, memória, abas auxiliares e fórmulas dinâmicas com valores em cache. LibreOffice foi usado para inspeção visual anterior; abrir e recalcular em Excel permanecem pendentes.
 - ✅ Criar abas individuais por posto com dados do motor.
 - ✅ Incluir planilhas auxiliares de rubricas, benefícios, insumos, parâmetros e alertas, além de abas individuais por posto.
-- ⏳ Implementar memória PDF/A.
+- ✅ Relatório PDF A4 com fontes incorporadas e metadados de perfil PDF/A-2b; ⏳ validar com veraPDF ou certificador equivalente antes de afirmar conformidade PDF/A.
 - ✅ Abrir e inspecionar no LibreOffice em container; abas de posto em duas páginas de largura e cabeçalhos/identificadores repetidos. ⏳ Validar abertura no Excel. A impressão detalhada ocupa mais páginas, com rubricas legíveis.
 
 ### Implantação
@@ -161,11 +160,11 @@ Os passos 1 a 3 e verificações iniciais no passo 4 estão disponíveis. O usu�
 - [ ] **2. Validar IA somente com OpenAI e DeepSeek:** autenticação, origem, limite e fallback passaram nos testes locais; ajuda contextual autenticada retornou HTTP 200 com ambos. Na pesquisa real desta rodada, OpenAI não retornou citações formais e DeepSeek expirou em 90 s. Gemini permanece desabilitado; nenhum preço foi aceito.
 - [x] **3. Completar a auditoria orientativa da Fase 3:** conferências não bloqueantes ampliadas em `auditInput` (`AUDIT_*`: parâmetros sem unidade/fundamento/fonte/vigência, vigência invertida, insumos sem fonte/valor zerado/datas, benefícios de VT e adicionais, CCT não vinculada, dias úteis do contrato) com `tests/auditoria-ampliada.test.ts`; seguem pendentes a homologação de regras legais e ajustes finos de texto.
 - [x] **4. Exercitar persistência das planilhas no banco local descartável:** criação, nova versão, leitura, isolamento por proprietário e arquivamento passaram. Isolamento por organização e auditoria de eventos permanecem pendentes.
-- [ ] **5. Implementar modelos/kit de insumos e biblioteca de CCTs:** três referências oficiais estão listadas como candidatas pendentes nos metadados da planilha; catálogo compartilhado homologado, kits e importação de cláusulas continuam pendentes. Nenhum parâmetro legal foi incorporado.
-- [ ] **6. Validar Excel/PDF:** abertura e impressão foram conferidas no LibreOffice em container; abertura no Excel, fórmulas/memória do RF09 e PDF/A continuam pendentes.
+- [x] **5. Implementar modelos/kit demonstrativo e biblioteca de CCTs:** catálogo compartilhado no PostgreSQL, GET público com busca por texto/UF e paginação, POST autenticado com Origin confiável, deduplicação por registro/UF/vigência e estado sempre pendente. Criar cópia no snapshot não aplica cláusulas nem parâmetros ao motor. Falta exercitar leitura/publicação HTTP com sessão autenticada; conteúdo homologado e importação de cláusulas permanecem fora do escopo atual.
+- [ ] **6. Validar exportações:** fórmulas do XLSX estão implementadas; conferir abertura e recálculo no Excel. O PDF inclui recursos de PDF/A-2b; executar validação em certificador externo.
 - [ ] **7. Implantar no EasyPanel:** configurar banco de produção, HTTPS, limites de tráfego/custos e validar logs e recuperação.
 
-Os modelos pré-configurados e a biblioteca de CCTs continuam pendentes, conforme a seção de aplicação. Até a homologação, os resultados permanecem demonstrativos.
+Os modelos pré-configurados e a biblioteca de referências CCT estão implementados. O conteúdo das convenções não é interpretado nem homologado; salários e benefícios não são importados automaticamente. Os resultados do motor permanecem demonstrativos até validação de parâmetros e regras.
 
 ### Conclusão da pesquisa de insumos com IA
 

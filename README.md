@@ -29,7 +29,7 @@ Os testes de integração que escrevem no PostgreSQL são executados separadamen
 
 O Lucro Presumido inicia com PIS de 0,65% e COFINS de 3%, referências do regime cumulativo. No Lucro Real, a tela inicia com as alíquotas nominais de 1,65% e 7,60%, sem considerar créditos; substitua-as pelas alíquotas efetivas do cenário. Os percentuais são editáveis, demonstrativos e não homologados; não são aplicáveis automaticamente a toda contratação. Os valores editados são mantidos ao alternar entre esses perfis durante a sessão.
 
-Simples Nacional Anexo IV e desoneração/CPRB são exibidos como indisponíveis: seus cálculos específicos ainda não foram implementados. A tributação também depende de vigência, atividade, município e outras condições não resolvidas pela demonstração.
+Simples Nacional Anexo IV e desoneração/CPRB podem ser selecionados na demonstração. O perfil do Simples recebe uma alíquota agregada de DAS informada pelo usuário; CPRB e reoneração da folha usam campos editáveis. Esses modelos não substituem apuração tributária e não resolvem todas as condições de vigência, atividade ou município.
 
 ### Simulação orientativa de transição CBS/IBS
 
@@ -37,7 +37,7 @@ Na área Apoio contratual, **Revisão Tributária CBS/IBS** permite comparar o p
 
 Elegibilidade e crédito efetivo de insumos são percentuais agregados sobre o Módulo 5; o sistema não classifica automaticamente itens nem reconhece créditos. No Simples sem opção híbrida, a simulação mantém a carga atual. No cenário híbrido, informe a carga efetiva dos demais tributos do Simples que pretende manter. A carga e os créditos precisam ser conferidos com documentos fiscais e apuração do contratado; alertas não bloqueiam o fluxo nem determinam reequilíbrio. As opções ficam na sessão atual e são incluídas na aba **Revisão Tributária** da exportação XLSX quando a simulação está ativada.
 
-A área **Recomposição de custos — Repactuação** oferece simulação por salário, benefícios, índice geral e índices específicos por posto, com memória mensal e retroativa. **Apoio contratual** concentra Revisão CBS/IBS, Renovação e Conta-Depósito Vinculada. Os ajustes ficam na sessão, fora do `PlanSnapshot`, e são recalculados pelo servidor na exportação XLSX. Reajuste em sentido estrito e Reequilíbrio/Revisão permanecem indisponíveis até terem motor e fluxo próprios.
+A área **Recomposição de custos — Repactuação** oferece simulação por salário, benefícios, índice geral e índices específicos por posto, com memória mensal e retroativa. Reajuste em sentido estrito e Reequilíbrio/Revisão possuem simuladores próprios, inclusive para itens do regime Sem DEMO. **Apoio contratual** concentra Revisão CBS/IBS, Renovação e Conta-Depósito Vinculada. Os ajustes ficam na sessão, fora do `PlanSnapshot`, e são recalculados pelo servidor na exportação.
 ## Cobertura dos postos
 
 No Passo 2, informe a quantidade de postos e quantos profissionais atendem ou se revezam em cada um. A interface multiplica os dois valores e mostra os profissionais equivalentes considerados pelo motor; por exemplo, 10 postos com um diarista por posto resultam em 10 profissionais equivalentes.
@@ -79,7 +79,7 @@ Esta auditoria é parcial: a ausência de alertas não comprova conformidade, e 
 
 ## Biblioteca compartilhada de CCTs
 
-A biblioteca mostra três candidatas incluídas no aplicativo e consulta referências compartilhadas no PostgreSQL. É possível buscar por número, categoria ou território e filtrar por UF. A seleção copia os metadados para o rascunho da planilha; salve uma versão para preservá-los na conta. Também é possível cadastrar uma referência somente na planilha, sem login. Usuários autenticados podem compartilhar essas referências com a biblioteca; todas continuam marcadas como pendentes de conferência. O sistema não interpreta cláusulas nem aplica salários ou benefícios automaticamente.
+A biblioteca mostra três candidatas incluídas no aplicativo e consulta referências compartilhadas no PostgreSQL. A busca por número, categoria, sindicato ou território é feita no servidor; a UF pode ser filtrada e os resultados são paginados em grupos de 20. A seleção copia os metadados para o rascunho da planilha; salve uma versão para preservá-los na conta. Também é possível cadastrar uma referência somente na planilha, sem login. Usuários autenticados podem compartilhar essas referências com a biblioteca; todas continuam marcadas como pendentes de conferência. O sistema não interpreta cláusulas nem aplica salários ou benefícios automaticamente.
 
 Execute `node --env-file=.env.local --import tsx scripts/prepare-auth.ts` em uma base de dados escolhida antes de usar a biblioteca compartilhada. Se a consulta ao banco falhar, as três candidatas incluídas no aplicativo continuam disponíveis.
 
